@@ -2,7 +2,8 @@
 import time
 from uuid import uuid4
 from collections import deque
-from datetime import datetime
+from datetime import UTC, datetime
+from dataclasses import asdict
 from pathlib import Path
 
 from autopack.controlador import Controlador
@@ -27,6 +28,7 @@ class RegistroHMI(Registro):
 class SistemaHMI:
     IRS = ("IR1", "IR2", "IR6", "IR7")
     COLORES = ("rojo", "azul", "verde", "sin_etiqueta", "desconocido")
+    HEARTBEAT_TIMEOUT = 5.0
 
     def __init__(self, carpeta, reloj=time.monotonic, consola=False, fabrica_camara=CamaraIA):
         self.carpeta = Path(carpeta)
@@ -47,6 +49,7 @@ class SistemaHMI:
         self.version = 0
         self.inicio = self.reloj()
         self.ultimo_contacto = self.inicio
+        self.last_update = datetime.now(UTC)
         self.reiniciar()
 
     def reiniciar(self):
@@ -92,6 +95,8 @@ class SistemaHMI:
         cajas = leer_cajas(ruta_cajas) if parametros and ruta_cajas and not elegida else None
         if elegida != self.usar_ia:
             self.configurar_ia(elegida)
+        if self.usar_ia:
+            self.camara.reset_history()
         self.color_ciclo = None
         self.esperando_retiro = False
         self.id_ciclo = uuid4().hex
@@ -118,6 +123,9 @@ class SistemaHMI:
             raise ValueError("La pantalla debe actualizarse antes de enviar entradas")
         if self.propietario and datos.get("cliente") != self.propietario:
             raise ValueError("El ciclo está controlado desde otra pestaña")
+        now = self.reloj()
+        if self.expire_heartbeat(now):
+            return
         ir = datos.get("ir")
         presion = datos.get("presion")
         etiqueta = datos.get("etiqueta")
@@ -139,7 +147,7 @@ class SistemaHMI:
         # El color se selecciona antes de iniciar.
         if not self.usar_ia and not self.activo:
             self.etiqueta = etiqueta
-        self.ultimo_contacto = self.reloj()
+        self.ultimo_contacto = now
         self.aplicar_lecturas()
         # Leo aquí también para no perder pulsaciones rápidas.
         if self.activo:
@@ -175,21 +183,30 @@ class SistemaHMI:
     def contacto(self, datos):
         if datos.get("cliente") != self.propietario or datos.get("version") != self.version:
             raise ValueError("La pantalla no controla este ciclo")
-        self.ultimo_contacto = self.reloj()
+        now = self.reloj()
+        if not self.expire_heartbeat(now):
+            self.ultimo_contacto = now
+
+    def expire_heartbeat(self, now):
+        if self.activo and now - self.ultimo_contacto > self.HEARTBEAT_TIMEOUT:
+            self.parar("Se perdió la comunicación con la pantalla")
+            return True
+        return False
 
     def avanzar(self):
         # Actualizo el ciclo con las entradas de la pantalla.
+        self.last_update = datetime.now(UTC)
         if not self.activo:
             return
         ahora = self.reloj()
         # Doy margen a las pausas del navegador antes de pedir paro.
-        if ahora - self.ultimo_contacto > 5.0:
-            self.parar("Se perdió la comunicación con la pantalla")
+        if self.expire_heartbeat(ahora):
             return
         tiempo = round(ahora - self.inicio, 4)
         if self.usar_ia:
             vista = self.camara.estado()
-            if vista["error"] or (vista["lista"] and time.monotonic() - vista["instante"] > 3):
+            frame_timeout = 3 if vista["lista"] else 30
+            if vista["error"] or time.monotonic() - vista["instante"] > frame_timeout:
                 self.parar(vista["error"] or "Se perdió la imagen de la webcam")
                 return
             if self.color_ciclo is None:
@@ -217,7 +234,11 @@ class SistemaHMI:
         muestra = {nombre: sensor.leer() for nombre, sensor in self.sensores.items()}
         muestra.update(tiempo=round(ahora-self.inicio, 4), etiqueta_demo=self.etiqueta,
                        imagen="", bloqueado="", emergencia="0")
-        self.control.actualizar(muestra)
+        try:
+            self.control.actualizar(muestra)
+        except OSError:
+            self.parar("No se pudo guardar la traza del ciclo")
+            return
         if self.control.estado == "FINALIZADO":
             try:
                 self.inventario.guardar(self.id_ciclo, self.etiqueta, self.control.categoria,
@@ -232,6 +253,7 @@ class SistemaHMI:
                 self.color_ciclo = None
                 self.esperando_retiro = True
                 self.fin_ciclo_vision = time.monotonic()
+                self.camara.reset_history()
                 self.valores = dict.fromkeys(self.IRS, False)
                 self.presion = 0
                 self.aplicar_lecturas()
@@ -251,15 +273,18 @@ class SistemaHMI:
         self.emergencia = True
         self.activo = False
         self.version += 1
+        self.motivo = motivo
         self.valores = dict.fromkeys(self.IRS, False)
         self.aplicar_lecturas()
-        if self.control:
-            self.control.tiempo = round(self.reloj()-self.inicio, 4)
-            self.control.fallar(motivo)
-            self.registro.guardar(self.control, self.control.ultima_muestra)
         for actuador in self.actuadores.values():
             actuador.detener()
-        self.motivo = motivo
+        if self.control and self.control.estado not in self.control.TERMINAL_STATES:
+            self.control.tiempo = round(self.reloj()-self.inicio, 4)
+            self.control.fallar(motivo)
+            try:
+                self.registro.guardar(self.control, self.control.ultima_muestra)
+            except OSError:
+                self.motivo += "; el registro de paro no se pudo escribir"
 
     def estado(self):
         etapa = self.control.estado if self.control else "APAGADO"
@@ -279,6 +304,7 @@ class SistemaHMI:
             "modo": "csv" if self.simulacion else "manual",
             "parametros": self.simulacion.parametros if self.simulacion else None,
             "categoria": self.control.categoria if self.control else "pendiente",
+            "inspection": asdict(self.control.inspection) if self.control and self.control.inspection else None,
             "etiqueta": self.etiqueta, "motivo": self.motivo,
             "sensores": {nombre: {"valor": sensor.leer(),
                          "detecta": sensor.sujeta() if nombre == "SP" else sensor.detecta()}

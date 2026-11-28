@@ -2,6 +2,7 @@ from autopack.vision import CATEGORIAS
 
 
 class Controlador:
+    TERMINAL_STATES = {"FINALIZADO", "FALLO", "RECHAZADO", "REVISION"}
     LIMITES = {"ESPERA": 60, "CENTRADO": 60, "PRESION": 90, "GIRO": 600, "BAJADA": 60, "SALIDA": 60}
 
     def __init__(self, sensores, actuadores, vision, registro):
@@ -15,6 +16,7 @@ class Controlador:
         self.vueltas = 0
         self.objetivo_vueltas = 5
         self.categoria = "pendiente"
+        self.inspection = None
         self.ir7_anterior = False
         self.ultimo_pulso = -1.0
         self.eventos = ["Sistema listo; S1 cerrado a 47 grados"]
@@ -37,7 +39,7 @@ class Controlador:
 
     def actualizar(self, muestra):
         # Actualizo las lecturas antes de avanzar el proceso.
-        if self.estado in ("FALLO", "FINALIZADO"):
+        if self.estado in self.TERMINAL_STATES:
             return
         self.ultima_muestra = muestra
         self.tiempo = muestra["tiempo"]
@@ -72,6 +74,14 @@ class Controlador:
                 a["MB"].detener()
                 self.cambiar("CLASIFICAR", "IR2 detectó caja centrada")
         elif self.estado == "CLASIFICAR":
+            self.inspection = muestra.get("inspection")
+            if self.inspection:
+                self.eventos.append(f"Inspection {self.inspection.version}: {self.inspection.reason}")
+                if self.inspection.decision != "accept":
+                    self.detener_todo()
+                    terminal = "RECHAZADO" if self.inspection.decision == "reject" else "REVISION"
+                    self.cambiar(terminal, self.inspection.reason)
+                    return
             color, detalle = self.vision.clasificar(muestra)
             categorias = CATEGORIAS
             if color not in categorias:

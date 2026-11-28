@@ -14,20 +14,25 @@ class VisionSimulada:
 
 
 class ModeloCajas:
-    def __init__(self, carpeta):
+    def __init__(self, carpeta, *, use_active=True):
         import tensorflow as tf
         import numpy as np
         from PIL import Image, ImageOps
         self.np, self.Image, self.ImageOps = np, Image, ImageOps
         carpeta = Path(carpeta)
         puntero = carpeta.parent / "activo.json"
-        if puntero.exists():
+        if use_active and puntero.exists():
             version = json.loads(puntero.read_text(encoding="utf-8"))["version"]
             if not isinstance(version, str) or len(version) != 32 or any(c not in "0123456789abcdef" for c in version):
                 raise ValueError("Versión de modelo no válida")
             carpeta = carpeta.parent / "versiones" / version
-        nombres = [linea.split(" ", 1)[1].strip().upper()
-                   for linea in (carpeta / "labels.txt").read_text(encoding="utf-8-sig").splitlines() if linea.strip()]
+        nombres = []
+        for line in (carpeta / "labels.txt").read_text(encoding="utf-8-sig").splitlines():
+            if line.strip():
+                index, label = line.split(maxsplit=1)
+                if int(index) != len(nombres):
+                    raise ValueError("Model label indices must follow output order")
+                nombres.append(label.strip().upper())
         equivalencias = {"NADA": "nada", "CAJA SIN ETIQUETA": "sin_etiqueta",
                          "ROJO": "rojo", "AZUL": "azul", "VERDE": "verde"}
         personalizadas = carpeta / "categorias.json"
@@ -64,6 +69,7 @@ class CamaraIA:
         self.carpeta, self.indice = carpeta, indice
         self.detener = threading.Event()
         self.cerrojo = threading.Lock()
+        self.generation = 0
         self.datos = {"lista": False, "clase": "pendiente", "estable": "pendiente",
                       "puntuacion": 0, "error": "", "instante": time.monotonic()}
         self.jpeg = None
@@ -79,6 +85,11 @@ class CamaraIA:
         with self.cerrojo:
             return self.jpeg
 
+    def reset_history(self):
+        with self.cerrojo:
+            self.generation += 1
+            self.datos["estable"] = "pendiente"
+
     def ejecutar(self):
         captura = None
         try:
@@ -89,19 +100,23 @@ class CamaraIA:
             captura = cv2.VideoCapture(self.indice)
             if not captura.isOpened():
                 raise RuntimeError(f"No se pudo abrir la webcam {self.indice}")
-            anterior, repeticiones = None, 0
+            anterior, repeticiones, last_generation = None, 0, -1
             while not self.detener.is_set():
+                with self.cerrojo:
+                    generation = self.generation
                 ok, cuadro = captura.read()
                 if not ok:
                     raise RuntimeError("La webcam dejó de entregar imágenes")
                 clase, puntuacion = modelo.predecir(cv2.cvtColor(cuadro, cv2.COLOR_BGR2RGB))
                 candidata = clase if puntuacion >= 0.80 else "pendiente"
-                repeticiones = repeticiones + 1 if candidata == anterior else 1
-                anterior = candidata
-                # Acepto la clase después de tres lecturas iguales.
-                estable = candidata if repeticiones >= 3 else "pendiente"
                 ok, jpeg = cv2.imencode(".jpg", cuadro, [cv2.IMWRITE_JPEG_QUALITY, 75])
                 with self.cerrojo:
+                    if generation != self.generation:
+                        continue
+                    consecutive = generation == last_generation and candidata == anterior
+                    repeticiones = repeticiones + 1 if consecutive else 1
+                    anterior, last_generation = candidata, generation
+                    estable = candidata if repeticiones >= 3 else "pendiente"
                     self.datos = {"lista": True, "clase": clase, "estable": estable,
                                   "puntuacion": puntuacion, "error": "", "instante": time.monotonic()}
                     self.jpeg = jpeg.tobytes() if ok else None

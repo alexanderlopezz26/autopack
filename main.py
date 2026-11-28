@@ -1,4 +1,5 @@
 """Simulación del lote CSV en terminal."""
+import argparse
 import sys
 from pathlib import Path
 from uuid import uuid4
@@ -63,4 +64,9 @@ def main(ruta_configuracion=BASE / "datos/simulacion_hmi.csv",
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description="Run a simulated AutoPack batch")
+    parser.add_argument("--config", type=Path, default=BASE / "datos/simulacion_hmi.csv")
+    parser.add_argument("--boxes", type=Path, default=BASE / "datos/cajas_simulacion.csv")
+    parser.add_argument("--records", type=Path, default=BASE / "registros")
+    args = parser.parse_args()
+    sys.exit(main(args.config, args.boxes, args.records))

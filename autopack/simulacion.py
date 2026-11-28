@@ -74,7 +74,7 @@ class SimulacionCSV:
     def muestras(self, control):
         """Genera lecturas cada 0.05 segundos simulados."""
         paso = 0
-        while control.estado not in ("FINALIZADO", "FALLO"):
+        while control.estado not in control.TERMINAL_STATES:
             tiempo = round(paso * 0.05, 4)
             ir, presion = self.leer(control, tiempo)
             # 100: detectado. 3000: libre.
