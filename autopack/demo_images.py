@@ -7,6 +7,14 @@ import cv2
 import numpy as np
 
 
+DEMO_LABELS = {
+    "correct": ((160, 120), (64, 31), 0),
+    "missing": None,
+    "shifted": ((205, 120), (64, 31), 0),
+    "tilted": ((160, 120), (64, 31), 22),
+}
+
+
 def draw_box(label=None, *, box=True):
     image = np.full((240, 320, 3), 25, dtype=np.uint8)
     if box:
@@ -22,12 +30,7 @@ def main():
     parser.add_argument("--output", type=Path, default=Path(".autopack-local/demo-images"))
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    for name, label in {
-        "correct": ((160, 120), (64, 31), 0),
-        "missing": None,
-        "shifted": ((205, 120), (64, 31), 0),
-        "tilted": ((160, 120), (64, 31), 22),
-    }.items():
+    for name, label in DEMO_LABELS.items():
         if not cv2.imwrite(str(args.output / f"{name}.png"), draw_box(label)):
             raise OSError(f"Could not write fixture {name}")
     print(args.output)

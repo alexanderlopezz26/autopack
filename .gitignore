@@ -1,5 +1,6 @@
 /.autopack-original/
 /.autopack-local/
+/.playwright-mcp/
 /.venv*/
 /.env
 /.env.*

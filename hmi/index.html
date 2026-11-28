@@ -5,6 +5,7 @@
   <div><div class="marca"><span class="marca-icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"/></svg></span>AutoPack</div><p class="submarca">Estación de emplayado</p></div>
   <div class="pestanas" role="tablist" aria-label="Vistas de AutoPack">
     <button type="button" id="pestana-proceso" role="tab" aria-selected="true" aria-controls="vista-proceso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>Proceso</button>
+    <button type="button" id="pestana-operaciones" role="tab" aria-selected="false" aria-controls="vista-operations" tabindex="-1">Operaciones</button>
     <button type="button" id="pestana-inventario" role="tab" aria-selected="false" aria-controls="vista-inventario" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM3 3h18v3H3zM9 11h6"/></svg>Registro de envíos<span class="nav-conteo" id="conteo-nav">0</span></button>
     <button type="button" id="pestana-calibracion" role="tab" aria-selected="false" aria-controls="vista-calibracion" tabindex="-1">Calibración</button>
   </div>
@@ -65,15 +66,32 @@
 <div class="panel calibracion-intro"><h2>Ajustar la visión a un nuevo entorno</h2><p>Carga imágenes de todas las categorías que quieras conservar, incluido <strong>Nada / fondo vacío</strong>. Varía iluminación, posición y fondo. Al menos cinco imágenes por categoría; utiliza más ejemplos para una calibración útil.</p><p>Se reutiliza MobileNetV2 local y se entrena su clasificador. El modelo en uso permanece intacto hasta aplicar el candidato. Detén el ciclo antes de modificar la calibración.</p></div>
 <div class="calibracion-columnas"><section class="panel calibracion-form"><h2>1. Categorías e imágenes</h2><label for="cal-categoria">Categoría</label><select id="cal-categoria"></select><label for="cal-imagenes">Añadir imágenes a esta categoría</label><input id="cal-imagenes" type="file" accept="image/jpeg,image/png,image/webp" multiple><button class="boton secundario" id="cal-subir">Guardar imágenes</button><ul id="cal-conteos"></ul><details><summary>Añadir o renombrar categoría</summary><label for="cal-id">Identificador (ejemplo: caja_naranja)</label><input id="cal-id" maxlength="40" placeholder="caja_naranja"><label for="cal-nombre">Nombre del envío</label><input id="cal-nombre" maxlength="80" placeholder="Nueva categoría"><button class="boton secundario" id="cal-categoria-guardar">Guardar categoría</button></details></section>
 <section class="panel calibracion-form"><h2>2. Entrenamiento local</h2><p>Valores de referencia de Teachable Machine, editables. Se reserva el 20 % de cada categoría para validación.</p><label for="cal-epocas">Épocas</label><input id="cal-epocas" type="number" value="50" min="1" max="500" step="1"><label for="cal-lote">Tamaño de lote</label><input id="cal-lote" type="number" value="16" min="1" max="128" step="1"><label for="cal-tasa">Tasa de aprendizaje</label><input id="cal-tasa" type="number" value="0.001" min="0.000001" max="0.1" step="0.0001"><button id="cal-entrenar" class="boton inicio">Entrenar candidato</button><p id="cal-estado" role="status" aria-live="polite">Preparando…</p><p id="cal-metricas"></p><button id="cal-aplicar" class="boton secundario" disabled>Aplicar modelo candidato</button><p>Aplicar desactiva la webcam. Actívala de nuevo para usar el modelo. La validación orienta la revisión; no demuestra precisión en cualquier entorno.</p></section></div><p id="cal-error" role="alert"></p></section>
-  <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para un lote automático sin webcam, edita datos/cajas_simulacion.csv y pulsa Simular CSV. Los tiempos se leen de datos/simulacion_hmi.csv.</p></details></footer>
-  <section class="panel operations-panel" id="operations-panel" hidden>
-    <h2>Órdenes de embalaje</h2>
-    <label for="operations-order">Orden</label>
-    <select id="operations-order"></select>
-    <button type="button" id="operations-refresh" class="boton secundario">Actualizar</button>
-    <p id="operations-status" role="status"></p>
-    <ul id="operations-cycles"></ul>
-    <details><summary>Eventos de la orden</summary><ol id="operations-events"></ol></details>
-    <details><summary>Eventos de banco ESP32</summary><ul id="operations-bench"></ul></details>
+  <section id="vista-operations" role="tabpanel" aria-labelledby="pestana-operaciones" tabindex="0" hidden>
+    <section class="panel operations-panel" aria-labelledby="quality-demo-title">
+      <h2 id="quality-demo-title">Inspección de etiquetas</h2>
+      <p class="operations-help">Prueba cuatro imágenes sintéticas con el detector y el controlador de AutoPack. La demo funciona sin webcam ni PostgreSQL.</p>
+      <button type="button" id="quality-demo-run" class="boton inicio">Ejecutar demo de inspección</button>
+      <p id="quality-demo-status" role="status"></p>
+      <div class="quality-samples" id="quality-demo-results"></div>
+    </section>
+    <div class="operations-grid">
+      <section class="panel operations-panel" aria-labelledby="operations-title">
+        <h2 id="operations-title">Órdenes de embalaje</h2>
+        <div class="operations-actions">
+          <label for="operations-order">Orden</label>
+          <select id="operations-order" disabled></select>
+          <button type="button" id="operations-refresh" class="boton secundario">Actualizar</button>
+        </div>
+        <p id="operations-status" role="status">Consultando PostgreSQL…</p>
+        <ul id="operations-cycles"></ul>
+        <details><summary>Eventos de la orden</summary><ol id="operations-events"></ol></details>
+      </section>
+      <section class="panel operations-panel" aria-labelledby="operations-bench-title">
+        <h2 id="operations-bench-title">Banco ESP32</h2>
+        <p id="operations-bench-status" role="status"></p>
+        <ul id="operations-bench"></ul>
+      </section>
+    </div>
   </section>
+  <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para un lote automático sin webcam, edita datos/cajas_simulacion.csv y pulsa Simular CSV. Los tiempos se leen de datos/simulacion_hmi.csv.</p></details></footer>
 </main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script></body></html>

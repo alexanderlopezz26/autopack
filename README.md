@@ -4,6 +4,8 @@ AutoPack simulates a packaging cell with five simulated sensors, six simulated a
 
 ## Start the simulator
 
+On Windows, double-click `iniciar_hmi.bat` to open **Operaciones** in your browser on an available local port. Select **Ejecutar demo de inspección** to inspect four synthetic images and see how the controller handles each box. Select **Proceso** to run the existing interactive simulator.
+
 Run from the project directory in PowerShell with Python 3.15.2 installed.
 
 ```powershell

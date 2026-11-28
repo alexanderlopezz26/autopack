@@ -67,7 +67,9 @@ async function solicitar(ruta, datos) {
       liberar(false);
       $("#conexion").textContent = "Sin conexión";
       $("#led-conexion").className = "led rojo";
-      document.querySelectorAll("button:not([role=tab]), input, select").forEach(elemento => elemento.disabled = true);
+      document.querySelectorAll("button:not([role=tab]), input, select").forEach(elemento => {
+        if (!elemento.closest("#vista-operations")) elemento.disabled = true;
+      });
       // Oculto las lecturas si se pierde la conexión.
       $("#estado").textContent = "Sin comunicación";
       document.querySelectorAll("[data-actuador]").forEach(tarjeta => {
@@ -406,7 +408,19 @@ function mostrarContexto(datos) {
   $("#simular").title = datos.ia ? "Ciclo automático con cajas detectadas por la webcam" : "Procesa las filas de datos/cajas_simulacion.csv sin webcam";
 }
 for (const tab of pestanas) tab.addEventListener("click", () => {
-  const inventario = tab.id === "pestana-inventario";
-  $("#titulo-vista").textContent = tab.id === "pestana-calibracion" ? "Calibración" : inventario ? "Registro de envíos" : "Proceso";
-  $("#subtitulo-vista").textContent = tab.id === "pestana-calibracion" ? "Categorías, imágenes y entrenamiento local" : inventario ? "Cajas completadas y registro del ciclo" : "Supervisión del ciclo de emplayado";
+  const views = {
+    "pestana-proceso": ["Proceso", "Supervisión del ciclo de emplayado"],
+    "pestana-operaciones": ["Operaciones", "Inspección visual, órdenes y eventos del banco"],
+    "pestana-inventario": ["Registro de envíos", "Cajas completadas y registro del ciclo"],
+    "pestana-calibracion": ["Calibración", "Categorías, imágenes y entrenamiento local"],
+  };
+  const [title, subtitle] = views[tab.id];
+  const operations = tab.id === "pestana-operaciones";
+  $("#titulo-vista").textContent = title;
+  document.title = `AutoPack · ${title}`;
+  $("#subtitulo-vista").textContent = subtitle;
+  document.body.classList.toggle("operations-active", operations);
 });
+if (new URLSearchParams(window.location.search).get("vista") === "operaciones") {
+  $("#pestana-operaciones").click();
+}

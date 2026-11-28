@@ -1,10 +1,12 @@
 """Servidor local de la HMI."""
 import argparse
+import base64
 import hmac
 import json
 import os
 import threading
 import webbrowser
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -15,6 +17,27 @@ from autopack.calibracion import Calibracion
 from autopack.runtime import runtime_snapshot
 
 BASE = Path(__file__).resolve().parent
+
+
+def inspection_demo():
+    import cv2
+    from autopack.demo_images import DEMO_LABELS, draw_box
+    from autopack.operations import simulate
+    from autopack.quality import inspect_label
+    from autopack.simulacion import leer_configuracion
+
+    recipe = leer_configuracion(BASE / "datos/simulacion_hmi.csv")
+    samples = []
+    for name, label in DEMO_LABELS.items():
+        image = draw_box(label)
+        inspection = inspect_label(image)
+        outcome, seconds, _ = simulate(recipe, "rojo", inspection)
+        encoded, png = cv2.imencode(".png", image)
+        if not encoded:
+            raise OSError("Could not encode the demo image")
+        samples.append({"id": name, "inspection": asdict(inspection), "outcome": outcome,
+                        "simulated_seconds": seconds, "png": base64.b64encode(png).decode("ascii")})
+    return {"source": "synthetic_fixture", "samples": samples}
 
 
 def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, order_token=None):
@@ -88,6 +111,14 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if not self.require_local_host():
                 return
             ruta = urlsplit(self.path).path
+            if ruta == "/api/quality/demo":
+                try:
+                    self.responder(200, inspection_demo())
+                except ImportError:
+                    self.responder(503, {"error": "La demo requiere el entorno .venv-core de AutoPack."})
+                except (OSError, ValueError):
+                    self.responder(503, {"error": "No se pudo preparar la demo de inspección."})
+                return
             if ruta in ("/api/orders", "/api/bench") or ruta.startswith("/api/orders/"):
                 self.order_request(ruta)
                 return
@@ -107,6 +138,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if ruta == "/api/estado":
                 with cerrojo:
                     estado = sistema.estado()
+                estado["operations_configured"] = operations is not None
                 self.responder(200, estado)
                 return
             archivos = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
@@ -202,6 +234,7 @@ def main():
     parser = argparse.ArgumentParser(description="HMI local de AutoPack")
     parser.add_argument("--puerto", type=int, default=8765)
     parser.add_argument("--abrir", action="store_true", help="Abrir el navegador")
+    parser.add_argument("--vista", choices=("proceso", "operaciones"), default="proceso")
     parser.add_argument("--registros", type=Path, help="Carpeta de registros e inventario; útil para pruebas")
     args = parser.parse_args()
     operations = None
@@ -215,6 +248,8 @@ def main():
         print(f"No se pudo iniciar el servidor: {error}. Prueba --puerto 8766.")
         return 1
     direccion = f"http://127.0.0.1:{servidor.server_port}"
+    if args.vista == "operaciones":
+        direccion += "/?vista=operaciones"
     print(f"AutoPack HMI: {direccion}\nMantén esta ventana abierta. Ctrl+C para cerrar.", flush=True)
     if args.abrir:
         webbrowser.open(direccion)
