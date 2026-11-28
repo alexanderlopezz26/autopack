@@ -1,31 +1,37 @@
 """Servidor local de la HMI."""
 import argparse
+import hmac
 import json
+import os
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from autopack.hmi import SistemaHMI
 from autopack.calibracion import Calibracion
+from autopack.runtime import runtime_snapshot
 
 BASE = Path(__file__).resolve().parent
 
 
-def crear_servidor(puerto=8765, carpeta_registros=None):
+def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, order_token=None):
     sistema = SistemaHMI(carpeta_registros or BASE / "registros")
     calibracion = Calibracion(BASE)
     # El reloj y los botones comparten este bloqueo.
     cerrojo = threading.Lock()
 
     class Peticion(BaseHTTPRequestHandler):
+        timeout = 4
+
         def log_message(self, formato, *args):
             pass
 
         def responder(self, codigo, contenido, tipo="application/json; charset=utf-8"):
             if isinstance(contenido, dict):
-                contenido = json.dumps(contenido, ensure_ascii=False).encode("utf-8")
+                contenido = json.dumps(contenido, ensure_ascii=False, default=str).encode("utf-8")
             try:
                 self.send_response(codigo)
                 self.send_header("Content-Type", tipo)
@@ -37,8 +43,59 @@ def crear_servidor(puerto=8765, carpeta_registros=None):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
                 pass
 
+        def local_hosts(self):
+            port = self.server.server_port
+            return {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+        def require_local_host(self):
+            if self.headers.get("Host") in self.local_hosts():
+                return True
+            self.responder(403, {"error": "Host no permitido"})
+            return False
+
+        def order_request(self, path, data=None):
+            if operations is None:
+                self.responder(503, {"error": "Operations database is not configured"})
+                return
+            try:
+                if data is not None:
+                    actual = self.headers.get("Authorization", "").encode("utf-8")
+                    if not order_token or not hmac.compare_digest(actual, f"Bearer {order_token}".encode("utf-8")):
+                        self.responder(401, {"error": "An order token is required"})
+                        return
+                    self.responder(200, operations.create(data))
+                elif path == "/api/orders":
+                    self.responder(200, {"orders": operations.list_orders()})
+                elif path == "/api/bench":
+                    self.responder(200, {"events": operations.bench_events()})
+                else:
+                    parts = path.removeprefix("/api/orders/").split("/")
+                    order_id = str(UUID(parts[0]))
+                    if parts[1:] == ["events"]:
+                        self.responder(200, {"events": operations.events(order_id)})
+                    elif len(parts) == 1:
+                        self.responder(200, operations.order(order_id))
+                    else:
+                        self.responder(404, {"error": "Resource not found"})
+            except ValueError as error:
+                self.responder(400, {"error": str(error)})
+            except LookupError:
+                self.responder(404, {"error": "Order not found"})
+            except operations.database_error:
+                self.responder(503, {"error": "Operations database unavailable"})
+
         def do_GET(self):
+            if not self.require_local_host():
+                return
             ruta = urlsplit(self.path).path
+            if ruta in ("/api/orders", "/api/bench") or ruta.startswith("/api/orders/"):
+                self.order_request(ruta)
+                return
+            if ruta == "/api/runtime":
+                with cerrojo:
+                    snapshot = runtime_snapshot(sistema)
+                self.responder(200, snapshot)
+                return
             if ruta == "/api/calibracion":
                 self.responder(200, calibracion.estado())
                 return
@@ -54,7 +111,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None):
                 return
             archivos = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
                         "/app.js": ("app.js", "text/javascript"),
-                        "/calibracion.js": ("calibracion.js", "text/javascript")}
+                        "/calibracion.js": ("calibracion.js", "text/javascript"),
+                        "/operations.js": ("operations.js", "text/javascript")}
             if ruta not in archivos:
                 self.responder(404, {"error": "Recurso no encontrado"})
                 return
@@ -62,9 +120,11 @@ def crear_servidor(puerto=8765, carpeta_registros=None):
             self.responder(200, (BASE / "hmi" / nombre).read_bytes(), tipo + "; charset=utf-8")
 
         def do_POST(self):
+            if not self.require_local_host():
+                return
             try:
                 origen = self.headers.get("Origin")
-                permitidos = {f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"}
+                permitidos = {f"http://{host}" for host in self.local_hosts()}
                 if origen and origen not in permitidos:
                     self.responder(403, {"error": "Origen no permitido"})
                     return
@@ -77,6 +137,9 @@ def crear_servidor(puerto=8765, carpeta_registros=None):
                 datos = json.loads(self.rfile.read(longitud))
                 if not isinstance(datos, dict):
                     raise ValueError("Se requiere un objeto JSON")
+                if self.path == "/api/orders":
+                    self.order_request(self.path, datos)
+                    return
                 with cerrojo:
                     if self.path.startswith("/api/calibracion/"):
                         if sistema.activo:
@@ -141,8 +204,13 @@ def main():
     parser.add_argument("--abrir", action="store_true", help="Abrir el navegador")
     parser.add_argument("--registros", type=Path, help="Carpeta de registros e inventario; útil para pruebas")
     args = parser.parse_args()
+    operations = None
+    if os.getenv("AUTOPACK_DSN"):
+        from autopack.operations import Operations
+        operations = Operations(os.environ["AUTOPACK_DSN"])
     try:
-        servidor, sistema, detener, cerrojo = crear_servidor(args.puerto, args.registros)
+        servidor, sistema, detener, cerrojo = crear_servidor(
+            args.puerto, args.registros, operations=operations, order_token=os.getenv("AUTOPACK_ORDER_TOKEN"))
     except OSError as error:
         print(f"No se pudo iniciar el servidor: {error}. Prueba --puerto 8766.")
         return 1

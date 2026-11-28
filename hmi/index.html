@@ -66,4 +66,14 @@
 <div class="calibracion-columnas"><section class="panel calibracion-form"><h2>1. Categorías e imágenes</h2><label for="cal-categoria">Categoría</label><select id="cal-categoria"></select><label for="cal-imagenes">Añadir imágenes a esta categoría</label><input id="cal-imagenes" type="file" accept="image/jpeg,image/png,image/webp" multiple><button class="boton secundario" id="cal-subir">Guardar imágenes</button><ul id="cal-conteos"></ul><details><summary>Añadir o renombrar categoría</summary><label for="cal-id">Identificador (ejemplo: caja_naranja)</label><input id="cal-id" maxlength="40" placeholder="caja_naranja"><label for="cal-nombre">Nombre del envío</label><input id="cal-nombre" maxlength="80" placeholder="Nueva categoría"><button class="boton secundario" id="cal-categoria-guardar">Guardar categoría</button></details></section>
 <section class="panel calibracion-form"><h2>2. Entrenamiento local</h2><p>Valores de referencia de Teachable Machine, editables. Se reserva el 20 % de cada categoría para validación.</p><label for="cal-epocas">Épocas</label><input id="cal-epocas" type="number" value="50" min="1" max="500" step="1"><label for="cal-lote">Tamaño de lote</label><input id="cal-lote" type="number" value="16" min="1" max="128" step="1"><label for="cal-tasa">Tasa de aprendizaje</label><input id="cal-tasa" type="number" value="0.001" min="0.000001" max="0.1" step="0.0001"><button id="cal-entrenar" class="boton inicio">Entrenar candidato</button><p id="cal-estado" role="status" aria-live="polite">Preparando…</p><p id="cal-metricas"></p><button id="cal-aplicar" class="boton secundario" disabled>Aplicar modelo candidato</button><p>Aplicar desactiva la webcam. Actívala de nuevo para usar el modelo. La validación orienta la revisión; no demuestra precisión en cualquier entorno.</p></section></div><p id="cal-error" role="alert"></p></section>
   <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para un lote automático sin webcam, edita datos/cajas_simulacion.csv y pulsa Simular CSV. Los tiempos se leen de datos/simulacion_hmi.csv.</p></details></footer>
-</main><script src="/app.js"></script><script src="/calibracion.js"></script></body></html>
+  <section class="panel operations-panel" id="operations-panel" hidden>
+    <h2>Órdenes de embalaje</h2>
+    <label for="operations-order">Orden</label>
+    <select id="operations-order"></select>
+    <button type="button" id="operations-refresh" class="boton secundario">Actualizar</button>
+    <p id="operations-status" role="status"></p>
+    <ul id="operations-cycles"></ul>
+    <details><summary>Eventos de la orden</summary><ol id="operations-events"></ol></details>
+    <details><summary>Eventos de banco ESP32</summary><ul id="operations-bench"></ul></details>
+  </section>
+</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script></body></html>

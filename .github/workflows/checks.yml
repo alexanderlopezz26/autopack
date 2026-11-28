@@ -1,0 +1,23 @@
+name: AutoPack checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.15.2'
+      - run: python -m pip install --only-binary=:all: -r requirements-core.txt
+      - run: python -m pip check
+      - run: python -m pytest -q
+      - run: python main.py --records .autopack-local/ci-demo

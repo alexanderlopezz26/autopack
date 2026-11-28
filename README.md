@@ -1,67 +1,101 @@
-# AutoPack
+# AutoPack Industrial Intelligence Platform
 
-Simulación del proceso de emplayado con HMI y clasificación de cajas por webcam.
-Los sensores y actuadores se simulan; la webcam sí usa imágenes reales.
+AutoPack simulates a packaging cell with five simulated sensors, six simulated actuators, a web HMI, and optional visual inspection. The software builds on an individual Python simulator and a collaborative 2025 conveyor and stretch-wrap prototype. The ESP32 bench is limited to an input and an LED. The prototype firmware and original model are local reference material.
 
-## Para iniciar
+## Start the simulator
 
-Abre `iniciar_hmi.bat`. La pantalla está en http://127.0.0.1:8876.
-Deja abierta la terminal mientras uses la HMI. Para cerrar el servidor, Ctrl+C.
-El lanzador busca primero el Python de `.venv` en esta carpeta y después uno
-instalado en la máquina.
+Run from the project directory in PowerShell with Python 3.15.2 installed.
 
-En VSCode selecciona `.venv/Scripts/python.exe` y ejecuta `servidor_hmi.py`.
-Para demostrar el lote solo en terminal, ejecuta `main.py`.
-Las librerías de cámara y entrenamiento están en `requirements-ia.txt`.
+```powershell
+py -3.15 -m venv .venv-core
+.\.venv-core\Scripts\python.exe -m pip install --only-binary=:all: -r requirements-core.txt
+.\.venv-core\Scripts\python.exe main.py --records .autopack-local/demo-csv
+.\.venv-core\Scripts\python.exe servidor_hmi.py --puerto 8876 --registros .autopack-local/demo-hmi
+```
 
-## Archivos de entrada
+Open [the local HMI](http://127.0.0.1:8876). Select **Simular CSV** with the webcam off to process the three example boxes. Keep the HMI open during the run so it maintains the controller heartbeat. The terminal executes the same state machine with a simulated clock and finishes without waiting for wall time. Use `--boxes` to point the terminal at another single-column `color` CSV. The default recipe is in `datos/simulacion_hmi.csv`.
 
-- `datos/cajas_simulacion.csv`: un color por fila. Cada fila es una caja y el lote
-  termina al procesarlas todas. El archivo incluye ocho cajas de ejemplo.
-- `datos/simulacion_hmi.csv`: tiempos, vueltas y umbral de sujeción.
+## Run a PostgreSQL order
 
-## Pantalla
+Provision a dedicated PostgreSQL database and application role. Set `AUTOPACK_DSN`, `PGPASSWORD` or your local libpq credential file, and `AUTOPACK_ORDER_TOKEN` in your local shell. The token is required for order creation. The loopback HMI can read results from that database.
 
-- **Proceso**: sensores, actuadores, cámara y controles del ciclo.
-  Con **Iniciar ciclo** se manejan las entradas manualmente.
-  Con **Simular CSV** y Webcam apagada se procesa el lote del archivo.
-  Escape solicita paro.
-- **Registro de envíos**: cajas que completaron el ciclo y eventos.
-  Se guardan en `registros/`. Restablecer no borra los envíos acumulados.
-  En el código se conserva el nombre `Inventario` y el archivo `inventario.csv`.
-- **Calibración**: carga de imágenes y entrenamiento de un modelo candidato.
+```powershell
+$python = '.\.venv-core\Scripts\python.exe'
+& $python -m autopack.operations migrate
+& $python servidor_hmi.py --registros .autopack-local/demo-hmi
+```
 
-## Para calibrar el modelo
+In a second shell with the same database and token configuration, create a synthetic order and execute it. Submitting the same UUID and colors returns the existing order. An explicit recovery closes an interrupted order as aborted.
 
-1. Detén el ciclo. Selecciona una categoría, elige las imágenes y pulsa
-   **Guardar imágenes**. Repite para todas las categorías, incluida **Nada**,
-   que corresponde al fondo sin caja. Puedes añadir categorías o cambiar su
-   nombre sin cambiar el identificador.
-2. Usa JPEG, PNG o WebP, hasta 6 MB y 20 megapíxeles por imagen.
-   Se guardan en `calibracion/imagenes/`, dentro de esta carpeta.
-   Se necesitan al menos cinco imágenes por categoría. Usa ejemplos variados;
-   cargar el mínimo no asegura una buena clasificación.
-3. Ajusta épocas, lote y tasa de aprendizaje. Los valores iniciales son
-   50, 16 y 0.001. Para usar los del nuevo entrenamiento de Teachable Machine,
-   cambia a 200, 32 y 0.001.
-4. Pulsa **Entrenar candidato**. Se reserva cerca del 20 % de cada clase para
-   validación. Mientras entrena no se puede iniciar un ciclo.
-5. Revisa las métricas antes de pulsar **Aplicar candidato**. La webcam se apaga;
-   actívala de nuevo para cargar el modelo aplicado.
+```powershell
+$python = '.\.venv-core\Scripts\python.exe'
+$id = [guid]::NewGuid().ToString()
+$body = @{ id = $id; colors = @('rojo','azul','verde','rojo','azul','verde','rojo','azul') } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8765/api/orders -Method Post -ContentType application/json -Body $body -Headers @{ Authorization = "Bearer $env:AUTOPACK_ORDER_TOKEN" }
+& $python -m autopack.operations run $id
+```
 
-`autopack/calibracion.py` usa el extractor MobileNetV2 del modelo original sin
-cambiar sus pesos. Entrena el clasificador de 100 unidades ReLU y una salida
-softmax por categoría. Usa transferencia de aprendizaje, aunque no replica
-todos los pasos internos de Teachable Machine. El entrenamiento se hace en
-Python, no en el navegador, y las imágenes no se envían a Teachable Machine.
+Open the orders panel, select the order, and refresh. It shows outcomes, inspection reasons, and cycle events. Use `run $id --image 2=path/to/image.jpg` on a new order to inspect the image for its second box before wrapping. Use `recover $id` when the executor was interrupted. Recover leaves unstarted boxes pending under the aborted order.
 
-Los candidatos, etiquetas e historial quedan en `modelos/versiones/`.
-`modelos/activo.json` indica cuál se usa. El original sigue en `modelos/cajas/`.
-Para volver al original, cierra el servidor y retira `modelos/activo.json`.
-Las categorías nuevas se usan con visión; el CSV conserva sus colores admitidos.
-Abrir la HMI no inicia un entrenamiento.
+For a software-only visual demo, generate fixtures and execute a new all-red order with three boxes.
 
-## Si se pierde la conexión
+```powershell
+& $python -m autopack.demo_images
+$id = [guid]::NewGuid().ToString()
+$body = @{ id = $id; colors = @('rojo','rojo','rojo') } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8765/api/orders -Method Post -ContentType application/json -Body $body -Headers @{ Authorization = "Bearer $env:AUTOPACK_ORDER_TOKEN" }
+& $python -m autopack.operations run $id --image-source synthetic_fixture --image 1=.autopack-local/demo-images/correct.png --image 2=.autopack-local/demo-images/missing.png --image 3=.autopack-local/demo-images/shifted.png
+```
 
-La pantalla manda contacto cada 500 ms. Si pasan más de cinco segundos sin
-contacto durante un ciclo, el servidor solicita paro.
+## Read the simulated cell over OPC UA
+
+Keep the HMI running on port 8765. Start the mirror in another terminal, then read its snapshot from an independent client process.
+
+```powershell
+.\.venv-core\Scripts\python.exe -m autopack.ot serve
+.\.venv-core\Scripts\python.exe -m autopack.ot read
+```
+
+Start a manual HMI cycle and read again. Stop the HMI and the mirror reports `Fresh=false`. The endpoint is loopback-only and exposes read-only nodes in the `urn:autopack:cell-01` namespace. Read the `Snapshot` node for a coherent view. See [architecture](ARCHITECTURE.md) for types and units.
+
+## Run the MQTT bench demo
+
+Initialize a local broker password file once. Keep the broker and gateway in separate terminals and the HMI and database running.
+
+```powershell
+.\.venv-core\Scripts\python.exe -m autopack.broker init
+.\.venv-core\Scripts\python.exe -m autopack.broker serve
+```
+
+```powershell
+$env:AUTOPACK_MQTT_USER = 'gateway'
+$env:AUTOPACK_MQTT_PASSWORD = Get-Content -Raw .autopack-local/mqtt/gateway.secret
+.\.venv-core\Scripts\python.exe -m autopack.mqtt_gateway
+```
+
+In another terminal, send and replay the same virtual press.
+
+```powershell
+$env:AUTOPACK_MQTT_USER = 'bench-01'
+$env:AUTOPACK_MQTT_PASSWORD = Get-Content -Raw .autopack-local/mqtt/bench-01.secret
+.\.venv-core\Scripts\python.exe -m autopack.bench_emulator --boot aabbccddeeff0011 --sequence 1
+.\.venv-core\Scripts\python.exe -m autopack.bench_emulator --boot aabbccddeeff0011 --sequence 1
+```
+
+The first execution with a new ID returns `stored`, the next returns `duplicate`, and the HMI shows one row for that ID. Repeat with another sequence after restarting the broker. The [ESP32 bench guide](firmware/README.md) describes configuration and the physical acceptance test.
+
+## Vision and calibration
+
+The original H5 runs in the separate legacy environment with `requirements-ia.txt`. Launch `servidor_hmi.py` from that environment for the original webcam or calibration, and keep the production-order demo and OPC UA in the core environment. In **Calibración**, add JPEG, PNG, or WebP images up to 6 MB and 20 megapixels for each category, including `nada`. The trainer requires at least five per category and creates a candidate. Choose **Aplicar candidato** after review. The candidate is stored under `modelos/versiones/` and selected by `modelos/activo.json`. Move the pointer aside while the HMI is stopped to select the original model again. Internal calibration validation and its approximately 20% holdout are separate from session-grouped evaluation.
+
+The [capture and evaluation guide](docs/vision-evaluation.md) describes the fixed-fixture assumptions, annotation manifest, metrics, and real-image acceptance gate.
+
+## Tests and release status
+
+```powershell
+.\.venv-core\Scripts\python.exe -m pytest -q
+```
+
+Set `AUTOPACK_TEST_DSN` to a dedicated **test** database to include PostgreSQL and the independent-process HMI, OPC UA and MQTT scenarios. These tests create persistent synthetic rows. The manual GitHub Actions workflow requires verified included compute before dispatch. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
+
+See [verification and open gates](TASKS.md) for current evidence. Physical ESP32 acceptance and independent real-image evaluation remain open. The software simulates packaging and operates only in a local lab setting.

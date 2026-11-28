@@ -1,0 +1,12 @@
+#pragma once
+
+#define AUTOPACK_CONFIGURED 0
+#define AUTOPACK_DEVICE "bench-01"
+#define AUTOPACK_WIFI_SSID ""
+#define AUTOPACK_WIFI_PASSWORD ""
+#define AUTOPACK_MQTT_URI "mqtt://192.0.2.1:1883"
+#define AUTOPACK_MQTT_USER "bench-01"
+#define AUTOPACK_MQTT_PASSWORD ""
+#define AUTOPACK_BUTTON_PIN -1
+#define AUTOPACK_LED_PIN -1
+#define AUTOPACK_LED_ACTIVE HIGH
