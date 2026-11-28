@@ -1,0 +1,141 @@
+from autopack.vision import CATEGORIAS
+
+
+class Controlador:
+    LIMITES = {"ESPERA": 60, "CENTRADO": 60, "PRESION": 90, "GIRO": 600, "BAJADA": 60, "SALIDA": 60}
+
+    def __init__(self, sensores, actuadores, vision, registro):
+        self.sensores = sensores
+        self.actuadores = actuadores
+        self.vision = vision
+        self.registro = registro
+        self.estado = "ESPERA"
+        self.tiempo = 0.0
+        self.inicio_etapa = 0.0
+        self.vueltas = 0
+        self.objetivo_vueltas = 5
+        self.categoria = "pendiente"
+        self.ir7_anterior = False
+        self.ultimo_pulso = -1.0
+        self.eventos = ["Sistema listo; S1 cerrado a 47 grados"]
+        self.ultima_muestra = {}
+        self.actuadores["S1"].mover(47)
+
+    def cambiar(self, estado, mensaje):
+        # Guardo cuándo empezó esta etapa.
+        self.estado = estado
+        self.inicio_etapa = self.tiempo
+        self.eventos.append(mensaje)
+
+    def detener_todo(self):
+        for actuador in self.actuadores.values():
+            actuador.detener()
+
+    def fallar(self, mensaje):
+        self.detener_todo()
+        self.cambiar("FALLO", mensaje + "; detener y corregir el escenario antes de reiniciar")
+
+    def actualizar(self, muestra):
+        # Actualizo las lecturas antes de avanzar el proceso.
+        if self.estado in ("FALLO", "FINALIZADO"):
+            return
+        self.ultima_muestra = muestra
+        self.tiempo = muestra["tiempo"]
+        try:
+            for nombre, sensor in self.sensores.items():
+                sensor.actualizar(muestra[nombre])
+            for nombre, actuador in self.actuadores.items():
+                actuador.bloqueado = muestra["bloqueado"] == nombre
+                if actuador.bloqueado and actuador.estado not in ("DETENIDO", "RETENIDO"):
+                    raise RuntimeError(f"Actuador {nombre} bloqueado durante el proceso")
+            if muestra["emergencia"] == "1":
+                raise RuntimeError("Paro de emergencia simulado")
+            transcurrido = self.tiempo - self.inicio_etapa
+            if self.estado in self.LIMITES and transcurrido >= self.LIMITES[self.estado]:
+                raise RuntimeError(f"Tiempo de espera agotado en {self.estado}")
+            self.paso(muestra, transcurrido)
+        except (RuntimeError, ValueError, OSError, ImportError) as error:
+            self.fallar(str(error))
+        self.registro.guardar(self, muestra)
+
+    def paso(self, muestra, dt):
+        # Condiciones para pasar de una etapa a otra.
+        s, a = self.sensores, self.actuadores
+        if self.estado == "ESPERA":
+            if s["IR2"].detecta():
+                self.cambiar("CLASIFICAR", "Caja ya centrada; banda detenida")
+            elif s["IR1"].detecta():
+                a["MB"].encender()
+                self.cambiar("CENTRADO", "IR1 detectó entrada; banda encendida")
+        elif self.estado == "CENTRADO":
+            if s["IR2"].detecta():
+                a["MB"].detener()
+                self.cambiar("CLASIFICAR", "IR2 detectó caja centrada")
+        elif self.estado == "CLASIFICAR":
+            color, detalle = self.vision.clasificar(muestra)
+            categorias = CATEGORIAS
+            if color not in categorias:
+                raise RuntimeError("Etiqueta desconocida o ambigua: " + detalle)
+            self.categoria = categorias[color]
+            a["AL"].extender()
+            self.cambiar("PRESION", f"Etiqueta {color}: {self.categoria}; {detalle}; elevando caja")
+        elif self.estado == "PRESION":
+            if s["SP"].sujeta():
+                a["AL"].detener()
+                a["ST"].mover(512)
+                self.cambiar("BRAZO_AVANCE", f"SP >= {s['SP'].umbral}; brazo avanza 512 pasos (90 grados)")
+        elif self.estado == "BRAZO_AVANCE" and dt >= 1.0:
+            a["ST"].detener()
+            self.cambiar("ESPERA_FILM", "Brazo alcanzó posición; esperar 2 segundos")
+        elif self.estado == "ESPERA_FILM" and dt >= 2.0:
+            a["S1"].mover(0)
+            self.cambiar("SOLTAR", "Servo a 0 grados; libera film")
+        elif self.estado == "SOLTAR" and dt >= 0.1 - 1e-8:
+            a["ST"].mover(0)
+            self.cambiar("BRAZO_RETORNO", "Brazo regresa a origen")
+        elif self.estado == "BRAZO_RETORNO" and dt >= 1.0:
+            a["ST"].detener()
+            self.cambiar("ESPERA_GIRO", "Brazo detenido; esperar 1 segundo")
+        elif self.estado == "ESPERA_GIRO" and dt >= 1.0:
+            self.ir7_anterior = s["IR7"].detecta()
+            a["ME"].encender()
+            self.cambiar("GIRO", f"Motor de emplaye encendido; objetivo {self.objetivo_vueltas} vueltas")
+        elif self.estado == "GIRO":
+            if not s["SP"].sujeta():
+                raise RuntimeError("Pérdida de sujeción durante el giro")
+            detectado = s["IR7"].detecta()
+            # Cuento una vuelta al pasar de libre a detectado.
+            if detectado and not self.ir7_anterior and self.tiempo - self.ultimo_pulso >= 0.2 - 1e-8:
+                self.vueltas += 1
+                self.ultimo_pulso = self.tiempo
+                self.eventos.append(f"IR7: vuelta {self.vueltas}/{self.objetivo_vueltas}")
+            self.ir7_anterior = detectado
+            if self.vueltas >= self.objetivo_vueltas:
+                a["ME"].detener()
+                a["S1"].mover(47)
+                self.cambiar("SUJETAR_FILM", "Giro completo; pinza cierra a 47 grados")
+        elif self.estado == "SUJETAR_FILM" and dt >= 0.5 - 1e-8:
+            a["HN"].calentar()
+            self.cambiar("CORTE", "Hilo de nicrom encendido por 2 segundos")
+        elif self.estado == "CORTE" and dt >= 2.0 - 1e-8:
+            a["HN"].detener()
+            self.cambiar("ESPERA_BAJADA", "Corte terminado; esperar 1 segundo")
+        elif self.estado == "ESPERA_BAJADA" and dt >= 1.0:
+            # IR2 debe quedar libre antes de bajar la caja.
+            if s["IR2"].detecta():
+                raise RuntimeError("IR2 sigue activo antes de bajar: retorno no verificable")
+            a["AL"].retraer()
+            self.cambiar("BAJADA", "Bajando caja hasta IR2")
+        elif self.estado == "BAJADA":
+            if s["IR2"].detecta():
+                a["AL"].detener()
+                self.cambiar("ESPERA_SALIDA", "IR2 confirma retorno a banda")
+        elif self.estado == "ESPERA_SALIDA" and dt >= 0.5 - 1e-8:
+            if s["IR6"].detecta():
+                raise RuntimeError("IR6 ocupado antes de transportar a salida")
+            a["MB"].encender()
+            self.cambiar("SALIDA", "Banda encendida hacia salida")
+        elif self.estado == "SALIDA":
+            if s["IR6"].detecta():
+                self.detener_todo()
+                self.cambiar("FINALIZADO", "IR6 detectó salida; ciclo finalizado")

@@ -1,0 +1,298 @@
+"""Control de la HMI, lote CSV y webcam."""
+import time
+from uuid import uuid4
+from collections import deque
+from datetime import datetime
+from pathlib import Path
+
+from autopack.controlador import Controlador
+from autopack.objetos import crear_dispositivos
+from autopack.registro import Registro
+from autopack.vision import VisionSimulada, CamaraIA, CATEGORIAS
+from autopack.inventario import Inventario
+from autopack.simulacion import SimulacionCSV, leer_cajas, leer_configuracion
+
+
+class RegistroHMI(Registro):
+    def __init__(self, ruta, consola=False):
+        super().__init__(ruta, consola=consola)
+        self.eventos = deque(maxlen=80)
+
+    def guardar(self, control, muestra):
+        for mensaje in control.eventos:
+            self.eventos.append({"tiempo": round(control.tiempo, 2), "mensaje": mensaje})
+        super().guardar(control, muestra)
+
+
+class SistemaHMI:
+    IRS = ("IR1", "IR2", "IR6", "IR7")
+    COLORES = ("rojo", "azul", "verde", "sin_etiqueta", "desconocido")
+
+    def __init__(self, carpeta, reloj=time.monotonic, consola=False, fabrica_camara=CamaraIA):
+        self.carpeta = Path(carpeta)
+        self.consola = consola
+        self.fabrica_camara = fabrica_camara
+        self.camara = None
+        self.usar_ia = False
+        self.esperando_retiro = False
+        self.color_ciclo = None
+        self.inventario = Inventario(self.carpeta / "inventario.csv")
+        self.totales = self.inventario.resumen()
+        self.reloj = reloj
+        self.registro = None
+        self.control = None
+        self.activo = False
+        self.emergencia = False
+        self.propietario = None
+        self.version = 0
+        self.inicio = self.reloj()
+        self.ultimo_contacto = self.inicio
+        self.reiniciar()
+
+    def reiniciar(self):
+        if self.activo:
+            raise ValueError("Detén el sistema antes de restablecer")
+        if self.registro:
+            self.registro.cerrar()
+        self.registro = None
+        self.control = None
+        self.sensores, self.actuadores = crear_dispositivos()
+        self.simulacion = None
+        self.cajas_pendientes = None
+        self.color_ciclo = None
+        self.esperando_retiro = False
+        self.valores = dict.fromkeys(self.IRS, False)
+        self.presion = 0
+        self.etiqueta = "rojo"
+        self.emergencia = False
+        self.propietario = None
+        self.version += 1
+        self.motivo = "Listo para iniciar un ciclo manual"
+        for actuador in self.actuadores.values():
+            actuador.detener()
+        self.aplicar_lecturas()
+
+    def aplicar_lecturas(self):
+        for nombre in self.IRS:
+            self.sensores[nombre].actualizar(100 if self.valores[nombre] else 3000)
+        self.sensores["SP"].actualizar(self.presion)
+
+    def iniciar(self, cliente, ruta_csv=None, usar_ia=None, ruta_registro=None, *, ruta_cajas=None):
+        if self.activo or self.emergencia or self.control is not None:
+            raise ValueError("Restablece el sistema antes de iniciar otro ciclo")
+        if not isinstance(cliente, str) or not 1 <= len(cliente) <= 100:
+            raise ValueError("Identificador de pantalla inválido")
+        # Reviso el CSV completo antes de arrancar.
+        parametros = leer_configuracion(ruta_csv) if ruta_csv else None
+        elegida = bool(parametros["usar_ia"]) if parametros else self.usar_ia
+        if usar_ia is not None:
+            if type(usar_ia) is not bool:
+                raise ValueError("La opción IA debe ser verdadera o falsa")
+            elegida = usar_ia
+        cajas = leer_cajas(ruta_cajas) if parametros and ruta_cajas and not elegida else None
+        if elegida != self.usar_ia:
+            self.configurar_ia(elegida)
+        self.color_ciclo = None
+        self.esperando_retiro = False
+        self.id_ciclo = uuid4().hex
+        self.propietario = cliente
+        self.inicio = self.ultimo_contacto = self.reloj()
+        nombre = datetime.now().strftime("hmi_%Y%m%d_%H%M%S_%f.csv")
+        self.registro = RegistroHMI(ruta_registro or self.carpeta / nombre, self.consola)
+        self.control = Controlador(self.sensores, self.actuadores, VisionSimulada(), self.registro)
+        if parametros:
+            self.simulacion = SimulacionCSV(parametros)
+            self.simulacion.configurar(self.control)
+            self.control.eventos.append(f"Configuración CSV cargada: {parametros}")
+        if cajas is not None:
+            self.cajas_pendientes = deque(cajas)
+            self.etiqueta = self.cajas_pendientes.popleft()
+        self.activo = True
+        self.version += 1
+        self.avanzar()
+
+    def entradas(self, datos):
+        if self.simulacion:
+            raise ValueError("El modo CSV controla los sensores automáticamente")
+        if datos.get("version") != self.version:
+            raise ValueError("La pantalla debe actualizarse antes de enviar entradas")
+        if self.propietario and datos.get("cliente") != self.propietario:
+            raise ValueError("El ciclo está controlado desde otra pestaña")
+        ir = datos.get("ir")
+        presion = datos.get("presion")
+        etiqueta = datos.get("etiqueta")
+        if not isinstance(ir, dict) or set(ir) != set(self.IRS) or any(type(v) is not bool for v in ir.values()):
+            raise ValueError("Los cuatro infrarrojos deben tener valores verdadero o falso")
+        if type(presion) is not int or not 0 <= presion <= 4095:
+            raise ValueError("SP debe ser un entero entre 0 y 4095")
+        if etiqueta not in self.COLORES:
+            raise ValueError("Etiqueta no válida")
+        if self.emergencia:
+            return
+        if self.control and not self.activo:
+            # Permito soltar el botón aunque el ciclo ya terminó.
+            self.valores = {nombre: self.valores[nombre] and ir[nombre] for nombre in self.IRS}
+            self.aplicar_lecturas()
+            return
+        self.valores = ir.copy()
+        self.presion = presion
+        # El color se selecciona antes de iniciar.
+        if not self.usar_ia and not self.activo:
+            self.etiqueta = etiqueta
+        self.ultimo_contacto = self.reloj()
+        self.aplicar_lecturas()
+        # Leo aquí también para no perder pulsaciones rápidas.
+        if self.activo:
+            self.avanzar()
+
+    def configurar_ia(self, activar):
+        if self.activo:
+            raise ValueError("Detén el sistema antes de cambiar la visión")
+        if type(activar) is not bool:
+            raise ValueError("La opción IA debe ser verdadera o falsa")
+        if self.camara:
+            self.camara.cerrar()
+            self.camara = None
+        self.usar_ia = False
+        if activar:
+            modelo = Path(__file__).resolve().parents[1] / "modelos/cajas"
+            self.camara = self.fabrica_camara(modelo)
+            self.usar_ia = True
+
+    def nueva_caja(self, tiempo):
+        # Reinicio el control por caja y conservo los envíos registrados.
+        self.control = Controlador(self.sensores, self.actuadores, VisionSimulada(), self.registro)
+        self.control.inicio_etapa = tiempo
+        self.control.tiempo = tiempo
+        self.id_ciclo = uuid4().hex
+        self.valores = dict.fromkeys(self.IRS, False)
+        self.presion = 0
+        if self.simulacion:
+            self.simulacion = SimulacionCSV(self.simulacion.parametros)
+            self.simulacion.configurar(self.control)
+        self.aplicar_lecturas()
+
+    def contacto(self, datos):
+        if datos.get("cliente") != self.propietario or datos.get("version") != self.version:
+            raise ValueError("La pantalla no controla este ciclo")
+        self.ultimo_contacto = self.reloj()
+
+    def avanzar(self):
+        # Actualizo el ciclo con las entradas de la pantalla.
+        if not self.activo:
+            return
+        ahora = self.reloj()
+        # Doy margen a las pausas del navegador antes de pedir paro.
+        if ahora - self.ultimo_contacto > 5.0:
+            self.parar("Se perdió la comunicación con la pantalla")
+            return
+        tiempo = round(ahora - self.inicio, 4)
+        if self.usar_ia:
+            vista = self.camara.estado()
+            if vista["error"] or (vista["lista"] and time.monotonic() - vista["instante"] > 3):
+                self.parar(vista["error"] or "Se perdió la imagen de la webcam")
+                return
+            if self.color_ciclo is None:
+                self.control.tiempo = tiempo
+                # Espero a que retiren la caja antes de aceptar otra.
+                if self.esperando_retiro:
+                    if vista["estable"] == "nada" and vista["instante"] > self.fin_ciclo_vision:
+                        self.esperando_retiro = False
+                    return
+                if vista["estable"] not in CATEGORIAS:
+                    return
+                if self.control.estado == "FINALIZADO":
+                    self.nueva_caja(tiempo)
+                self.color_ciclo = vista["estable"]
+                self.etiqueta = self.color_ciclo
+                self.control.inicio_etapa = tiempo
+                self.control.eventos.append(f"Webcam: caja aceptada como {self.color_ciclo}")
+        if self.simulacion:
+            self.valores, self.presion = self.simulacion.leer(self.control, tiempo)
+            self.aplicar_lecturas()
+        if self.usar_ia and self.control.estado == "ESPERA":
+            self.valores["IR1"] = True
+            self.valores["IR2"] = False
+            self.aplicar_lecturas()
+        muestra = {nombre: sensor.leer() for nombre, sensor in self.sensores.items()}
+        muestra.update(tiempo=round(ahora-self.inicio, 4), etiqueta_demo=self.etiqueta,
+                       imagen="", bloqueado="", emergencia="0")
+        self.control.actualizar(muestra)
+        if self.control.estado == "FINALIZADO":
+            try:
+                self.inventario.guardar(self.id_ciclo, self.etiqueta, self.control.categoria,
+                                        "webcam" if self.usar_ia else "simulada")
+                self.totales = self.inventario.resumen()
+            except (OSError, ValueError) as error:
+                self.parar(f"No se pudo guardar el inventario: {error}")
+                return
+            self.motivo = "Caja terminada y guardada en inventario"
+            self.activo = self.usar_ia
+            if self.usar_ia:
+                self.color_ciclo = None
+                self.esperando_retiro = True
+                self.fin_ciclo_vision = time.monotonic()
+                self.valores = dict.fromkeys(self.IRS, False)
+                self.presion = 0
+                self.aplicar_lecturas()
+            elif self.cajas_pendientes:
+                self.nueva_caja(tiempo)
+                self.etiqueta = self.cajas_pendientes.popleft()
+                self.activo = True
+            elif self.cajas_pendientes is not None:
+                self.motivo = "Lote CSV terminado. Pulsa Restablecer para iniciar otro lote."
+        elif self.control.estado == "FALLO":
+            self.activo = False
+            self.motivo = self.registro.eventos[-1]["mensaje"]
+
+    def parar(self, motivo="Paro de emergencia solicitado desde HMI"):
+        if self.emergencia:
+            return
+        self.emergencia = True
+        self.activo = False
+        self.version += 1
+        self.valores = dict.fromkeys(self.IRS, False)
+        self.aplicar_lecturas()
+        if self.control:
+            self.control.tiempo = round(self.reloj()-self.inicio, 4)
+            self.control.fallar(motivo)
+            self.registro.guardar(self.control, self.control.ultima_muestra)
+        for actuador in self.actuadores.values():
+            actuador.detener()
+        self.motivo = motivo
+
+    def estado(self):
+        etapa = self.control.estado if self.control else "APAGADO"
+        if self.activo and self.usar_ia and self.color_ciclo is None:
+            etapa = "ESPERA_RETIRO" if self.esperando_retiro else "ESPERA_VISION"
+        if self.emergencia:
+            etapa = "EMERGENCIA"
+        return {
+            "ia": self.usar_ia, "camara": self.camara.estado() if self.camara else None,
+            "inventario": self.totales,
+            "etapa": etapa, "activo": self.activo, "emergencia": self.emergencia,
+            "version": self.version, "propietario": self.propietario,
+            "tiempo": round(self.control.tiempo, 1) if self.control else 0,
+            "vueltas": self.control.vueltas if self.control else 0,
+            "objetivo": self.control.objetivo_vueltas if self.control else 5,
+            "umbral": self.sensores["SP"].umbral,
+            "modo": "csv" if self.simulacion else "manual",
+            "parametros": self.simulacion.parametros if self.simulacion else None,
+            "categoria": self.control.categoria if self.control else "pendiente",
+            "etiqueta": self.etiqueta, "motivo": self.motivo,
+            "sensores": {nombre: {"valor": sensor.leer(),
+                         "detecta": sensor.sujeta() if nombre == "SP" else sensor.detecta()}
+                         for nombre, sensor in self.sensores.items()},
+            "actuadores": {nombre: {"estado": actuador.estado} for nombre, actuador in self.actuadores.items()},
+            "servo": self.actuadores["S1"].angulo, "stepper": self.actuadores["ST"].posicion,
+            "eventos": list(self.registro.eventos) if self.registro else [],
+            "registro": Path(self.registro.archivo.name).name if self.registro else None,
+        }
+
+    def cerrar(self):
+        if self.camara:
+            self.camara.cerrar()
+        if self.activo:
+            self.parar("Servidor HMI detenido")
+        if self.registro:
+            self.registro.cerrar()

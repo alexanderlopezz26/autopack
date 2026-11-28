@@ -1,0 +1,11 @@
+parametro,valor
+usar_ia,0
+vueltas,5
+umbral_presion,900
+presion_simulada,950
+entrada_ir1_s,1
+centrado_ir2_s,2
+presion_sp_s,2
+intervalo_ir7_s,1
+bajada_ir2_s,2
+salida_ir6_s,2

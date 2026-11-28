@@ -1,0 +1,166 @@
+"""Servidor local de la HMI."""
+import argparse
+import json
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from autopack.hmi import SistemaHMI
+from autopack.calibracion import Calibracion
+
+BASE = Path(__file__).resolve().parent
+
+
+def crear_servidor(puerto=8765, carpeta_registros=None):
+    sistema = SistemaHMI(carpeta_registros or BASE / "registros")
+    calibracion = Calibracion(BASE)
+    # El reloj y los botones comparten este bloqueo.
+    cerrojo = threading.Lock()
+
+    class Peticion(BaseHTTPRequestHandler):
+        def log_message(self, formato, *args):
+            pass
+
+        def responder(self, codigo, contenido, tipo="application/json; charset=utf-8"):
+            if isinstance(contenido, dict):
+                contenido = json.dumps(contenido, ensure_ascii=False).encode("utf-8")
+            try:
+                self.send_response(codigo)
+                self.send_header("Content-Type", tipo)
+                self.send_header("Content-Length", str(len(contenido)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(contenido)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+                pass
+
+        def do_GET(self):
+            ruta = urlsplit(self.path).path
+            if ruta == "/api/calibracion":
+                self.responder(200, calibracion.estado())
+                return
+            if ruta == "/api/camara.jpg":
+                with cerrojo:
+                    imagen = sistema.camara.imagen() if sistema.camara else None
+                self.responder(200 if imagen else 204, imagen or b"", "image/jpeg")
+                return
+            if ruta == "/api/estado":
+                with cerrojo:
+                    estado = sistema.estado()
+                self.responder(200, estado)
+                return
+            archivos = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
+                        "/app.js": ("app.js", "text/javascript"),
+                        "/calibracion.js": ("calibracion.js", "text/javascript")}
+            if ruta not in archivos:
+                self.responder(404, {"error": "Recurso no encontrado"})
+                return
+            nombre, tipo = archivos[ruta]
+            self.responder(200, (BASE / "hmi" / nombre).read_bytes(), tipo + "; charset=utf-8")
+
+        def do_POST(self):
+            try:
+                origen = self.headers.get("Origin")
+                permitidos = {f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"}
+                if origen and origen not in permitidos:
+                    self.responder(403, {"error": "Origen no permitido"})
+                    return
+                if self.headers.get_content_type() != "application/json":
+                    raise ValueError("Se requiere JSON")
+                longitud = int(self.headers.get("Content-Length", 0))
+                maximo = 9 * 1024 * 1024 if self.path == "/api/calibracion/imagen" else 4096
+                if not 0 < longitud <= maximo:
+                    raise ValueError("Tamaño de mensaje no válido")
+                datos = json.loads(self.rfile.read(longitud))
+                if not isinstance(datos, dict):
+                    raise ValueError("Se requiere un objeto JSON")
+                with cerrojo:
+                    if self.path.startswith("/api/calibracion/"):
+                        if sistema.activo:
+                            raise ValueError("Detén el ciclo antes de calibrar")
+                        acciones = {"categoria": calibracion.categoria, "imagen": calibracion.imagen, "entrenar": calibracion.iniciar}
+                        accion = self.path.rsplit("/", 1)[-1]
+                        if accion == "aplicar":
+                            sistema.configurar_ia(False)
+                            calibracion.aplicar()
+                        elif accion in acciones:
+                            acciones[accion](datos)
+                        else:
+                            raise ValueError("Acción de calibración desconocida")
+                        estado = calibracion.estado()
+                    else:
+                        estado = None
+                    if estado is not None:
+                        pass
+                    elif self.path in ("/api/iniciar", "/api/simular", "/api/vision") and calibracion.estado()["fase"] == "entrenando":
+                        raise ValueError("Espera a que termine la calibración")
+                    elif self.path == "/api/iniciar":
+                        sistema.iniciar(datos.get("cliente"), usar_ia=datos.get("ia"))
+                    elif self.path == "/api/simular":
+                        sistema.iniciar(datos.get("cliente"), BASE / "datos" / "simulacion_hmi.csv",
+                                        usar_ia=datos.get("ia"), ruta_cajas=BASE / "datos" / "cajas_simulacion.csv")
+                    elif self.path == "/api/vision":
+                        sistema.configurar_ia(datos.get("ia"))
+                    elif self.path == "/api/contacto":
+                        sistema.contacto(datos)
+                    elif self.path == "/api/entradas":
+                        sistema.entradas(datos)
+                    elif self.path == "/api/parar":
+                        sistema.parar()
+                    elif self.path == "/api/restablecer":
+                        sistema.reiniciar()
+                    else:
+                        self.responder(404, {"error": "Acción desconocida"})
+                        return
+                    if estado is None:
+                        estado = sistema.estado()
+                self.responder(200, estado)
+            except (ValueError, TypeError, UnicodeDecodeError, OSError) as error:
+                self.responder(400, {"error": str(error)})
+
+    servidor = ThreadingHTTPServer(("127.0.0.1", puerto), Peticion)
+    servidor.daemon_threads = True
+    detener = threading.Event()
+
+    def reloj_control():
+        while not detener.wait(0.05):
+            with cerrojo:
+                sistema.avanzar()
+
+    hilo = threading.Thread(target=reloj_control, daemon=True)
+    hilo.start()
+    return servidor, sistema, detener, cerrojo
+
+
+def main():
+    parser = argparse.ArgumentParser(description="HMI local de AutoPack")
+    parser.add_argument("--puerto", type=int, default=8765)
+    parser.add_argument("--abrir", action="store_true", help="Abrir el navegador")
+    parser.add_argument("--registros", type=Path, help="Carpeta de registros e inventario; útil para pruebas")
+    args = parser.parse_args()
+    try:
+        servidor, sistema, detener, cerrojo = crear_servidor(args.puerto, args.registros)
+    except OSError as error:
+        print(f"No se pudo iniciar el servidor: {error}. Prueba --puerto 8766.")
+        return 1
+    direccion = f"http://127.0.0.1:{servidor.server_port}"
+    print(f"AutoPack HMI: {direccion}\nMantén esta ventana abierta. Ctrl+C para cerrar.", flush=True)
+    if args.abrir:
+        webbrowser.open(direccion)
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        detener.set()
+        with cerrojo:
+            sistema.cerrar()
+        servidor.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AutoPack · HMI alternativa</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/styles.css"></head>
+<body>
+<aside class="navegacion" aria-label="Navegación principal">
+  <div><div class="marca"><span class="marca-icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"/></svg></span>AutoPack</div><p class="submarca">Estación de emplayado</p></div>
+  <div class="pestanas" role="tablist" aria-label="Vistas de AutoPack">
+    <button type="button" id="pestana-proceso" role="tab" aria-selected="true" aria-controls="vista-proceso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>Proceso</button>
+    <button type="button" id="pestana-inventario" role="tab" aria-selected="false" aria-controls="vista-inventario" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM3 3h18v3H3zM9 11h6"/></svg>Registro de envíos<span class="nav-conteo" id="conteo-nav">0</span></button>
+    <button type="button" id="pestana-calibracion" role="tab" aria-selected="false" aria-controls="vista-calibracion" tabindex="-1">Calibración</button>
+  </div>
+  <div class="nav-pie"><div class="conexion"><span id="led-conexion" class="led"></span><span id="conexion">Conectando…</span></div></div>
+</aside>
+<main>
+  <div class="controles-hmi">
+    <header class="cabecera"><div><h1 id="titulo-vista">Proceso</h1><p id="subtitulo-vista">Supervisión del ciclo de emplayado</p></div><span class="modo" id="modo">Manual</span></header>
+    <section class="mandos" aria-label="Mandos del sistema">
+      <button id="inicio" class="boton inicio" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Iniciar ciclo</button>
+      <button id="simular" class="boton secundario" title="Procesa las filas de datos/cajas_simulacion.csv sin webcam" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span id="simular-texto">Simular CSV</span></button>
+      <button id="reset" class="boton secundario" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/></svg>Restablecer</button>
+      <button id="paro" class="boton paro" aria-keyshortcuts="Escape" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>Paro de emergencia</button>
+    </section>
+  </div>
+  <section class="resumen" aria-label="Resumen del ciclo"><div class="estado-dato"><strong id="estado">Preparando conexión</strong><p id="guia" aria-live="polite">Esperando al controlador…</p><p id="aviso" class="aviso" role="alert" hidden></p></div><div class="dato">Vueltas de emplaye<strong><span id="vueltas">0</span><small> / <span id="objetivo">5</span></small></strong></div><div class="dato">Tiempo del ciclo<strong id="tiempo">00:00.0</strong></div></section>
+  <div id="vista-proceso" role="tabpanel" aria-labelledby="pestana-proceso" tabindex="0">
+    <section class="proceso" aria-label="Secuencia del proceso"><ol id="pasos"><li data-paso="0"><b>1</b>Transporte</li><li data-paso="1"><b>2</b>Sujeción</li><li data-paso="2"><b>3</b>Colocar film</li><li data-paso="3"><b>4</b>Emplayado</li><li data-paso="4"><b>5</b>Corte</li><li data-paso="5"><b>6</b>Salida</li></ol></section>
+    <div class="paneles"><section class="panel sensores" aria-labelledby="titulo-sensores">
+        <div class="panel-cabecera"><h2 id="titulo-sensores">Sensores</h2><span>Entradas</span></div>
+        <p class="ayuda">Mantén pulsado para detectar · IR7: 0.2 s entre pulsos.</p>
+        <div class="ir-lista" id="sensores-ir">
+          <!-- Botones para simular las entradas de los sensores. -->
+          <div class="sensor" data-sensor="IR1"><span class="codigo">IR1</span><div class="sensor-texto"><h3>Entrada de caja</h3><span class="lectura">ADC <b>3000</b></span></div><span class="indicador"><i class="led rojo"></i><span>Libre</span></span><button class="pulsador" data-ir="IR1" aria-label="Mantener IR1 pulsado" aria-pressed="false" disabled>Detectar <kbd>1</kbd></button></div>
+          <div class="sensor" data-sensor="IR2"><span class="codigo">IR2</span><div class="sensor-texto"><h3>Centrado / descenso</h3><span class="lectura">ADC <b>3000</b></span></div><span class="indicador"><i class="led rojo"></i><span>Libre</span></span><button class="pulsador" data-ir="IR2" aria-label="Mantener IR2 pulsado" aria-pressed="false" disabled>Detectar <kbd>2</kbd></button></div>
+          <div class="sensor" data-sensor="IR7"><span class="codigo">IR7</span><div class="sensor-texto"><h3>Conteo de vueltas</h3><span class="lectura">ADC <b>3000</b></span></div><span class="indicador"><i class="led rojo"></i><span>Libre</span></span><button class="pulsador" data-ir="IR7" aria-label="Mantener IR7 pulsado" aria-pressed="false" disabled>Detectar <kbd>7</kbd></button></div>
+          <div class="sensor" data-sensor="IR6"><span class="codigo">IR6</span><div class="sensor-texto"><h3>Salida de caja</h3><span class="lectura">ADC <b>3000</b></span></div><span class="indicador"><i class="led rojo"></i><span>Libre</span></span><button class="pulsador" data-ir="IR6" aria-label="Mantener IR6 pulsado" aria-pressed="false" disabled>Detectar <kbd>6</kbd></button></div>
+        </div>
+        <div class="presion-panel">
+          <div class="presion-titulo"><span class="codigo">SP</span><h3>Presión de sujeción</h3><span class="indicador" id="indicador-sp"><i class="led rojo"></i><span>Bajo umbral</span></span></div>
+          <div class="ajuste-presion"><label for="presion" class="sr-only">Presión en ADC</label><input id="presion" type="range" min="0" max="4095" step="1" value="0" disabled><div class="valor-presion"><label for="presion-numero" class="sr-only">Valor numérico de presión</label><input id="presion-numero" type="number" min="0" max="4095" step="1" value="0" disabled><span>ADC</span></div></div>
+          <div class="escala">Umbral <b id="umbral-escala">900</b> ADC</div>
+          <div class="ajustes-rapidos"><button data-presion="0" disabled>Liberar · 0</button><button data-presion="900" disabled>Umbral · 900</button><button data-presion="950" disabled>Sujetar · 950</button></div>
+        </div>
+      </section> <section class="panel etiqueta-panel" aria-labelledby="titulo-inspeccion">
+        <div class="panel-cabecera"><h2 id="titulo-inspeccion">Visión</h2><label class="interruptor"><input type="checkbox" role="switch" id="usar-ia" aria-label="Usar visión artificial con webcam" disabled> Webcam</label></div>
+        <div class="camera-window"><div class="camera-placeholder" id="camera-placeholder"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="10" width="30" height="24" rx="5"/><path d="M13 10l3-5h8l3 5"/><circle cx="20" cy="22" r="7"/></svg><strong id="camera-titulo">Cámara desactivada</strong><p id="camera-ayuda">Activa la webcam o selecciona una etiqueta para la prueba manual.</p></div><img id="vista-camara" alt="Vista actual de la webcam" hidden></div>
+        <p id="estado-camara" hidden></p>
+        <div id="etiqueta-manual"><label for="etiqueta">Etiqueta de prueba</label><select id="etiqueta" disabled><option value="rojo">Roja · Medicamentos en caja</option><option value="azul">Azul · Ampolletas</option><option value="verde">Verde · Soluciones</option><option value="sin_etiqueta">Caja sin etiqueta</option><option value="desconocido">Desconocida · Provocar rechazo</option></select></div>
+        <div class="categoria">Clasificación <strong id="categoria">Pendiente</strong></div>
+      </section> <section class="panel salidas-panel" aria-labelledby="titulo-actuadores">
+        <div class="panel-cabecera"><h2 id="titulo-actuadores">Actuadores</h2><span>Salidas</span></div>
+        <div id="actuadores" class="actuadores">
+          <article data-actuador="MB"><span class="codigo">MB</span><h3>Banda transportadora</h3><strong>Detenido</strong><i class="led rojo"></i></article>
+          <article data-actuador="ME"><span class="codigo">ME</span><h3>Motor de emplaye</h3><strong>Detenido</strong><i class="led rojo"></i></article>
+          <article data-actuador="AL"><span class="codigo">AL</span><h3>Actuador lineal</h3><strong>Detenido</strong><i class="led rojo"></i></article>
+          <article data-actuador="HN"><span class="codigo">HN</span><h3>Hilo de nicrom</h3><strong>Detenido</strong><i class="led rojo"></i></article>
+          <article data-actuador="S1"><span class="codigo">S1</span><div><h3>Servo de pinza</h3><span id="detalle-servo">47°</span></div><strong>Retenido</strong><i class="led rojo"></i></article>
+          <article data-actuador="ST"><span class="codigo">ST</span><div><h3>Stepper del brazo</h3><span id="detalle-stepper">0 pasos</span></div><strong>Detenido</strong><i class="led rojo"></i></article>
+        </div>
+      </section></div>
+  </div>
+  <div class="vista-inventario" id="vista-inventario" role="tabpanel" aria-labelledby="pestana-inventario" tabindex="0" hidden>
+    <section class="panel inventario-panel" aria-label="Cajas completadas"><h2>Registro de envíos</h2><div class="total-inventario"><strong id="total-cajas">0</strong><span>envíos registrados</span></div><ul id="inventario-tipos"><li class="vacio">Todavía no hay cajas registradas.</li></ul><small>Solo se registra una caja al completar el ciclo. Las ejecuciones sin webcam se identifican como simuladas en el CSV.</small></section>
+    <section class="panel eventos-panel"><div class="titulo-panel"><div><span class="sobrelinea">Historial de esta ejecución</span><h2>Registro de eventos</h2></div><span class="insignia" id="num-eventos">0 EVENTOS</span></div><ol id="eventos"><li class="vacio">Los cambios del proceso aparecerán aquí.</li></ol><span class="archivo" id="archivo">Se creará un registro CSV al iniciar.</span></section>
+  </div>
+<section id="vista-calibracion" class="calibracion-panel" role="tabpanel" aria-labelledby="pestana-calibracion" tabindex="0" hidden>
+<div class="panel calibracion-intro"><h2>Ajustar la visión a un nuevo entorno</h2><p>Carga imágenes de todas las categorías que quieras conservar, incluido <strong>Nada / fondo vacío</strong>. Varía iluminación, posición y fondo. Al menos cinco imágenes por categoría; utiliza más ejemplos para una calibración útil.</p><p>Se reutiliza MobileNetV2 local y se entrena su clasificador. El modelo en uso permanece intacto hasta aplicar el candidato. Detén el ciclo antes de modificar la calibración.</p></div>
+<div class="calibracion-columnas"><section class="panel calibracion-form"><h2>1. Categorías e imágenes</h2><label for="cal-categoria">Categoría</label><select id="cal-categoria"></select><label for="cal-imagenes">Añadir imágenes a esta categoría</label><input id="cal-imagenes" type="file" accept="image/jpeg,image/png,image/webp" multiple><button class="boton secundario" id="cal-subir">Guardar imágenes</button><ul id="cal-conteos"></ul><details><summary>Añadir o renombrar categoría</summary><label for="cal-id">Identificador (ejemplo: caja_naranja)</label><input id="cal-id" maxlength="40" placeholder="caja_naranja"><label for="cal-nombre">Nombre del envío</label><input id="cal-nombre" maxlength="80" placeholder="Nueva categoría"><button class="boton secundario" id="cal-categoria-guardar">Guardar categoría</button></details></section>
+<section class="panel calibracion-form"><h2>2. Entrenamiento local</h2><p>Valores de referencia de Teachable Machine, editables. Se reserva el 20 % de cada categoría para validación.</p><label for="cal-epocas">Épocas</label><input id="cal-epocas" type="number" value="50" min="1" max="500" step="1"><label for="cal-lote">Tamaño de lote</label><input id="cal-lote" type="number" value="16" min="1" max="128" step="1"><label for="cal-tasa">Tasa de aprendizaje</label><input id="cal-tasa" type="number" value="0.001" min="0.000001" max="0.1" step="0.0001"><button id="cal-entrenar" class="boton inicio">Entrenar candidato</button><p id="cal-estado" role="status" aria-live="polite">Preparando…</p><p id="cal-metricas"></p><button id="cal-aplicar" class="boton secundario" disabled>Aplicar modelo candidato</button><p>Aplicar desactiva la webcam. Actívala de nuevo para usar el modelo. La validación orienta la revisión; no demuestra precisión en cualquier entorno.</p></section></div><p id="cal-error" role="alert"></p></section>
+  <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para un lote automático sin webcam, edita datos/cajas_simulacion.csv y pulsa Simular CSV. Los tiempos se leen de datos/simulacion_hmi.csv.</p></details></footer>
+</main><script src="/app.js"></script><script src="/calibracion.js"></script></body></html>

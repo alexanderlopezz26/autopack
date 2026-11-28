@@ -1,0 +1,119 @@
+"""Clasificación de cajas con el modelo de Teachable Machine."""
+import threading
+import time
+import json
+from pathlib import Path
+
+CATEGORIAS = {"rojo": "medicamentos en caja", "azul": "ampolletas",
+              "verde": "soluciones", "sin_etiqueta": "caja sin etiqueta"}
+
+
+class VisionSimulada:
+    def clasificar(self, muestra):
+        return muestra["etiqueta_demo"], "clasificación recibida por el controlador"
+
+
+class ModeloCajas:
+    def __init__(self, carpeta):
+        import tensorflow as tf
+        import numpy as np
+        from PIL import Image, ImageOps
+        self.np, self.Image, self.ImageOps = np, Image, ImageOps
+        carpeta = Path(carpeta)
+        puntero = carpeta.parent / "activo.json"
+        if puntero.exists():
+            version = json.loads(puntero.read_text(encoding="utf-8"))["version"]
+            if not isinstance(version, str) or len(version) != 32 or any(c not in "0123456789abcdef" for c in version):
+                raise ValueError("Versión de modelo no válida")
+            carpeta = carpeta.parent / "versiones" / version
+        nombres = [linea.split(" ", 1)[1].strip().upper()
+                   for linea in (carpeta / "labels.txt").read_text(encoding="utf-8-sig").splitlines() if linea.strip()]
+        equivalencias = {"NADA": "nada", "CAJA SIN ETIQUETA": "sin_etiqueta",
+                         "ROJO": "rojo", "AZUL": "azul", "VERDE": "verde"}
+        personalizadas = carpeta / "categorias.json"
+        if personalizadas.exists():
+            categorias = json.loads(personalizadas.read_text(encoding="utf-8"))
+            equivalencias = {clave.upper(): clave for clave in categorias}
+            if "nada" not in categorias:
+                raise ValueError("Falta la clase de fondo vacío")
+        else:
+            categorias = None
+        if len(nombres) < 2 or len(set(nombres)) != len(nombres) or set(nombres) != set(equivalencias):
+            raise ValueError("Las etiquetas no coinciden con las categorías del modelo")
+        self.etiquetas = [equivalencias[nombre] for nombre in nombres]
+        self.modelo = tf.keras.models.load_model(carpeta / "keras_model.h5", compile=False)
+        if self.modelo.input_shape[1:] != (224, 224, 3) or self.modelo.output_shape[-1] != len(nombres):
+            raise ValueError("La entrada o el número de salidas del modelo no coincide con las etiquetas")
+        if categorias:
+            CATEGORIAS.update({clave: nombre for clave, nombre in categorias.items() if clave != "nada"})
+
+    def predecir(self, rgb):
+        # Preparo la imagen como en la exportación de Teachable Machine.
+        imagen = self.Image.fromarray(rgb).convert("RGB")
+        imagen = self.ImageOps.fit(imagen, (224, 224), self.Image.Resampling.LANCZOS)
+        datos = (self.np.asarray(imagen, dtype=self.np.float32) / 127.5 - 1)[None, ...]
+        valores = self.modelo(datos, training=False).numpy()[0]
+        if not self.np.isfinite(valores).all():
+            raise ValueError("El modelo produjo una lectura inválida")
+        indice = int(self.np.argmax(valores))
+        return self.etiquetas[indice], float(valores[indice])
+
+
+class CamaraIA:
+    def __init__(self, carpeta, indice=0):
+        self.carpeta, self.indice = carpeta, indice
+        self.detener = threading.Event()
+        self.cerrojo = threading.Lock()
+        self.datos = {"lista": False, "clase": "pendiente", "estable": "pendiente",
+                      "puntuacion": 0, "error": "", "instante": time.monotonic()}
+        self.jpeg = None
+        # La cámara corre en otro hilo para no bloquear la HMI.
+        self.hilo = threading.Thread(target=self.ejecutar, daemon=True)
+        self.hilo.start()
+
+    def estado(self):
+        with self.cerrojo:
+            return self.datos.copy()
+
+    def imagen(self):
+        with self.cerrojo:
+            return self.jpeg
+
+    def ejecutar(self):
+        captura = None
+        try:
+            import cv2
+            modelo = ModeloCajas(self.carpeta)
+            if self.detener.is_set():
+                return
+            captura = cv2.VideoCapture(self.indice)
+            if not captura.isOpened():
+                raise RuntimeError(f"No se pudo abrir la webcam {self.indice}")
+            anterior, repeticiones = None, 0
+            while not self.detener.is_set():
+                ok, cuadro = captura.read()
+                if not ok:
+                    raise RuntimeError("La webcam dejó de entregar imágenes")
+                clase, puntuacion = modelo.predecir(cv2.cvtColor(cuadro, cv2.COLOR_BGR2RGB))
+                candidata = clase if puntuacion >= 0.80 else "pendiente"
+                repeticiones = repeticiones + 1 if candidata == anterior else 1
+                anterior = candidata
+                # Acepto la clase después de tres lecturas iguales.
+                estable = candidata if repeticiones >= 3 else "pendiente"
+                ok, jpeg = cv2.imencode(".jpg", cuadro, [cv2.IMWRITE_JPEG_QUALITY, 75])
+                with self.cerrojo:
+                    self.datos = {"lista": True, "clase": clase, "estable": estable,
+                                  "puntuacion": puntuacion, "error": "", "instante": time.monotonic()}
+                    self.jpeg = jpeg.tobytes() if ok else None
+                self.detener.wait(0.15)
+        except Exception as error:
+            with self.cerrojo:
+                self.datos["error"] = str(error)
+                self.datos["lista"] = False
+        finally:
+            if captura is not None:
+                captura.release()
+
+    def cerrar(self):
+        self.detener.set()
+        self.hilo.join(timeout=2)
