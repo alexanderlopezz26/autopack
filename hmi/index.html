@@ -165,6 +165,7 @@
         </section>
         <label for="diagnostics-history">Ciclo registrado</label>
         <select id="diagnostics-history" disabled></select>
+        <a href="#experiment-lab">Comparar recetas en el laboratorio</a>
         <a href="/architecture" target="_blank" rel="noopener">Mapa de arquitectura</a>
       </section>
       <section class="panel diagnostics-station" aria-labelledby="diagnostics-station-title">
@@ -243,5 +244,28 @@
         <section aria-labelledby="diagnostics-comparison-title"><h3 id="diagnostics-comparison-title">Duración media por escenario</h3><ul id="diagnostics-comparison"></ul><h3>Alarmas por código</h3><dl id="diagnostics-frequencies"></dl></section>
       </div>
     </section>
+    <section class="panel diagnostics-panel" id="experiment-lab" aria-labelledby="experiment-title">
+      <header><h2 id="experiment-title">Laboratorio de recetas</h2><p class="diagnostics-note">Ensayos simulados · aislados del proceso y del historial</p></header>
+      <form id="experiment-form">
+        <div class="experiment-form-grid">
+          <fieldset><legend>Escenarios por receta</legend><div id="experiment-scenarios"></div></fieldset>
+          <fieldset><legend>Receta candidata</legend><div id="experiment-parameters"></div>
+            <label for="experiment-repetitions">Repeticiones por escenario y receta</label>
+            <input id="experiment-repetitions" type="number" min="1" step="1" value="1" required>
+          </fieldset>
+        </div>
+        <button type="submit" class="boton inicio" id="experiment-run" disabled>Comparar recetas</button>
+        <button type="button" class="boton secundario" id="experiment-reload" hidden>Volver a cargar configuración</button>
+      </form>
+      <p id="experiment-status" role="status">Preparando el laboratorio…</p>
+      <p id="experiment-error" role="alert" class="aviso" hidden></p>
+      <div id="experiment-result" hidden>
+        <h3>Comparación de duración y resultados</h3>
+        <p class="diagnostics-note">Segundos simulados. Las repeticiones usan las mismas señales. Las barras comparten escala.</p>
+        <ul id="experiment-comparison"></ul>
+        <dl id="experiment-summary"></dl>
+        <button type="button" class="boton secundario" id="experiment-export">Descargar resultados JSON</button>
+      </div>
+    </section>
   </section>
-</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/diagnostics.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script></body></html>

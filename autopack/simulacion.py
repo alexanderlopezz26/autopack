@@ -1,6 +1,5 @@
 """Lectura de CSV y señales para la simulación."""
 import csv
-import math
 
 from autopack.vision import CATEGORIAS
 
@@ -14,14 +13,30 @@ def _csv_rows(stream, path):
         raise ValueError(f"{path.name}, línea {reader.line_num}: CSV incorrecto ({error})") from error
 
 
+RECIPE_LIMITS = {
+    "usar_ia": (0, 1), "vueltas": (1, 100), "umbral_presion": (1, 4095),
+    "presion_simulada": (0, 4095), "entrada_ir1_s": (0.2, 50),
+    "centrado_ir2_s": (0.2, 50), "presion_sp_s": (0.2, 80),
+    "intervalo_ir7_s": (0.4, 5), "bajada_ir2_s": (0.2, 50),
+    "salida_ir6_s": (0.2, 50),
+}
+INTEGER_PARAMETERS = {"usar_ia", "vueltas", "umbral_presion", "presion_simulada"}
+
+
+def validate_recipe_value(name, value):
+    if type(value) not in (int, float):
+        raise ValueError(f"Valor numérico inválido en {name}")
+    minimum, maximum = RECIPE_LIMITS[name]
+    if not minimum <= value <= maximum:
+        raise ValueError(f"{name} debe estar entre {minimum} y {maximum}")
+    if name in INTEGER_PARAMETERS:
+        if int(value) != value:
+            raise ValueError(f"{name} debe ser entero")
+        return int(value)
+    return value
+
+
 def leer_configuracion(ruta):
-    limites = {
-        "usar_ia": (0, 1), "vueltas": (1, 100), "umbral_presion": (1, 4095),
-        "presion_simulada": (0, 4095), "entrada_ir1_s": (0.2, 50),
-        "centrado_ir2_s": (0.2, 50), "presion_sp_s": (0.2, 80),
-        "intervalo_ir7_s": (0.4, 5), "bajada_ir2_s": (0.2, 50),
-        "salida_ir6_s": (0.2, 50),
-    }
     valores = {}
     with ruta.open(encoding="utf-8-sig", newline="") as archivo:
         rows = _csv_rows(archivo, ruta)
@@ -33,21 +48,14 @@ def leer_configuracion(ruta):
             if len(row) != 2:
                 raise ValueError(f"{ruta.name}, línea {line}: se esperan un parámetro y un valor")
             nombre, raw_value = row
-            if nombre not in limites or nombre in valores:
+            if nombre not in RECIPE_LIMITS or nombre in valores:
                 raise ValueError(f"Parámetro desconocido, repetido o fila incorrecta: {nombre}")
             try:
                 valor = float(raw_value)
             except ValueError:
                 raise ValueError(f"Valor numérico inválido en {nombre}") from None
-            minimo, maximo = limites[nombre]
-            if not math.isfinite(valor) or not minimo <= valor <= maximo:
-                raise ValueError(f"{nombre} debe estar entre {minimo} y {maximo}")
-            if nombre in ("usar_ia", "vueltas", "umbral_presion", "presion_simulada"):
-                if not valor.is_integer():
-                    raise ValueError(f"{nombre} debe ser entero")
-                valor = int(valor)
-            valores[nombre] = valor
-    if set(valores) != set(limites):
+            valores[nombre] = validate_recipe_value(nombre, valor)
+    if set(valores) != set(RECIPE_LIMITS):
         raise ValueError("Faltan parámetros en simulacion_hmi.csv")
     return valores
 

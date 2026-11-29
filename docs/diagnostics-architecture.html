@@ -49,6 +49,7 @@
       <a href="#cycle">Controller states</a>
       <a href="#recovery">Fault and recovery</a>
       <a href="#history">History and replay</a>
+      <a href="#experiment">Recipe experiments</a>
       <a href="#revision">Source revision</a>
     </nav>
   </header>
@@ -170,14 +171,40 @@
       </figure>
       <p>Event timestamps use simulated seconds. Recovery actions use UTC wall time. Playback advances at the selected speed on the simulated clock. Each timestamp displays the most recent recorded sample. Positions are schematic and tied to sensor landmarks or confirmed control stages.</p>
     </section>
+    <section id="experiment">
+      <h2>Recipe experiments</h2>
+      <figure>
+        <figcaption>Static flow for matched trials. Both recipes use the same selected scenarios, with new simulated devices for each cycle.</figcaption>
+        <div class="map-scroll" tabindex="0" role="region" aria-label="Scrollable matched trial flow">
+          <svg class="map" viewBox="0 0 900 250" role="group" aria-labelledby="experiment-map-title">
+            <title id="experiment-map-title">Two recipes traverse the same controller and produce a comparison report</title>
+            <defs><marker id="experiment-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l8 4-8 4z" fill="#41647e"/></marker></defs>
+            <rect x="15" y="15" width="870" height="216" rx="12" class="band"/>
+            <g marker-end="url(#experiment-arrow)" class="edge">
+              <path d="M204 67h136v37h35"/><path d="M204 175h136v-38h35"/><path d="M578 120h90"/>
+            </g>
+            <a href="../autopack/simulacion.py"><g transform="translate(40 40)"><rect class="node" width="164" height="54" rx="7"/><text x="12" y="23">CSV baseline</text><text class="small" x="12" y="42">Loaded for each batch</text></g></a>
+            <a href="../autopack/experiments.py"><g transform="translate(40 148)"><rect class="node" width="164" height="54" rx="7"/><text x="12" y="23">Candidate recipe</text><text class="small" x="12" y="42">Validated overrides</text></g></a>
+            <a href="../autopack/diagnostics.py" class="executor"><g transform="translate(375 88)"><rect class="node" width="203" height="64" rx="7"/><text x="12" y="27">Scenario + controller</text><text class="small" x="12" y="47">Fresh devices × each repeat</text></g></a>
+            <a href="../hmi/experiments.js"><g transform="translate(668 88)"><rect class="node" width="180" height="64" rx="7"/><text x="12" y="27">Comparison report</text><text class="small" x="12" y="47">Durations, alarms, JSON</text></g></a>
+          </svg>
+        </div>
+      </figure>
+      <p>Start with <a href="../hmi/experiments.js">the browser journey</a>, then read <a href="../autopack/experiments.py"><code>compare</code> and <code>measure_profile</code></a>. The existing runner supplies events and terminal outcomes. Run <code>python -m pytest tests/test_experiments.py -q</code> to check reproducibility, the busy response and isolation. A new experiment scenario belongs in the shared diagnostic runner with an explicit state or outcome check.</p>
+    </section>
     <section id="revision">
       <h2>Source revision</h2>
-      <p>The controller and diagnostic protocol match Git revision <code>dfe04a7300830fc12e717887d751c439091ad753</code>. The visual revision is identified by the SHA-256 of the following source files, using UTF-8 with LF line endings.</p>
+      <p>The controller state machine matches Git revision <code>a9d11b461f388cfbd211b3589dfa51c3e617c017</code>. The experiment and visual revisions are identified by the SHA-256 of the following source files, using UTF-8 with LF line endings.</p>
       <dl>
         <dt><a href="../hmi/diagnostics.js">Playback and graphics</a></dt><dd><code>e6fa458ef2ad2dcbb43142881f2224fa17a6bdec56b8ea4a0bdf4d1d9c31ec72</code></dd>
-        <dt><a href="../hmi/index.html">Schematic and controls</a></dt><dd><code>217df50a9bacb5c9c2ab1c1bb3ae1a5c25b9fba11e5088b2351ad185db11c578</code></dd>
-        <dt><a href="../hmi/styles.css">Visual states</a></dt><dd><code>5f8c67837ed7bba15469f0a5cea340b5c325b1690078d25cb5059595fcde1a42</code></dd>
+        <dt><a href="../hmi/index.html">Schematic and controls</a></dt><dd><code>35e25be8520c608516d674296baa6365464f26919e07edb789801204d5695605</code></dd>
+        <dt><a href="../hmi/styles.css">Visual states</a></dt><dd><code>0a4f1128f568d9e1062110998781979f572cf5b22fc185a203f87da9b97a2b2e</code></dd>
         <dt><a href="../hmi/app.js">Process HMI polling</a></dt><dd><code>b5b330ca327c84dc009bdeb65a2334e0fc804992bf89aa93e536f2aa30362ac7</code></dd>
+        <dt><a href="../autopack/experiments.py">Paired runner</a></dt><dd><code>f2dfd9b73483e5186e3aad6d00778bf4e0c40c13a615b23008022509cf047536</code></dd>
+        <dt><a href="../autopack/diagnostics.py">Scenario runner</a></dt><dd><code>d8b470273728ed2a8dce1577e1375a315cd41492c75dd8aa7a6dce535886d9e3</code></dd>
+        <dt><a href="../autopack/simulacion.py">Recipe bounds</a></dt><dd><code>25109c7eea302c2c0135c1b19f5785445bc9c255c3f99bf89d23c453d68437ea</code></dd>
+        <dt><a href="../hmi/experiments.js">Experiment interface</a></dt><dd><code>013c04596b68fc4f11cb81ea0ef4e32178884ccaed8228194d69bd219cd92877</code></dd>
+        <dt><a href="../servidor_hmi.py">Local API</a></dt><dd><code>f47bd27cc237888c8c164d5ddeaad3963541926e385f8d23ac9002ceb8f64952</code></dd>
       </dl>
     </section>
   </main>

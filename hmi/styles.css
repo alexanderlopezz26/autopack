@@ -172,6 +172,26 @@ path.station-part { fill: none; stroke-linecap: round; }
 .diagnostics-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: #303e4d; }
 .diagnostics-bar i { display: block; height: 100%; border-radius: inherit; background: #71a6c6; }
 #diagnostics-comparison .diagnostics-bar i { background: #6fb4a6; }
+#experiment-lab { scroll-margin-top: 120px; }
+.experiment-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.experiment-form-grid fieldset { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--diag-edge); border-radius: 6px; }
+.experiment-form-grid legend { padding-inline: 6px; font-size: 13px; font-weight: 650; }
+#experiment-scenarios, #experiment-parameters { display: grid; gap: 6px; }
+#experiment-scenarios label { display: flex; gap: 8px; align-items: center; min-height: 27px; }
+#experiment-scenarios input { accent-color: #72dbca; }
+#experiment-parameters { grid-template-columns: minmax(0, 1fr) 90px; align-items: center; margin-bottom: 12px; }
+#experiment-lab input[type="number"] { width: 88px; min-height: 32px; background: var(--diag-ground); color: var(--diag-ink); border: 1px solid var(--diag-edge); border-radius: 4px; padding: 4px 7px; }
+#experiment-form > button { display: inline-flex; }
+#experiment-status { color: var(--diag-muted); font-size: 13px; }
+#experiment-result { display: grid; gap: 10px; border-top: 1px solid var(--diag-edge); padding-top: 14px; }
+#experiment-comparison { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+#experiment-comparison li { background: var(--diag-ground); border: 1px solid var(--diag-edge); border-radius: 6px; padding: 10px; display: grid; gap: 5px; }
+#experiment-comparison h4 { font-size: 13px; margin: 0; }
+.experiment-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) 135px; gap: 8px; align-items: center; font-size: 12px; }
+.experiment-row .diagnostics-bar { grid-column: auto; height: 8px; }
+.experiment-candidate .diagnostics-bar i { background: #72dbca; }
+#experiment-summary { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 6px 10px; margin: 0; font-size: 13px; }
+#experiment-summary dd { color: var(--diag-muted); }
 @media (max-width: 950px) {
   #diagnostics-signals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
@@ -179,6 +199,7 @@ path.station-part { fill: none; stroke-linecap: round; }
   .diagnostics-workspace { grid-template: "console" auto "station" auto / minmax(0, 1fr); }
   .diagnostics-analytics { grid-template-columns: minmax(0, 1fr); }
   #diagnostics-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .experiment-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 450px) {
   #diagnostics-signals { grid-template-columns: repeat(3, minmax(0, 1fr)); }

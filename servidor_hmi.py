@@ -16,6 +16,7 @@ from uuid import UUID
 from autopack.hmi import SistemaHMI
 from autopack.calibracion import Calibracion
 from autopack.diagnostics import Diagnostics, RecoveryConflict
+from autopack import experiments
 from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUEST
 from autopack.runtime import runtime_snapshot
 
@@ -49,6 +50,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                    boxes_path=BASE / "datos/cajas_simulacion.csv"):
     sistema = SistemaHMI(carpeta_registros or BASE / "registros")
     diagnostics = Diagnostics(sistema.carpeta, config_path)
+    experiment_slot = threading.Lock()
     calibracion = Calibracion(BASE)
     # El reloj y los botones comparten este bloqueo.
     cerrojo = threading.Lock()
@@ -175,6 +177,16 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     result = diagnostics.start(data)
                 elif path == "/api/diagnostics/recovery" and data is not None:
                     result = diagnostics.recover(data)
+                elif path == "/api/diagnostics/experiments":
+                    if data is None:
+                        result = experiments.configuration(config_path)
+                    else:
+                        if not experiment_slot.acquire(blocking=False):
+                            raise RecoveryConflict("Ya hay un experimento en ejecución.")
+                        try:
+                            result = experiments.compare(config_path, data)
+                        finally:
+                            experiment_slot.release()
                 elif path.startswith("/api/diagnostics/cycles/") and data is None:
                     result = diagnostics.read(path.removeprefix("/api/diagnostics/cycles/"))
                 else:
@@ -202,9 +214,10 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 return
             architecture_sources = {
                 "/servidor_hmi.py", "/main.py", "/autopack/controlador.py", "/autopack/simulacion.py",
-                "/autopack/diagnostics.py", "/autopack/hmi.py", "/autopack/quality.py",
+                "/autopack/diagnostics.py", "/autopack/experiments.py", "/autopack/hmi.py", "/autopack/quality.py",
                 "/autopack/operations.py", "/autopack/ot.py", "/autopack/mqtt_gateway.py",
-                "/hmi/diagnostics.js", "/hmi/index.html", "/hmi/styles.css", "/hmi/app.js", "/tests/test_diagnostics.py",
+                "/hmi/diagnostics.js", "/hmi/experiments.js", "/hmi/index.html", "/hmi/styles.css",
+                "/hmi/app.js", "/tests/test_diagnostics.py", "/tests/test_experiments.py",
             }
             if ruta in architecture_sources:
                 self.responder(200, (BASE / ruta[1:]).read_bytes(), "text/plain; charset=utf-8")
@@ -248,7 +261,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         "/app.js": ("app.js", "text/javascript"),
                         "/calibracion.js": ("calibracion.js", "text/javascript"),
                         "/operations.js": ("operations.js", "text/javascript"),
-                        "/diagnostics.js": ("diagnostics.js", "text/javascript")}
+                        "/diagnostics.js": ("diagnostics.js", "text/javascript"),
+                        "/experiments.js": ("experiments.js", "text/javascript")}
             if ruta not in archivos:
                 self.responder(404, {"error": "Recurso no encontrado"})
                 return

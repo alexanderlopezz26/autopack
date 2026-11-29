@@ -150,6 +150,14 @@ def summarize(cycles):
             "stage_seconds": {stage: round(seconds, 3) for stage, seconds in stages.items()}}
 
 
+def stages_from_events(events):
+    durations = {}
+    for current, following in zip(events, events[1:]):
+        stage = current["stage"]
+        durations[stage] = durations.get(stage, 0) + following["seconds"] - current["seconds"]
+    return {stage: round(seconds, 3) for stage, seconds in durations.items()}
+
+
 def cycle_payload(ident, summary, recovery):
     payload = json.loads(summary)
     log = json.loads(recovery)
@@ -223,11 +231,7 @@ class Diagnostics:
                 recipe = leer_configuracion(self.recipe_path) | {"usar_ia": 0}
                 summary = run_scenario(recipe, scenario)
                 events = summary.pop("events")
-                stage_seconds = {}
-                for current, following in zip(events, events[1:]):
-                    stage = current["stage"]
-                    stage_seconds[stage] = stage_seconds.get(stage, 0) + following["seconds"] - current["seconds"]
-                summary["stage_seconds"] = {stage: round(seconds, 3) for stage, seconds in stage_seconds.items()}
+                summary["stage_seconds"] = stages_from_events(events)
                 db.execute("INSERT INTO diagnostic_cycles VALUES (?, ?, ?, ?, '[]', ?)",
                            (ident, scenario, json.dumps(summary), json.dumps(events), int(bool(summary["alarm"]))))
         return self.read(ident)

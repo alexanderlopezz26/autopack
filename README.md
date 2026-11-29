@@ -48,7 +48,20 @@ The other fixtures cover IR2 remaining active before lowering, a blocked conveyo
 
 The station schematic follows the selected recorded event. Sensor landmarks and confirmed control stages place the box at discrete points. Arrows show recorded actuator commands. For a normal cycle, advance to **Giro y emplayado** and check that ME, SP and the IR7 pulses agree with the signal chart. **Anterior** and **Siguiente** move one event. The time slider and chart scrub the simulated clock. Playback supports 0.5×, 1×, 2× and 4×. The dashboard summarizes the latest 100 cycles and compares their simulated durations.
 
-See the [diagnostic architecture map](docs/diagnostics-architecture.html) for the component topology, controller states and recovery paths. Open it directly in a browser to follow the file links offline. The HMI serves it at `/architecture`.
+### Compare recipes in the commissioning lab
+
+In **Diagnóstico**, follow **Comparar recetas en el laboratorio**. Keep the normal and blocked-conveyor scenarios selected, set **Vueltas objetivo** to 3, and run two repetitions. With the included CSV, the normal cycle averages 23.15 simulated seconds for the base and 21.20 for the candidate. Both profiles stop at 1.00 simulated second on a blocked conveyor. Each comparison uses the same scenarios for both recipes. Repetitions are deterministic.
+
+Download the JSON to preserve both effective recipes, the scenario version, counts, alarm codes and simulated durations. The simulator accepts one comparison at a time, with up to three repetitions per scenario and recipe. The maximum is 42 cycles. Completed boxes per simulated hour use the total duration of all runs, including failed and review outcomes. Changes to turn count do not measure wrap quality. These timings apply to the selected synthetic scenarios. The lab leaves the live cycle, diagnostic history and recipe CSV intact.
+
+An equivalent PowerShell request, with the HMI running on port 8876:
+
+```powershell
+$body = @{scenarios=@('normal','conveyor_blocked'); repetitions=2; candidate=@{vueltas=3}} | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8876/api/diagnostics/experiments -Method Post -ContentType application/json -Body $body
+```
+
+See the [diagnostic architecture map](docs/diagnostics-architecture.html) for the component topology, controller states, recovery and comparison flows. Open it in a browser to follow the code links offline. The HMI serves it at `/architecture`.
 
 ## Run a PostgreSQL order
 
