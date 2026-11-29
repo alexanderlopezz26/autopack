@@ -6,13 +6,14 @@ import json
 import os
 from dataclasses import asdict
 from pathlib import Path
-from uuid import UUID, uuid5
+from uuid import UUID, uuid4, uuid5
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from autopack.controlador import Controlador
+from autopack.nonconformance import DispositionConflict, validate_disposition
 from autopack.objetos import crear_dispositivos
 from autopack.simulacion import SimulacionCSV, leer_configuracion
 from autopack.vision import VisionSimulada
@@ -107,12 +108,15 @@ class Operations:
         row = db.execute("SELECT * FROM orders WHERE id = %s", (order_id,)).fetchone()
         if row is None:
             raise LookupError("Order not found")
-        cycles = db.execute("SELECT * FROM cycles WHERE order_id = %s ORDER BY position",
-                            (order_id,)).fetchall()
+        cycles = db.execute(
+            """SELECT c.*, to_jsonb(d) - 'cycle_id' AS disposition
+               FROM cycles c LEFT JOIN quality_dispositions d ON d.cycle_id = c.id
+               WHERE c.order_id = %s ORDER BY c.position""", (order_id,)).fetchall()
         counts = {status: sum(c["status"] == status for c in cycles)
                   for status in ("pending", "running", *OUTCOMES.values())}
         seconds = sum(c["simulated_seconds"] or 0 for c in cycles)
-        return row | counts | {"cycles": cycles, "simulated_seconds": seconds,
+        quality_pending = sum(c["status"] in ("rejected", "review") and c["disposition"] is None for c in cycles)
+        return row | counts | {"cycles": cycles, "quality_pending": quality_pending, "simulated_seconds": seconds,
                               "completed_per_simulated_hour": 3600 * counts["completed"] / seconds if seconds else None}
 
     def list_orders(self):
@@ -130,6 +134,40 @@ class Operations:
     def bench_events(self):
         with self.connect() as db:
             return db.execute("SELECT * FROM bench_events ORDER BY recorded_at DESC LIMIT 50").fetchall()
+
+    def quality_queue(self, order_id=None):
+        with self.connect() as db:
+            return db.execute(
+                """SELECT c.id AS cycle_id, c.order_id, c.position, c.status, c.finished_at,
+                          c.inspection, c.inspection_source
+                   FROM cycles c LEFT JOIN quality_dispositions d ON d.cycle_id = c.id
+                   WHERE c.status IN ('rejected', 'review') AND d.cycle_id IS NULL
+                     AND (%s::uuid IS NULL OR c.order_id = %s::uuid)
+                   ORDER BY c.finished_at, c.order_id, c.position LIMIT 100""",
+                (order_id, order_id)).fetchall()
+
+    def record_disposition(self, order_id, position, data):
+        action, operator, reason = validate_disposition(data)
+        if type(position) is not int or not 1 <= position <= 100:
+            raise ValueError("La posición de la caja debe estar entre 1 y 100.")
+        with self.connect() as db:
+            cycle = db.execute("SELECT id, status FROM cycles WHERE order_id = %s AND position = %s",
+                               (order_id, position)).fetchone()
+            if cycle is None:
+                raise LookupError("Caja no encontrada.")
+            if cycle["status"] not in ("rejected", "review"):
+                raise DispositionConflict("Solo las cajas rechazadas o en revisión admiten una decisión de calidad.")
+            cycle_id = cycle["id"]
+            saved = db.execute(
+                """INSERT INTO quality_dispositions (cycle_id, action, operator, reason)
+                   VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING *""",
+                (cycle_id, action, operator, reason)).fetchone()
+            if saved is not None:
+                return saved
+            saved = db.execute("SELECT * FROM quality_dispositions WHERE cycle_id = %s", (cycle_id,)).fetchone()
+            if (saved["action"], saved["operator"], saved["reason"]) != (action, operator, reason):
+                raise DispositionConflict("La caja ya tiene una decisión de calidad.")
+            return saved
 
     def lock_order(self, db, order_id):
         lock = db.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0)) AS claimed",
@@ -197,6 +235,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("migrate")
+    commands.add_parser("quality-demo")
     for command in ("run", "recover"):
         action = commands.add_parser(command)
         action.add_argument("order_id")
@@ -210,7 +249,16 @@ def main():
     if args.command == "migrate":
         store.migrate()
         return
-    if args.command == "recover":
+    if args.command == "quality-demo":
+        from autopack.demo_images import DEMO_LABELS, draw_box
+        from autopack.quality import inspect_label
+
+        order_id = str(uuid4())
+        samples = [draw_box(label) for label in DEMO_LABELS.values()]
+        samples.append(draw_box(box=False))
+        store.create({"id": order_id, "colors": ["rojo"] * len(samples)})
+        result = store.run(order_id, {position: inspect_label(image) for position, image in enumerate(samples, 1)})
+    elif args.command == "recover":
         result = store.recover(args.order_id)
     else:
         inspections = {}

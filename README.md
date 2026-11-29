@@ -49,7 +49,27 @@ Invoke-RestMethod http://127.0.0.1:8765/api/orders -Method Post -ContentType app
 & $python -m autopack.operations run $id --image-source synthetic_fixture --image 1=.autopack-local/demo-images/correct.png --image 2=.autopack-local/demo-images/missing.png --image 3=.autopack-local/demo-images/shifted.png
 ```
 
+## Record a quality disposition
+
+Version 0.8.0 adds a quality queue for rejected boxes and boxes that require review. The oldest 100 pending cases appear under **Operaciones → No conformidades**. Select a case and record **Enviar a retrabajo** or **Autorizar descarte** with an operator identifier and a reason. The decision, operator, reason, and UTC timestamp appear on the source order. Recording a decision does not increment production or change the initial inspection.
+
+With the PostgreSQL settings from the order demo in the current PowerShell session, run these commands. Choose a local quality token and enter it again in the HMI form. The order creation token is separate.
+
+```powershell
+$python = '.\.venv-core\Scripts\python.exe'
+& $python -m autopack.operations migrate
+& $python -m autopack.operations quality-demo
+$token = Read-Host 'Choose a local quality token' -AsSecureString
+$env:AUTOPACK_QUALITY_TOKEN = [pscredential]::new('quality', $token).GetNetworkCredential().Password
+.\iniciar_hmi.bat
+```
+
+The seeded order has one completed box, three rejects and one review case. It uses synthetic images and creates the cases in the configured PostgreSQL database. Use a local demo database. The browser-only inspection demo remains available with the regular launcher.
+
+The token authorizes quality writes on the loopback HMI. The recorded operator name is declared by the user. A rework decision records where a case goes next. Physical rework, reinspection and release require additional steps outside this release.
+
 ## Read the simulated cell over OPC UA
+
 
 Keep the HMI running on port 8765. Start the mirror in another terminal, then read its snapshot from an independent client process.
 

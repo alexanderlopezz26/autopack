@@ -14,6 +14,7 @@ from uuid import UUID
 
 from autopack.hmi import SistemaHMI
 from autopack.calibracion import Calibracion
+from autopack.nonconformance import DispositionConflict
 from autopack.runtime import runtime_snapshot
 
 BASE = Path(__file__).resolve().parent
@@ -40,7 +41,7 @@ def inspection_demo():
     return {"source": "synthetic_fixture", "samples": samples}
 
 
-def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, order_token=None):
+def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, order_token=None, quality_token=None):
     sistema = SistemaHMI(carpeta_registros or BASE / "registros")
     calibracion = Calibracion(BASE)
     # El reloj y los botones comparten este bloqueo.
@@ -76,14 +77,17 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             self.responder(403, {"error": "Host no permitido"})
             return False
 
+        def has_token(self, token):
+            actual = self.headers.get("Authorization", "").encode("utf-8")
+            return bool(token) and hmac.compare_digest(actual, f"Bearer {token}".encode("utf-8"))
+
         def order_request(self, path, data=None):
             if operations is None:
                 self.responder(503, {"error": "Operations database is not configured"})
                 return
             try:
                 if data is not None:
-                    actual = self.headers.get("Authorization", "").encode("utf-8")
-                    if not order_token or not hmac.compare_digest(actual, f"Bearer {order_token}".encode("utf-8")):
+                    if not self.has_token(order_token):
                         self.responder(401, {"error": "An order token is required"})
                         return
                     self.responder(200, operations.create(data))
@@ -107,10 +111,45 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             except operations.database_error:
                 self.responder(503, {"error": "Operations database unavailable"})
 
+        def quality_request(self, data=None):
+            if operations is None:
+                self.responder(503, {"error": "PostgreSQL de operaciones no está configurado."})
+                return
+            try:
+                if data is None:
+                    self.responder(200, {"holds": operations.quality_queue()})
+                    return
+                if not quality_token:
+                    self.responder(403, {"error": "El registro de decisiones de calidad está deshabilitado."})
+                    return
+                if not self.has_token(quality_token):
+                    self.responder(401, {"error": "El token de calidad es obligatorio y debe ser válido."})
+                    return
+                order_id = data.pop("order_id", None)
+                position = data.pop("position", None)
+                if not isinstance(order_id, str):
+                    raise ValueError("Indica un identificador de orden válido.")
+                try:
+                    order_id = str(UUID(order_id))
+                except ValueError:
+                    raise ValueError("Indica un identificador de orden válido.") from None
+                self.responder(200, operations.record_disposition(order_id, position, data))
+            except ValueError as error:
+                self.responder(400, {"error": str(error)})
+            except LookupError as error:
+                self.responder(404, {"error": str(error)})
+            except DispositionConflict as error:
+                self.responder(409, {"error": str(error)})
+            except operations.database_error:
+                self.responder(503, {"error": "No se pudo acceder a PostgreSQL de operaciones."})
+
         def do_GET(self):
             if not self.require_local_host():
                 return
             ruta = urlsplit(self.path).path
+            if ruta == "/api/quality/holds":
+                self.quality_request()
+                return
             if ruta == "/api/quality/demo":
                 try:
                     self.responder(200, inspection_demo())
@@ -139,6 +178,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 with cerrojo:
                     estado = sistema.estado()
                 estado["operations_configured"] = operations is not None
+                estado["quality_writes_enabled"] = operations is not None and bool(quality_token)
                 self.responder(200, estado)
                 return
             archivos = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
@@ -171,6 +211,9 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     raise ValueError("Se requiere un objeto JSON")
                 if self.path == "/api/orders":
                     self.order_request(self.path, datos)
+                    return
+                if self.path == "/api/quality/disposition":
+                    self.quality_request(datos)
                     return
                 with cerrojo:
                     if self.path.startswith("/api/calibracion/"):
@@ -243,7 +286,8 @@ def main():
         operations = Operations(os.environ["AUTOPACK_DSN"])
     try:
         servidor, sistema, detener, cerrojo = crear_servidor(
-            args.puerto, args.registros, operations=operations, order_token=os.getenv("AUTOPACK_ORDER_TOKEN"))
+            args.puerto, args.registros, operations=operations, order_token=os.getenv("AUTOPACK_ORDER_TOKEN"),
+            quality_token=os.getenv("AUTOPACK_QUALITY_TOKEN"))
     except OSError as error:
         print(f"No se pudo iniciar el servidor: {error}. Prueba --puerto 8766.")
         return 1

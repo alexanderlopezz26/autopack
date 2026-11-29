@@ -16,6 +16,12 @@ The explicit terminal executor runs a discrete simulation with the shared contro
 
 `simulated_seconds` sums controller durations among rows with recorded durations. Throughput divides completed units by that sum and scales to one simulated hour. Interrupted cycles can lack an observed duration. PLC-style interlocks always run inside the controller runtime. Bench events and supervisory commands have their own database tables.
 
+## Quality holds and dispositions
+
+A rejected or review cycle is held while it has no row in `quality_dispositions`. This rule applies to existing cycles after migration. `GET /api/quality/holds` returns the oldest 100 open cases. `POST /api/quality/disposition` requires a separate bearer token and takes an order UUID, box position, action, operator identifier, and reason. A single insert commits the disposition and records its UTC timestamp. Identical retries return the original record. Competing decisions return a conflict. Existing cycle outcomes, inspection evidence, and completed unit counts are preserved.
+
+The local operator identifier supports traceability and is self-reported under the shared quality token. Rework and scrap are recorded decisions. The application does not execute physical actions or release boxes to inventory.
+
 ## OPC UA
 
 The standalone mirror samples the HMI runtime over `/api/runtime` every 200 ms. It marks the last values stale on source loss or an update timestamp older than two seconds. OPC UA uses the loopback IPv4 interface with anonymous access and the NoSecurity policy. Read the `Snapshot` string for a coherent JSON object when the values must come from the same poll.

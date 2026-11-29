@@ -74,6 +74,26 @@
       <p id="quality-demo-status" role="status"></p>
       <div class="quality-samples" id="quality-demo-results"></div>
     </section>
+    <section class="panel operations-panel" aria-labelledby="quality-holds-title">
+      <div class="operations-actions">
+        <h2 id="quality-holds-title">No conformidades</h2>
+        <button type="button" id="quality-refresh" class="boton secundario">Actualizar bandeja</button>
+      </div>
+      <p class="operations-help" id="quality-holds-status" role="status">Consultando la bandeja de calidad…</p>
+      <div id="quality-hold-details" hidden>
+        <label for="quality-hold">Caja pendiente</label>
+        <select id="quality-hold"></select>
+        <p id="quality-hold-summary" class="operations-help"></p>
+      </div>
+      <form id="quality-disposition" class="quality-form" hidden>
+        <div><label for="quality-action">Decisión</label><select id="quality-action" required><option value="">Selecciona una opción</option><option value="rework">Enviar a retrabajo</option><option value="scrap">Autorizar descarte</option></select></div>
+        <div><label for="quality-operator">Operador</label><input id="quality-operator" required maxlength="80"></div>
+        <div><label for="quality-reason">Motivo</label><input id="quality-reason" required maxlength="500"></div>
+        <div><label for="quality-token">Token de calidad</label><input id="quality-token" type="password" autocomplete="off" required></div>
+        <button type="submit" class="boton inicio">Registrar decisión</button>
+      </form>
+      <p id="quality-save-status" role="status"></p>
+    </section>
     <div class="operations-grid">
       <section class="panel operations-panel" aria-labelledby="operations-title">
         <h2 id="operations-title">Órdenes de embalaje</h2>

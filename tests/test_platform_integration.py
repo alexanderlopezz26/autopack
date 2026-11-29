@@ -89,6 +89,7 @@ def test_http_opcua_and_mqtt_through_independent_processes(tmp_path, monkeypatch
     from autopack.bench_emulator import press
     from autopack.broker import initialize_credentials
     from autopack.operations import Operations
+    from autopack.quality import Inspection
 
     store = Operations(os.environ["AUTOPACK_TEST_DSN"])
     store.migrate()
@@ -96,7 +97,8 @@ def test_http_opcua_and_mqtt_through_independent_processes(tmp_path, monkeypatch
     initialize_credentials(local)
     environment = dict(os.environ)
     token = secrets.token_hex(32)
-    environment.update(AUTOPACK_DSN=store.dsn, AUTOPACK_ORDER_TOKEN=token)
+    quality_token = secrets.token_hex(32)
+    environment.update(AUTOPACK_DSN=store.dsn, AUTOPACK_ORDER_TOKEN=token, AUTOPACK_QUALITY_TOKEN=quality_token)
 
     def credentials(user):
         return {"AUTOPACK_MQTT_USER": user,
@@ -119,6 +121,20 @@ def test_http_opcua_and_mqtt_through_independent_processes(tmp_path, monkeypatch
         assert store.run(order["id"])["completed"] == 2
         assert request(hmi, f"/api/orders/{order['id']}")["status"] == "closed"
         assert request(hmi, f"/api/orders/{order['id']}/events")["events"]
+        assert request(hmi, "/api/estado")["quality_writes_enabled"]
+        held_order = str(uuid4())
+        store.create({"id": held_order, "colors": ["rojo"]})
+        store.run(held_order, {1: Inspection("reject", "missing_label")})
+        decision = {"order_id": held_order, "position": 1, "action": "rework",
+                    "operator": "qa-test", "reason": "Replace label"}
+        with pytest.raises(HTTPError, match="401"):
+            request(hmi, "/api/quality/disposition", decision, token)
+        with pytest.raises(HTTPError, match="400"):
+            request(hmi, "/api/quality/disposition", decision | {"reason": ""}, quality_token)
+        assert request(hmi, "/api/quality/disposition", decision, quality_token)["action"] == "rework"
+        with pytest.raises(HTTPError, match="409"):
+            request(hmi, "/api/quality/disposition", decision | {"action": "scrap"}, quality_token)
+        assert request(hmi, f"/api/orders/{held_order}")["quality_pending"] == 0
 
         endpoint = f"opc.tcp://127.0.0.1:{opc}/autopack/"
         opc_server = cleanup.enter_context(process(
