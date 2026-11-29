@@ -68,7 +68,7 @@ async function solicitar(ruta, datos) {
       $("#conexion").textContent = "Sin conexión";
       $("#led-conexion").className = "led rojo";
       document.querySelectorAll("button:not([role=tab]), input, select").forEach(elemento => {
-        if (!elemento.closest("#vista-operations")) elemento.disabled = true;
+        if (!elemento.closest("#vista-operations, #diagnostics-view")) elemento.disabled = true;
       });
       // Oculto las lecturas si se pierde la conexión.
       $("#estado").textContent = "Sin comunicación";
@@ -413,6 +413,7 @@ for (const tab of pestanas) tab.addEventListener("click", () => {
     "pestana-operaciones": ["Operaciones", "Inspección visual, órdenes y eventos del banco"],
     "pestana-inventario": ["Registro de envíos", "Cajas completadas y registro del ciclo"],
     "pestana-calibracion": ["Calibración", "Categorías, imágenes y entrenamiento local"],
+    "diagnostics-tab": ["Diagnóstico", "Simulación aislada, alarmas y revisión de ciclos"],
   };
   const [title, subtitle] = views[tab.id];
   const operations = tab.id === "pestana-operaciones";
@@ -420,6 +421,7 @@ for (const tab of pestanas) tab.addEventListener("click", () => {
   document.title = `AutoPack · ${title}`;
   $("#subtitulo-vista").textContent = subtitle;
   document.body.classList.toggle("operations-active", operations);
+  document.body.classList.toggle("diagnostics-active", tab.id === "diagnostics-tab");
 });
 if (new URLSearchParams(window.location.search).get("vista") === "operaciones") {
   $("#pestana-operaciones").click();

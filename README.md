@@ -34,6 +34,20 @@ Set-Content -Encoding utf8 .autopack-local/green-batch.csv -Value 'color','verde
 
 In **Proceso**, turn the webcam off and select **Simular CSV**. When the cycle finishes, the inventory in `green-run/inventario.csv` gains one green box. The HMI reads both input files each time you start a batch. If it reports an invalid CSV, correct the file and select **Simular CSV** again. Stop the server with Ctrl+C. To run the same batch from the terminal, pass the same `--boxes` and `--config` to `main.py` and use `--records` for its output directory.
 
+## Run the diagnostic lab
+
+Use Python 3.15.2 and a current browser. The diagnostic lab uses Python's standard library and a fresh simulated controller for each cycle. The records directory holds the local SQLite history.
+
+```powershell
+py -3.15 -S servidor_hmi.py --puerto 8876 --vista diagnostics --registros .autopack-local/diagnostic-demo
+```
+
+Open [Diagnostics](http://127.0.0.1:8876/?vista=diagnostics). Select **IR1 inactivo durante la espera** and run the scenario. The controller stops at 60 simulated seconds. Acknowledge the alarm, remove the simulated fault, and reset the lab. Select **Ciclo normal** and explicitly run it. Use the history selector and slider to inspect the old fault while keeping the current process state intact. The lab remembers the recovery sequence and selected-cycle evidence across server restarts.
+
+The other fixtures cover IR2 remaining active before lowering, a blocked conveyor, pressure confirmation after the deadline, interruption of the simulated input link, and an uncertain inspection result. All scenarios use the same CSV recipe and a 50 ms simulated sampling interval. The normal case and fault traces can be reproduced with the same recipe, scenario version and controller code. Each saved cycle includes the recipe snapshot, signal parameter overrides, and timestamps. The fault lab uses synthetic signals and classification inputs.
+
+The dashboard summarizes the latest 100 cycles. See the [diagnostic architecture map](docs/diagnostics-architecture.html) for the controller and recovery paths. Open it directly in a browser to follow the file links offline. The HMI serves it at `/architecture`.
+
 ## Run a PostgreSQL order
 
 Provision a dedicated PostgreSQL database and application role. Set `AUTOPACK_DSN`, `PGPASSWORD` or your local libpq credential file, and `AUTOPACK_ORDER_TOKEN` in your local shell. The token is required for order creation. The loopback HMI can read results from that database.

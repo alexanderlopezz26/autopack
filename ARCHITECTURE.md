@@ -8,6 +8,23 @@ HMI contact expires after five monotonic seconds. A heartbeat or sensor input ar
 
 The original H5 takes RGB images fit to 224 × 224 and scaled to [-1, 1]. The exported class order is background, missing label, red, blue, green. The legacy webcam uses 0.80 confidence and three consecutive frames for acceptance. Calibration writes separate candidates and an activation pointer. Baseline inference currently uses its original Python 3.11 environment. Core development uses an independent Python 3.15 environment.
 
+## Diagnostic lab
+
+The local HMI serves `GET /api/diagnostics` for scenarios, recent cycles and metrics, and `GET /api/diagnostics/cycles/{id}` for archived replay. `POST /api/diagnostics/start` takes a cycle UUID and a preset name. The runner stores the preset version with each cycle. Exact UUID retries return the original cycle. `POST /api/diagnostics/recovery` takes the cycle UUID and one of `acknowledge`, `clear`, or `reset`. The loopback Host and browser Origin checks apply. This HMI trusts local clients.
+
+Each run creates new simulated devices and calls the shared `Controlador`. Fault scenarios modify the input samples or simulate the delivery of a stop on link loss. An uncertain vision fixture exercises the existing inspection decision. A trace captures changed sensor and actuator values, transitions, turns, inspection decisions, and controller messages. Cycle summaries and snapshots commit together in `diagnostics.sqlite3` under the HMI records directory. SQLite serializes starts and recovery actions. A pending alarm can block later starts across a process restart. An interruption before commit leaves no partial diagnostic cycle. The historical browser timeline advances through stored snapshots and issues read requests.
+
+Acknowledgment records operator receipt. Clearing records fixture removal. Reset releases the lab's start interlock, and a fresh cycle needs a new start request. The live HMI runtime, inventory, bench, gateway and order executor use their existing paths. Diagnostic alarms and metrics describe the discrete simulation.
+
+### Diagnostic calculations
+
+- Completed, failed, rejected and review counts use terminal states from the latest 100 cycles. Alarm frequency counts each raised alarm once, grouped by controller code.
+- Mean completed cycle time divides the sum of completed cycle durations by completed-cycle count. Throughput divides completed count by total simulated cycle seconds across all outcomes and multiplies by 3,600.
+- Stage time sums the interval from each snapshot until its successor under the earlier snapshot's stage. The comparison uses terminal durations grouped by scenario and reports an arithmetic mean for all outcomes in each group.
+- Recovery timestamps are UTC wall time. Planned shifts and an ideal cycle time are absent, so the dashboard reports simulated durations and throughput. Physical availability, OEE, MTBF and MTTR remain open.
+
+The [offline map](docs/diagnostics-architecture.html) links these paths to their implementation and test.
+
 ## Operations
 
 The HMI hosts a loopback HTTP API. `POST /api/orders` takes an order UUID and 1–100 colors. The token protects order creation. `GET /api/orders`, `GET /api/orders/{id}`, `GET /api/orders/{id}/events`, and `GET /api/bench` provide read views on the local machine. Browser origins and Host headers are restricted to the local server. The dashboard renders database fields as text.

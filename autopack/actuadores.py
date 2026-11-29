@@ -1,3 +1,9 @@
+class ActuatorBlocked(RuntimeError):
+    def __init__(self, component, message):
+        super().__init__(message)
+        self.component = component
+
+
 class Actuador:
     # Estado y acciones que comparten los actuadores.
     def __init__(self, nombre, pines):
@@ -8,7 +14,7 @@ class Actuador:
 
     def accionar(self, estado):
         if self.bloqueado:
-            raise RuntimeError(f"Actuador {self.nombre} bloqueado")
+            raise ActuatorBlocked(self, f"Actuador {self.nombre} bloqueado")
         self.estado = estado
 
     def detener(self):

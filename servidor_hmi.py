@@ -4,6 +4,7 @@ import base64
 import hmac
 import json
 import os
+import sqlite3
 import threading
 import webbrowser
 from dataclasses import asdict
@@ -14,6 +15,7 @@ from uuid import UUID
 
 from autopack.hmi import SistemaHMI
 from autopack.calibracion import Calibracion
+from autopack.diagnostics import Diagnostics, RecoveryConflict
 from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUEST
 from autopack.runtime import runtime_snapshot
 
@@ -46,6 +48,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                    config_path=BASE / "datos/simulacion_hmi.csv",
                    boxes_path=BASE / "datos/cajas_simulacion.csv"):
     sistema = SistemaHMI(carpeta_registros or BASE / "registros")
+    diagnostics = Diagnostics(sistema.carpeta, config_path)
     calibracion = Calibracion(BASE)
     # El reloj y los botones comparten este bloqueo.
     cerrojo = threading.Lock()
@@ -164,10 +167,48 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             except operations.database_error:
                 self.responder(503, {"error": "No se pudo acceder a PostgreSQL de operaciones."})
 
+        def diagnostic_request(self, path, data=None):
+            try:
+                if path == "/api/diagnostics" and data is None:
+                    result = diagnostics.overview()
+                elif path == "/api/diagnostics/start" and data is not None:
+                    result = diagnostics.start(data)
+                elif path == "/api/diagnostics/recovery" and data is not None:
+                    result = diagnostics.recover(data)
+                elif path.startswith("/api/diagnostics/cycles/") and data is None:
+                    result = diagnostics.read(path.removeprefix("/api/diagnostics/cycles/"))
+                else:
+                    self.responder(404, {"error": "Acción de diagnóstico desconocida."})
+                    return
+                self.responder(200, result)
+            except RecoveryConflict as error:
+                self.responder(409, {"error": str(error)})
+            except ValueError as error:
+                self.responder(400, {"error": str(error)})
+            except LookupError as error:
+                self.responder(404, {"error": str(error)})
+            except (sqlite3.Error, OSError):
+                self.responder(503, {"error": "No se pudo acceder al registro o a la receta de diagnóstico."})
+
         def do_GET(self):
             if not self.require_local_host():
                 return
             ruta = urlsplit(self.path).path
+            if ruta == "/api/diagnostics" or ruta.startswith("/api/diagnostics/"):
+                self.diagnostic_request(ruta)
+                return
+            if ruta == "/architecture":
+                self.responder(200, (BASE / "docs/diagnostics-architecture.html").read_bytes(), "text/html; charset=utf-8")
+                return
+            architecture_sources = {
+                "/servidor_hmi.py", "/main.py", "/autopack/controlador.py", "/autopack/simulacion.py",
+                "/autopack/diagnostics.py", "/autopack/hmi.py", "/autopack/quality.py",
+                "/autopack/operations.py", "/autopack/ot.py", "/autopack/mqtt_gateway.py",
+                "/hmi/diagnostics.js", "/tests/test_diagnostics.py",
+            }
+            if ruta in architecture_sources:
+                self.responder(200, (BASE / ruta[1:]).read_bytes(), "text/plain; charset=utf-8")
+                return
             if ruta in ("/api/quality/holds", "/api/quality/reworks", "/api/quality/releases"):
                 self.quality_request(ruta)
                 return
@@ -206,7 +247,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             archivos = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
                         "/app.js": ("app.js", "text/javascript"),
                         "/calibracion.js": ("calibracion.js", "text/javascript"),
-                        "/operations.js": ("operations.js", "text/javascript")}
+                        "/operations.js": ("operations.js", "text/javascript"),
+                        "/diagnostics.js": ("diagnostics.js", "text/javascript")}
             if ruta not in archivos:
                 self.responder(404, {"error": "Recurso no encontrado"})
                 return
@@ -232,6 +274,9 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 datos = json.loads(self.rfile.read(longitud))
                 if not isinstance(datos, dict):
                     raise ValueError("Se requiere un objeto JSON")
+                if self.path.startswith("/api/diagnostics/"):
+                    self.diagnostic_request(self.path, datos)
+                    return
                 if self.path == "/api/orders":
                     self.order_request(self.path, datos)
                     return
@@ -300,7 +345,7 @@ def main():
     parser = argparse.ArgumentParser(description="HMI local de AutoPack")
     parser.add_argument("--puerto", type=int, default=8765)
     parser.add_argument("--abrir", action="store_true", help="Abrir el navegador")
-    parser.add_argument("--vista", choices=("proceso", "operaciones"), default="proceso")
+    parser.add_argument("--vista", choices=("proceso", "operaciones", "diagnostics"), default="proceso")
     parser.add_argument("--registros", type=Path, help="Carpeta de registros e inventario; útil para pruebas")
     parser.add_argument("--config", type=Path, default=BASE / "datos/simulacion_hmi.csv",
                         help="Receta para el botón Simular CSV")
@@ -320,8 +365,8 @@ def main():
         print(f"No se pudo iniciar el servidor: {error}. Prueba --puerto 8766.")
         return 1
     direccion = f"http://127.0.0.1:{servidor.server_port}"
-    if args.vista == "operaciones":
-        direccion += "/?vista=operaciones"
+    if args.vista != "proceso":
+        direccion += f"/?vista={args.vista}"
     print(f"AutoPack HMI: {direccion}\nMantén esta ventana abierta. Ctrl+C para cerrar.", flush=True)
     if args.abrir:
         webbrowser.open(direccion)

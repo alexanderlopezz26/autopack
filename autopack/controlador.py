@@ -1,9 +1,12 @@
 from autopack.vision import CATEGORIAS
+from autopack.actuadores import ActuatorBlocked
 
 
 class Controlador:
     TERMINAL_STATES = {"FINALIZADO", "FALLO", "RECHAZADO", "REVISION"}
     LIMITES = {"ESPERA": 60, "CENTRADO": 60, "PRESION": 90, "GIRO": 600, "BAJADA": 60, "SALIDA": 60}
+    WAITING_FOR = {"ESPERA": "IR1", "CENTRADO": "IR2", "PRESION": "SP",
+                   "GIRO": "IR7", "BAJADA": "IR2", "SALIDA": "IR6"}
 
     def __init__(self, sensores, actuadores, vision, registro):
         self.sensores = sensores
@@ -17,6 +20,7 @@ class Controlador:
         self.objetivo_vueltas = 5
         self.categoria = "pendiente"
         self.inspection = None
+        self.fault = None
         self.ir7_anterior = False
         self.ultimo_pulso = -1.0
         self.eventos = ["Sistema listo; S1 cerrado a 47 grados"]
@@ -33,7 +37,8 @@ class Controlador:
         for actuador in self.actuadores.values():
             actuador.detener()
 
-    def fallar(self, mensaje):
+    def fallar(self, mensaje, *, code="controller_error", component="controller"):
+        self.fault = {"code": code, "component": component, "stage": self.estado, "condition": mensaje}
         self.detener_todo()
         self.cambiar("FALLO", mensaje + "; detener y corregir el escenario antes de reiniciar")
 
@@ -49,13 +54,19 @@ class Controlador:
             for nombre, actuador in self.actuadores.items():
                 actuador.bloqueado = muestra["bloqueado"] == nombre
                 if actuador.bloqueado and actuador.estado not in ("DETENIDO", "RETENIDO"):
-                    raise RuntimeError(f"Actuador {nombre} bloqueado durante el proceso")
+                    raise ActuatorBlocked(actuador, f"Actuador {nombre} bloqueado durante el proceso")
             if muestra["emergencia"] == "1":
-                raise RuntimeError("Paro de emergencia simulado")
-            transcurrido = self.tiempo - self.inicio_etapa
-            if self.estado in self.LIMITES and transcurrido >= self.LIMITES[self.estado]:
-                raise RuntimeError(f"Tiempo de espera agotado en {self.estado}")
-            self.paso(muestra, transcurrido)
+                self.fallar("Paro de emergencia simulado", code="emergency_stop")
+            else:
+                transcurrido = self.tiempo - self.inicio_etapa
+                if self.estado in self.LIMITES and transcurrido >= self.LIMITES[self.estado]:
+                    self.fallar(f"Tiempo de espera agotado en {self.estado}", code="stage_timeout",
+                                component=self.WAITING_FOR[self.estado])
+                else:
+                    self.paso(muestra, transcurrido)
+        except ActuatorBlocked as error:
+            component = next(name for name, actuator in self.actuadores.items() if actuator is error.component)
+            self.fallar(str(error), code="actuator_blocked", component=component)
         except (RuntimeError, ValueError, OSError, ImportError) as error:
             self.fallar(str(error))
         self.registro.guardar(self, muestra)
@@ -133,7 +144,9 @@ class Controlador:
         elif self.estado == "ESPERA_BAJADA" and dt >= 1.0:
             # IR2 debe quedar libre antes de bajar la caja.
             if s["IR2"].detecta():
-                raise RuntimeError("IR2 sigue activo antes de bajar: retorno no verificable")
+                self.fallar("IR2 sigue activo antes de bajar: retorno no verificable",
+                            code="unexpected_sensor_state", component="IR2")
+                return
             a["AL"].retraer()
             self.cambiar("BAJADA", "Bajando caja hasta IR2")
         elif self.estado == "BAJADA":

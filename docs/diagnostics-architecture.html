@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoPack diagnostic architecture</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { max-width: 78rem; margin: auto; padding: 1.5rem; font: 1rem/1.6 system-ui, sans-serif; color: #172b37; background: #f6f8fa; }
+    a { color: #095773; overflow-wrap: anywhere; }
+    a:focus-visible { outline: 3px solid #713a00; outline-offset: 4px; }
+    nav, .flow { display: flex; flex-wrap: wrap; gap: .75rem 1.7rem; }
+    figure { margin: 1.25rem 0 2rem; }
+    figcaption { font-weight: 650; }
+    .flow { list-style: none; padding: 0; }
+    .flow li { position: relative; padding: .75rem; border: 1px solid #6f919c; border-radius: 6px; background: #e6f1f4; flex: 1 1 8rem; }
+    .flow li + li::before { content: "→"; position: absolute; left: -1.4rem; top: .6rem; font-weight: 700; }
+    .fault li { background: #fff0df; border-color: #b78045; }
+    .node-label { display: block; margin-top: .25rem; font-size: .88rem; }
+    h1, h2 { line-height: 1.25; }
+    code { font-size: .9em; }
+    @media (max-width: 50rem) {
+      .flow { display: grid; gap: 1.45rem; }
+      .flow li + li::before { content: "↓"; left: .8rem; top: -1.55rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AutoPack diagnostic architecture</h1>
+    <nav aria-label="Diagram sections">
+      <a href="#components">Components</a>
+      <a href="#cycle">Controller states</a>
+      <a href="#recovery">Fault and recovery</a>
+      <a href="#history">History and replay</a>
+    </nav>
+  </header>
+  <main>
+    <section id="components">
+      <h2>Components and interfaces</h2>
+      <figure>
+        <figcaption>Static relationships in the standalone diagnostic workflow</figcaption>
+        <ol class="flow">
+          <li><a href="../hmi/diagnostics.js">HMI Diagnostics</a><span class="node-label">Scenario choice and historical playback</span></li>
+          <li><a href="../servidor_hmi.py">Loopback HTTP API</a><span class="node-label"><code>diagnostic_request</code></span></li>
+          <li><a href="../autopack/diagnostics.py">Diagnostic runner</a><span class="node-label"><code>run_scenario</code> creates fresh simulated devices</span></li>
+          <li><a href="../autopack/controlador.py">Controller</a><span class="node-label"><code>actualizar</code> reads inputs and applies interlocks</span></li>
+          <li><a href="#history">SQLite history</a><span class="node-label">Cycle, event snapshots and recovery audit</span></li>
+        </ol>
+      </figure>
+      <figure>
+        <figcaption>Static relationships in the existing process workflow</figcaption>
+        <ol class="flow">
+          <li><a href="../main.py">Terminal CSV</a> or <a href="../autopack/hmi.py">live HMI runtime</a></li>
+          <li><a href="../autopack/simulacion.py">Simulated inputs</a><span class="node-label">Manual signals and legacy webcam also feed the HMI runtime</span></li>
+          <li><a href="../autopack/controlador.py">Shared controller</a><span class="node-label">Classification, wrapping and exit confirmation</span></li>
+          <li><a href="../autopack/hmi.py">CSV trace and inventory</a><span class="node-label">Inventory writes follow an exit-confirmed cycle</span></li>
+        </ol>
+      </figure>
+      <p>The optional <a href="../autopack/operations.py">PostgreSQL order executor</a> calls the shared controller and uses <a href="../autopack/quality.py">the inspection decision</a>. The <a href="../autopack/ot.py">OPC UA mirror</a> and <a href="../autopack/mqtt_gateway.py">MQTT gateway</a> read the existing HMI runtime. The diagnostic API owns its simulation and storage.</p>
+    </section>
+    <section id="cycle">
+      <h2>Normal cycle</h2>
+      <figure>
+        <figcaption>Controller path observed with the included recipe</figcaption>
+        <ol class="flow">
+          <li><strong>ESPERA → CENTRADO</strong><span class="node-label">IR1 starts the conveyor. IR2 confirms the centered box.</span></li>
+          <li><strong>CLASIFICAR → PRESION</strong><span class="node-label">Label classification precedes lifting. SP confirms grip.</span></li>
+          <li><strong>BRAZO_AVANCE → ESPERA_GIRO</strong><span class="node-label">Advance arm, wait, release film, retract arm and wait.</span></li>
+          <li><strong>GIRO → CORTE</strong><span class="node-label">IR7 counts turns. The controller grips and cuts film.</span></li>
+          <li><strong>ESPERA_BAJADA → BAJADA</strong><span class="node-label">IR2 must first be clear, then confirm return to the belt.</span></li>
+          <li><strong>ESPERA_SALIDA → SALIDA → FINALIZADO</strong><span class="node-label">IR6 must first be clear, then confirm departure.</span></li>
+        </ol>
+      </figure>
+      <p>Read <a href="../autopack/controlador.py"><code>Controlador.paso</code></a> for each intermediate state. A box already detected by IR2 can enter classification directly from <code>ESPERA</code>.</p>
+    </section>
+    <section id="recovery">
+      <h2>Fault and recovery</h2>
+      <figure>
+        <figcaption>Signal fixture and recovery sequence exercised in diagnostic tests</figcaption>
+        <ol class="flow fault">
+          <li><strong>Fixture</strong><span class="node-label">IR1 stays clear during entry wait.</span></li>
+          <li><strong>FALLO</strong><span class="node-label">The deadline expires. Simulated outputs stop and history receives an alarm.</span></li>
+          <li><strong>Acknowledge</strong><span class="node-label">Receipt is recorded. The alarm condition remains active.</span></li>
+          <li><strong>Clear fixture</strong><span class="node-label">The operator records removal of the simulated condition.</span></li>
+          <li><strong>Reset lab</strong><span class="node-label">The persisted start interlock is released.</span></li>
+          <li><strong>Start explicitly</strong><span class="node-label">A new cycle creates a fresh controller and devices.</span></li>
+        </ol>
+      </figure>
+      <p>The uncertain-inspection fixture terminates in <code>REVISION</code> with a warning and the same lab recovery sequence. See <a href="../tests/test_diagnostics.py">the executable scenario and recovery checks</a>.</p>
+    </section>
+    <section id="history">
+      <h2>History and replay</h2>
+      <figure>
+        <figcaption>Static data flow for read-only replay</figcaption>
+        <ol class="flow">
+          <li><a href="../autopack/diagnostics.py"><code>DiagnosticTrace.guardar</code></a><span class="node-label">Collects changed sensor, output and state snapshots plus controller messages.</span></li>
+          <li><strong>Atomic commit</strong><span class="node-label">Recipe, outcome, ordered events and pending-alarm state are saved together.</span></li>
+          <li><strong>History endpoint</strong><span class="node-label"><code>GET /api/diagnostics/cycles/{id}</code> returns saved snapshots.</span></li>
+          <li><a href="../hmi/diagnostics.js"><code>renderEvent</code></a><span class="node-label">The slider and playback advance a browser view of the saved events.</span></li>
+        </ol>
+      </figure>
+      <p>Event timestamps use simulated seconds. Recovery actions use UTC wall time. Playback steps through recorded events at a fixed display rate.</p>
+    </section>
+  </main>
+</body>
+</html>

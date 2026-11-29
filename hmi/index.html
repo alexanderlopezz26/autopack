@@ -8,6 +8,7 @@
     <button type="button" id="pestana-operaciones" role="tab" aria-selected="false" aria-controls="vista-operations" tabindex="-1">Operaciones</button>
     <button type="button" id="pestana-inventario" role="tab" aria-selected="false" aria-controls="vista-inventario" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM3 3h18v3H3zM9 11h6"/></svg>Registro de envíos<span class="nav-conteo" id="conteo-nav">0</span></button>
     <button type="button" id="pestana-calibracion" role="tab" aria-selected="false" aria-controls="vista-calibracion" tabindex="-1">Calibración</button>
+    <button type="button" id="diagnostics-tab" role="tab" aria-selected="false" aria-controls="diagnostics-view" tabindex="-1">Diagnóstico</button>
   </div>
   <div class="nav-pie"><div class="conexion"><span id="led-conexion" class="led"></span><span id="conexion">Conectando…</span></div></div>
 </aside>
@@ -144,4 +145,56 @@
     </div>
   </section>
   <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
-</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script></body></html>
+  <section id="diagnostics-view" role="tabpanel" aria-labelledby="diagnostics-tab" tabindex="0" hidden>
+    <div class="diagnostics-grid">
+      <section class="panel operations-panel" aria-labelledby="diagnostics-run-title">
+        <h2 id="diagnostics-run-title">Banco de fallos simulados</h2>
+        <form id="diagnostics-form">
+          <label for="diagnostics-scenario">Escenario</label>
+          <select id="diagnostics-scenario" required disabled></select>
+          <button class="boton inicio" id="diagnostics-start" disabled>Ejecutar escenario</button>
+        </form>
+        <button type="button" class="boton secundario" id="diagnostics-refresh">Actualizar registro</button>
+        <p id="diagnostics-status" role="status">Cargando registro…</p>
+        <p id="diagnostics-error" role="alert" class="aviso" hidden></p>
+        <section id="diagnostics-alarm" aria-labelledby="diagnostics-alarm-title" hidden>
+          <h3 id="diagnostics-alarm-title">Alarma del banco</h3>
+          <p id="diagnostics-alarm-detail"></p>
+          <ol id="diagnostics-recovery-log"></ol>
+          <button type="button" class="boton secundario" id="diagnostics-recovery"></button>
+        </section>
+        <a href="/architecture" target="_blank" rel="noopener">Mapa de arquitectura</a>
+      </section>
+      <section class="panel operations-panel" aria-labelledby="diagnostics-metrics-title">
+        <h2 id="diagnostics-metrics-title">Indicadores de simulación</h2>
+        <p id="diagnostics-metrics-window"></p>
+        <dl id="diagnostics-metrics"></dl>
+        <details>
+          <summary>Tiempo acumulado por etapa y frecuencia de alarmas</summary>
+          <dl id="diagnostics-breakdown"></dl>
+        </details>
+        <details>
+          <summary>Comparar escenarios</summary>
+          <dl id="diagnostics-comparison"></dl>
+        </details>
+      </section>
+    </div>
+    <section class="panel operations-panel" aria-labelledby="diagnostics-history-title">
+      <h2 id="diagnostics-history-title">Historial y reproducción</h2>
+      <label for="diagnostics-history">Ciclo registrado</label>
+      <select id="diagnostics-history" disabled></select>
+      <div id="diagnostics-replay" hidden>
+        <p id="diagnostics-cycle"></p>
+        <p id="diagnostics-history-alarm"></p>
+        <div class="diagnostics-playback">
+          <button type="button" class="boton secundario" id="diagnostics-play">Reproducir eventos</button>
+          <label for="diagnostics-position">Posición en el historial</label>
+          <input id="diagnostics-position" type="range" min="0" value="0" max="0">
+        </div>
+        <p id="diagnostics-event"></p>
+        <dl id="diagnostics-readings"></dl>
+        <ul id="diagnostics-messages"></ul>
+      </div>
+    </section>
+  </section>
+</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/diagnostics.js"></script></body></html>
