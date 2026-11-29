@@ -349,7 +349,7 @@ async function refrescar() {
   if (pendientes) return;
   if (ultimo?.activo && ultimo.modo === "csv" && ultimo.propietario === cliente) {
     encolar("/api/contacto", {cliente, version: ultimo.version});
-  } else if (puedeEditar()) enviarEntradas();
+  } else if (!$("#vista-proceso").hidden && puedeEditar()) enviarEntradas();
   else encolar("/api/estado");
 }
 solicitar("/api/estado");

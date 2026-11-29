@@ -46,7 +46,9 @@ Open [Diagnostics](http://127.0.0.1:8876/?vista=diagnostics). Select **IR1 inact
 
 The other fixtures cover IR2 remaining active before lowering, a blocked conveyor, pressure confirmation after the deadline, interruption of the simulated input link, and an uncertain inspection result. All scenarios use the same CSV recipe and a 50 ms simulated sampling interval. The normal case and fault traces can be reproduced with the same recipe, scenario version and controller code. Each saved cycle includes the recipe snapshot, signal parameter overrides, and timestamps. The fault lab uses synthetic signals and classification inputs.
 
-The dashboard summarizes the latest 100 cycles. See the [diagnostic architecture map](docs/diagnostics-architecture.html) for the controller and recovery paths. Open it directly in a browser to follow the file links offline. The HMI serves it at `/architecture`.
+The station schematic follows the selected recorded event. Sensor landmarks and confirmed control stages place the box at discrete points. Arrows show recorded actuator commands. For a normal cycle, advance to **Giro y emplayado** and check that ME, SP and the IR7 pulses agree with the signal chart. **Anterior** and **Siguiente** move one event. The time slider and chart scrub the simulated clock. Playback supports 0.5×, 1×, 2× and 4×. The dashboard summarizes the latest 100 cycles and compares their simulated durations.
+
+See the [diagnostic architecture map](docs/diagnostics-architecture.html) for the component topology, controller states and recovery paths. Open it directly in a browser to follow the file links offline. The HMI serves it at `/architecture`.
 
 ## Run a PostgreSQL order
 
@@ -175,4 +177,4 @@ The [capture and evaluation guide](docs/vision-evaluation.md) describes the fixe
 
 Set `AUTOPACK_TEST_DSN` to a dedicated **test** database to include PostgreSQL and the independent-process HMI, OPC UA and MQTT scenarios. These tests create persistent synthetic rows. The manual GitHub Actions workflow requires verified included compute before dispatch. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
 
-See [verification and open gates](TASKS.md) for current evidence. Physical ESP32 acceptance and independent real-image evaluation remain open. The software simulates packaging and operates only in a local lab setting.
+This release passed 48 tests and seven subtests with isolated loopback services, including PostgreSQL, MQTT and OPC UA. The standalone CSV demo completed its three sample boxes. Chrome verified the diagnostic replay and recovery at desktop and mobile widths. Physical ESP32 acceptance and independent real-image evaluation remain open. The software simulates packaging and operates only in a local lab setting.

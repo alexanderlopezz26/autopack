@@ -204,7 +204,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 "/servidor_hmi.py", "/main.py", "/autopack/controlador.py", "/autopack/simulacion.py",
                 "/autopack/diagnostics.py", "/autopack/hmi.py", "/autopack/quality.py",
                 "/autopack/operations.py", "/autopack/ot.py", "/autopack/mqtt_gateway.py",
-                "/hmi/diagnostics.js", "/tests/test_diagnostics.py",
+                "/hmi/diagnostics.js", "/hmi/index.html", "/hmi/styles.css", "/hmi/app.js", "/tests/test_diagnostics.py",
             }
             if ruta in architecture_sources:
                 self.responder(200, (BASE / ruta[1:]).read_bytes(), "text/plain; charset=utf-8")

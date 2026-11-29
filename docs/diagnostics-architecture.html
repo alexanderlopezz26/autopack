@@ -17,6 +17,22 @@
     .flow li + li::before { content: "→"; position: absolute; left: -1.4rem; top: .6rem; font-weight: 700; }
     .fault li { background: #fff0df; border-color: #b78045; }
     .node-label { display: block; margin-top: .25rem; font-size: .88rem; }
+    .map { display: block; width: 100%; min-width: 660px; font: 600 14px system-ui, sans-serif; background: #eef3f7; }
+    .map-scroll { overflow: auto; border: 1px solid #a2b6c5; border-radius: 8px; }
+    .map .band { fill: #e0ebf2; }
+    .map .optional-band { fill: #e8e6ee; }
+    .map .node { fill: #fff; stroke: #567589; stroke-width: 1.5; }
+    .map .executor .node { fill: #d2efe7; stroke: #32796d; }
+    .map .terminal .node { fill: #e9e4f6; stroke: #646289; }
+    .map .edge { fill: none; stroke: #41647e; stroke-width: 2; }
+    .map .optional { stroke-dasharray: 5 4; }
+    .map text { fill: #163146; pointer-events: none; }
+    .map .small { font: 12px system-ui, sans-serif; }
+    .map .lane { letter-spacing: 1px; font-size: 11px; }
+    .map a:hover .node, .map a:focus .node, .map a:hover use, .map a:focus use { stroke: #813a00; stroke-width: 3; }
+    dl { display: grid; grid-template-columns: minmax(7rem, 14rem) minmax(0, 1fr); gap: .5rem 1rem; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    dt { font-weight: 650; }
     h1, h2 { line-height: 1.25; }
     code { font-size: .9em; }
     @media (max-width: 50rem) {
@@ -33,20 +49,45 @@
       <a href="#cycle">Controller states</a>
       <a href="#recovery">Fault and recovery</a>
       <a href="#history">History and replay</a>
+      <a href="#revision">Source revision</a>
     </nav>
   </header>
   <main>
     <section id="components">
       <h2>Components and interfaces</h2>
       <figure>
-        <figcaption>Static relationships in the standalone diagnostic workflow</figcaption>
-        <ol class="flow">
-          <li><a href="../hmi/diagnostics.js">HMI Diagnostics</a><span class="node-label">Scenario choice and historical playback</span></li>
-          <li><a href="../servidor_hmi.py">Loopback HTTP API</a><span class="node-label"><code>diagnostic_request</code></span></li>
-          <li><a href="../autopack/diagnostics.py">Diagnostic runner</a><span class="node-label"><code>run_scenario</code> creates fresh simulated devices</span></li>
-          <li><a href="../autopack/controlador.py">Controller</a><span class="node-label"><code>actualizar</code> reads inputs and applies interlocks</span></li>
-          <li><a href="#history">SQLite history</a><span class="node-label">Cycle, event snapshots and recovery audit</span></li>
-        </ol>
+        <figcaption>Static relationships among components. Solid arrows show local calls or data flow. Dashed arrows show optional paths.</figcaption>
+        <div class="map-scroll" tabindex="0" role="region" aria-label="Scrollable component map">
+          <svg class="map" viewBox="0 0 900 380" role="group" aria-labelledby="component-map-title">
+            <title id="component-map-title">AutoPack component topology with links to source</title>
+            <defs><marker id="component-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l8 4-8 4z" fill="#41647e"/></marker></defs>
+            <rect class="band" x="18" y="20" width="864" height="100" rx="9"/>
+            <rect class="band" x="18" y="130" width="864" height="125" rx="9"/>
+            <rect class="optional-band" x="18" y="265" width="864" height="95" rx="9"/>
+            <text class="lane" x="32" y="39">BROWSER AND LOCAL API</text><text class="lane" x="32" y="149">SIMULATION AND RECORDS</text><text class="lane" x="32" y="284">OPTIONAL OPERATIONS AND TELEMETRY</text>
+            <g marker-end="url(#component-arrow)" class="edge">
+              <path d="M204 78H270"/><path d="M358 104V172"/><path d="M555 104V172"/><path d="M737 104v52H615v16"/>
+              <path d="M430 198h56"/><path d="M650 198h35"/><path d="M270 198h-66"/>
+              <path class="optional" d="M476 319h48v-95"/><path class="optional" d="M638 78h28v194h-24v28"/>
+              <path class="optional" d="M666 272h112v28"/>
+            </g>
+            <text class="small" x="211" y="71">HTTP</text><text class="small" x="370" y="139">fixtures</text>
+            <text class="small" x="563" y="139">live ticks</text><text class="small" x="752" y="139">simulated steps</text>
+            <a href="../hmi/diagnostics.js"><g transform="translate(44 52)"><rect class="node" width="160" height="52" rx="7"/><text x="12" y="22">Diagnostics HMI</text><text class="small" x="12" y="39">Scenario and replay</text></g></a>
+            <a href="../servidor_hmi.py"><g transform="translate(270 52)"><rect class="node" width="174" height="52" rx="7"/><text x="12" y="22">Loopback HTTP API</text><text class="small" x="12" y="39">diagnostic_request</text></g></a>
+            <a href="../autopack/hmi.py"><g transform="translate(484 52)"><rect class="node" width="154" height="52" rx="7"/><text x="12" y="22">Process HMI</text><text class="small" x="12" y="39">Live controller runtime</text></g></a>
+            <a href="../main.py"><g transform="translate(686 52)"><rect class="node" width="151" height="52" rx="7"/><text x="12" y="22">Terminal CSV</text><text class="small" x="12" y="39">Standalone entry point</text></g></a>
+            <a href="#history"><g transform="translate(44 172)"><rect class="node" width="160" height="52" rx="7"/><text x="12" y="22">SQLite history</text><text class="small" x="12" y="39">Events and recovery</text></g></a>
+            <a href="../autopack/diagnostics.py"><g transform="translate(270 172)"><rect class="node" width="160" height="52" rx="7"/><text x="12" y="22">Diagnostic runner</text><text class="small" x="12" y="39">Fresh simulated devices</text></g></a>
+            <a href="#cycle" class="executor"><g transform="translate(486 172)"><rect class="node" width="164" height="52" rx="7"/><text x="12" y="22">Controlador</text><text class="small" x="12" y="39">States and interlocks</text></g></a>
+            <a href="../autopack/hmi.py"><g transform="translate(685 172)"><rect class="node" width="152" height="52" rx="7"/><text x="12" y="22">CSV records</text><text class="small" x="12" y="39">Trace and inventory</text></g></a>
+            <a href="../autopack/quality.py"><g transform="translate(44 300)"><rect class="node" width="160" height="40" rx="7"/><text x="12" y="25">Vision decision</text></g></a>
+            <path class="edge optional" d="M204 320h66" marker-end="url(#component-arrow)"/>
+            <a href="../autopack/operations.py"><g transform="translate(270 300)"><rect class="node" width="206" height="40" rx="7"/><text x="12" y="25">PostgreSQL order executor</text></g></a>
+            <a href="../autopack/ot.py"><g transform="translate(583 300)"><rect class="node" width="118" height="40" rx="7"/><text x="12" y="25">OPC UA mirror</text></g></a>
+            <a href="../autopack/mqtt_gateway.py"><g transform="translate(714 300)"><rect class="node" width="128" height="40" rx="7"/><text x="12" y="25">MQTT gateway</text></g></a>
+          </svg>
+        </div>
       </figure>
       <figure>
         <figcaption>Static relationships in the existing process workflow</figcaption>
@@ -62,15 +103,42 @@
     <section id="cycle">
       <h2>Normal cycle</h2>
       <figure>
-        <figcaption>Controller path observed with the included recipe</figcaption>
-        <ol class="flow">
-          <li><strong>ESPERA → CENTRADO</strong><span class="node-label">IR1 starts the conveyor. IR2 confirms the centered box.</span></li>
-          <li><strong>CLASIFICAR → PRESION</strong><span class="node-label">Label classification precedes lifting. SP confirms grip.</span></li>
-          <li><strong>BRAZO_AVANCE → ESPERA_GIRO</strong><span class="node-label">Advance arm, wait, release film, retract arm and wait.</span></li>
-          <li><strong>GIRO → CORTE</strong><span class="node-label">IR7 counts turns. The controller grips and cuts film.</span></li>
-          <li><strong>ESPERA_BAJADA → BAJADA</strong><span class="node-label">IR2 must first be clear, then confirm return to the belt.</span></li>
-          <li><strong>ESPERA_SALIDA → SALIDA → FINALIZADO</strong><span class="node-label">IR6 must first be clear, then confirm departure.</span></li>
-        </ol>
+        <figcaption>Controller path observed with the included recipe. Arrows follow the sequence across each row.</figcaption>
+        <div class="map-scroll" tabindex="0" role="region" aria-label="Scrollable controller state diagram">
+          <svg class="map" viewBox="0 0 900 390" role="group" aria-labelledby="state-map-title">
+            <title id="state-map-title">Seventeen normal controller states with transition guards</title>
+            <defs>
+              <rect id="state-node" class="node" width="148" height="52" rx="8"/>
+              <marker id="state-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l8 4-8 4z" fill="#41647e"/></marker>
+            </defs>
+            <g class="edge" marker-end="url(#state-arrow)">
+              <path d="M174 78h27"/><path d="M349 78h27"/><path d="M524 78h27"/><path d="M699 78h27"/>
+              <path d="M800 104v37"/><path d="M726 167h-27"/><path d="M551 167h-27"/><path d="M376 167h-27"/><path d="M201 167h-27"/>
+              <path d="M100 193v37"/><path d="M174 256h27"/><path d="M349 256h27"/><path d="M524 256h27"/><path d="M699 256h27"/>
+              <path d="M800 282v37"/><path d="M726 345h-27"/>
+              <path class="optional" d="M100 52V25h350v27"/>
+            </g>
+            <text class="small" x="192" y="20">Alternate entry if IR2 already detects the box</text>
+            <a href="../autopack/controlador.py"><g transform="translate(26 52)"><use href="#state-node"/><text x="8" y="22">ESPERA</text><text class="small" x="8" y="40">IR1 detects box</text></g></a>
+            <g transform="translate(201 52)"><use href="#state-node"/><text x="8" y="22">CENTRADO</text><text class="small" x="8" y="40">IR2 confirms center</text></g>
+            <a href="#inspection"><g transform="translate(376 52)"><use href="#state-node"/><text x="8" y="22">CLASIFICAR</text><text class="small" x="8" y="40">Inspection permits cycle</text></g></a>
+            <g transform="translate(551 52)"><use href="#state-node"/><text x="8" y="22">PRESION</text><text class="small" x="8" y="40">SP reaches threshold</text></g>
+            <g transform="translate(726 52)"><use href="#state-node"/><text x="8" y="22">BRAZO_AVANCE</text><text class="small" x="8" y="40">Arm delay</text></g>
+            <g transform="translate(726 141)"><use href="#state-node"/><text x="8" y="22">ESPERA_FILM</text><text class="small" x="8" y="40">Film delay</text></g>
+            <g transform="translate(551 141)"><use href="#state-node"/><text x="8" y="22">SOLTAR</text><text class="small" x="8" y="40">Servo opens</text></g>
+            <g transform="translate(376 141)"><use href="#state-node"/><text x="8" y="22">BRAZO_RETORNO</text><text class="small" x="8" y="40">Return delay</text></g>
+            <g transform="translate(201 141)"><use href="#state-node"/><text x="8" y="22">ESPERA_GIRO</text><text class="small" x="8" y="40">Rotation delay</text></g>
+            <g transform="translate(26 141)"><use href="#state-node"/><text x="8" y="22">GIRO</text><text class="small" x="8" y="40">IR7 reaches target</text></g>
+            <g transform="translate(26 230)"><use href="#state-node"/><text x="8" y="22">SUJETAR_FILM</text><text class="small" x="8" y="40">Servo closes</text></g>
+            <g transform="translate(201 230)"><use href="#state-node"/><text x="8" y="22">CORTE</text><text class="small" x="8" y="40">Heat interval</text></g>
+            <g transform="translate(376 230)"><use href="#state-node"/><text x="8" y="22">ESPERA_BAJADA</text><text class="small" x="8" y="40">IR2 must be clear</text></g>
+            <g transform="translate(551 230)"><use href="#state-node"/><text x="8" y="22">BAJADA</text><text class="small" x="8" y="40">IR2 confirms return</text></g>
+            <g transform="translate(726 230)"><use href="#state-node"/><text x="8" y="22">ESPERA_SALIDA</text><text class="small" x="8" y="40">IR6 must be clear</text></g>
+            <g transform="translate(726 319)"><use href="#state-node"/><text x="8" y="22">SALIDA</text><text class="small" x="8" y="40">IR6 confirms exit</text></g>
+            <a href="#history" class="terminal"><g transform="translate(551 319)"><use href="#state-node"/><text x="8" y="22">FINALIZADO</text><text class="small" x="8" y="40">Outputs stopped</text></g></a>
+            <a href="#recovery"><g transform="translate(26 319)"><use href="#state-node"/><text x="8" y="22">Fault paths</text><text class="small" x="8" y="40">Alarms and recovery</text></g></a>
+          </svg>
+        </div>
       </figure>
       <p>Read <a href="../autopack/controlador.py"><code>Controlador.paso</code></a> for each intermediate state. A box already detected by IR2 can enter classification directly from <code>ESPERA</code>.</p>
     </section>
@@ -87,7 +155,7 @@
           <li><strong>Start explicitly</strong><span class="node-label">A new cycle creates a fresh controller and devices.</span></li>
         </ol>
       </figure>
-      <p>The uncertain-inspection fixture terminates in <code>REVISION</code> with a warning and the same lab recovery sequence. See <a href="../tests/test_diagnostics.py">the executable scenario and recovery checks</a>.</p>
+      <p id="inspection">At <code>CLASIFICAR</code>, the controller ends the cycle in <code>REVISION</code> for an uncertain inspection and in <code>RECHAZADO</code> for a rejection. The review fixture generates a diagnostic warning and follows the same lab recovery sequence. See <a href="../tests/test_diagnostics.py">the executable scenario and recovery checks</a>.</p>
     </section>
     <section id="history">
       <h2>History and replay</h2>
@@ -100,7 +168,17 @@
           <li><a href="../hmi/diagnostics.js"><code>renderEvent</code></a><span class="node-label">The slider and playback advance a browser view of the saved events.</span></li>
         </ol>
       </figure>
-      <p>Event timestamps use simulated seconds. Recovery actions use UTC wall time. Playback steps through recorded events at a fixed display rate.</p>
+      <p>Event timestamps use simulated seconds. Recovery actions use UTC wall time. Playback advances at the selected speed on the simulated clock. Each timestamp displays the most recent recorded sample. Positions are schematic and tied to sensor landmarks or confirmed control stages.</p>
+    </section>
+    <section id="revision">
+      <h2>Source revision</h2>
+      <p>The controller and diagnostic protocol match Git revision <code>dfe04a7300830fc12e717887d751c439091ad753</code>. The visual revision is identified by the SHA-256 of the following source files, using UTF-8 with LF line endings.</p>
+      <dl>
+        <dt><a href="../hmi/diagnostics.js">Playback and graphics</a></dt><dd><code>e6fa458ef2ad2dcbb43142881f2224fa17a6bdec56b8ea4a0bdf4d1d9c31ec72</code></dd>
+        <dt><a href="../hmi/index.html">Schematic and controls</a></dt><dd><code>217df50a9bacb5c9c2ab1c1bb3ae1a5c25b9fba11e5088b2351ad185db11c578</code></dd>
+        <dt><a href="../hmi/styles.css">Visual states</a></dt><dd><code>5f8c67837ed7bba15469f0a5cea340b5c325b1690078d25cb5059595fcde1a42</code></dd>
+        <dt><a href="../hmi/app.js">Process HMI polling</a></dt><dd><code>b5b330ca327c84dc009bdeb65a2334e0fc804992bf89aa93e536f2aa30362ac7</code></dd>
+      </dl>
     </section>
   </main>
 </body>

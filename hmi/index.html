@@ -146,9 +146,9 @@
   </section>
   <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
   <section id="diagnostics-view" role="tabpanel" aria-labelledby="diagnostics-tab" tabindex="0" hidden>
-    <div class="diagnostics-grid">
-      <section class="panel operations-panel" aria-labelledby="diagnostics-run-title">
-        <h2 id="diagnostics-run-title">Banco de fallos simulados</h2>
+    <div class="diagnostics-workspace">
+      <section class="panel diagnostics-console" aria-labelledby="diagnostics-run-title">
+        <h2 id="diagnostics-run-title">Banco de simulación</h2>
         <form id="diagnostics-form">
           <label for="diagnostics-scenario">Escenario</label>
           <select id="diagnostics-scenario" required disabled></select>
@@ -163,37 +163,84 @@
           <ol id="diagnostics-recovery-log"></ol>
           <button type="button" class="boton secundario" id="diagnostics-recovery"></button>
         </section>
+        <label for="diagnostics-history">Ciclo registrado</label>
+        <select id="diagnostics-history" disabled></select>
         <a href="/architecture" target="_blank" rel="noopener">Mapa de arquitectura</a>
       </section>
-      <section class="panel operations-panel" aria-labelledby="diagnostics-metrics-title">
-        <h2 id="diagnostics-metrics-title">Indicadores de simulación</h2>
-        <p id="diagnostics-metrics-window"></p>
-        <dl id="diagnostics-metrics"></dl>
-        <details>
-          <summary>Tiempo acumulado por etapa y frecuencia de alarmas</summary>
-          <dl id="diagnostics-breakdown"></dl>
-        </details>
-        <details>
-          <summary>Comparar escenarios</summary>
-          <dl id="diagnostics-comparison"></dl>
-        </details>
+      <section class="panel diagnostics-station" aria-labelledby="diagnostics-station-title">
+        <header>
+          <div><h2 id="diagnostics-station-title">Estación de emplayado</h2><p id="diagnostics-cycle">Selecciona o ejecuta un ciclo.</p></div>
+          <strong id="diagnostics-stage">Sin ciclo</strong>
+        </header>
+        <svg id="diagnostics-machine" viewBox="0 0 760 340" role="img" aria-labelledby="diagnostics-machine-title diagnostics-machine-desc">
+          <title id="diagnostics-machine-title">Esquema de la estación de emplayado</title>
+          <desc id="diagnostics-machine-desc">Estación sin ciclo seleccionado.</desc>
+          <defs>
+            <pattern id="station-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20"/></pattern>
+            <pattern id="station-rollers" width="26" height="27" patternUnits="userSpaceOnUse"><path d="M13 5v17"/></pattern>
+          </defs>
+          <rect width="760" height="340" fill="url(#station-grid)"/>
+          <path class="station-floor" d="M35 300H725"/>
+          <path class="station-frame" d="M280 215V59h200v156M300 69v144m160-144v144M100 246v51m560-51v51"/>
+          <path class="station-track" d="M69 144H691"/>
+          <path id="diagnostics-travel" class="station-travel" d="M100 154H345m-11-8 11 8-11 8" visibility="hidden"/>
+          <g data-machine="MB"><rect class="station-part" x="55" y="214" width="650" height="34" rx="11"/><rect x="67" y="217" width="626" height="28" rx="8" fill="url(#station-rollers)"/><circle class="station-part" cx="96" cy="268" r="13"/><text x="118" y="274">MB</text></g>
+          <g data-machine="AL"><rect class="station-part" x="355" y="253" width="50" height="35" rx="5"/><path class="station-part" d="M380 253v-30m-27 0h54"/><text x="415" y="280">AL</text></g>
+          <g data-machine="ME"><ellipse class="station-part" cx="380" cy="201" rx="62" ry="12"/><text x="452" y="206">ME</text></g>
+          <g data-machine="ST"><path class="station-part" d="M480 99h70v40m-10 0h20"/><text x="569" y="132">ST</text></g>
+          <g data-machine="S1"><path class="station-part clamp-open" d="M337 99v16h21m86-16v16h-21"/><path class="station-part clamp-closed" d="M337 99v16h38m69-16v16h-38"/><path class="station-part clamp-neutral" d="M337 99v16m86-16v16"/><text x="375" y="54">S1</text></g>
+          <g data-machine="HN"><path class="station-part" d="M486 172h28l8-13 8 13h24"/><text x="569" y="178">HN</text></g>
+          <g data-machine="vision"><rect class="station-part" x="187" y="86" width="44" height="27" rx="6"/><path class="station-part" d="M231 93l13-6v25l-13-6"/><text x="186" y="70">Visión</text></g>
+          <g data-machine="SP"><circle class="station-part" cx="380" cy="84" r="10"/><text x="397" y="90">SP</text></g>
+          <g data-machine="IR1"><circle class="station-part" cx="113" cy="203" r="9"/><text x="85" y="186">IR1</text></g>
+          <g data-machine="IR2"><circle class="station-part" cx="297" cy="203" r="9"/><text x="268" y="186">IR2</text></g>
+          <g data-machine="IR7"><circle class="station-part" cx="488" cy="217" r="9"/><text x="501" y="239">IR7</text></g>
+          <g data-machine="IR6"><circle class="station-part" cx="649" cy="203" r="9"/><text x="638" y="186">IR6</text></g>
+          <g data-machine="input_link"><path class="station-part" d="M635 80h43m-31-10h19m-13-10h7"/><text x="624" y="106">Enlace</text></g>
+          <g id="diagnostics-box" visibility="hidden"><path d="M-35-45l15-11h63l-8 11z"/><rect x="-35" y="-45" width="70" height="44" rx="3"/><path class="station-film" d="M-33-31h66v19h-66z"/><path class="station-seam" d="M0-44v12"/></g>
+          <path id="diagnostics-lift" class="station-motion" d="M448 194v-56m-7 8 7-8 7 8" visibility="hidden"/>
+          <path id="diagnostics-turn" class="station-motion" d="M323 176c-30 27 102 34 117 4m-13 4 13-4-2 11" visibility="hidden"/>
+          <text class="station-zone" x="113" y="324">Entrada</text><text class="station-zone" x="380" y="324">Emplayado</text><text class="station-zone" x="649" y="324">Salida</text>
+        </svg>
+        <p class="diagnostics-note">Esquema sin escala. La caja aparece en hitos del control y el film se indica después de una vuelta registrada. Las flechas señalan órdenes de movimiento.</p>
+        <div id="diagnostics-frame" hidden>
+          <p id="diagnostics-location"></p>
+          <ul id="diagnostics-signals" aria-label="Señales y actuadores del evento"></ul>
+        </div>
       </section>
     </div>
-    <section class="panel operations-panel" aria-labelledby="diagnostics-history-title">
-      <h2 id="diagnostics-history-title">Historial y reproducción</h2>
-      <label for="diagnostics-history">Ciclo registrado</label>
-      <select id="diagnostics-history" disabled></select>
-      <div id="diagnostics-replay" hidden>
-        <p id="diagnostics-cycle"></p>
-        <p id="diagnostics-history-alarm"></p>
-        <div class="diagnostics-playback">
-          <button type="button" class="boton secundario" id="diagnostics-play">Reproducir eventos</button>
-          <label for="diagnostics-position">Posición en el historial</label>
-          <input id="diagnostics-position" type="range" min="0" value="0" max="0">
-        </div>
-        <p id="diagnostics-event"></p>
-        <dl id="diagnostics-readings"></dl>
-        <ul id="diagnostics-messages"></ul>
+    <section class="panel diagnostics-panel" id="diagnostics-replay" aria-labelledby="diagnostics-history-title" hidden>
+      <header><h2 id="diagnostics-history-title">Reproducción histórica</h2><p class="diagnostics-note">Solo lectura · segundos simulados</p></header>
+      <div class="diagnostics-playback">
+        <button type="button" class="boton inicio" id="diagnostics-play">Reproducir eventos</button>
+        <button type="button" class="boton secundario" id="diagnostics-previous">Anterior</button>
+        <button type="button" class="boton secundario" id="diagnostics-next">Siguiente</button>
+        <label for="diagnostics-speed">Velocidad</label>
+        <select id="diagnostics-speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </div>
+      <div class="diagnostics-scrubber">
+        <label for="diagnostics-position">Tiempo en el ciclo</label>
+        <input id="diagnostics-position" type="range" min="0" value="0" max="0" step="any">
+        <output id="diagnostics-clock" for="diagnostics-position"></output>
+      </div>
+      <p id="diagnostics-event"></p>
+      <div class="diagnostics-chart-scroll" tabindex="0" role="region" aria-label="Diagrama de señales con desplazamiento horizontal">
+        <svg id="diagnostics-timeline" viewBox="0 0 810 320" role="img" aria-labelledby="diagnostics-timeline-title">
+          <title id="diagnostics-timeline-title">Señales digitales registradas, etapas y marcador de alarma</title>
+          <g id="diagnostics-traces"></g>
+          <line id="diagnostics-cursor" y1="13" y2="286"/>
+        </svg>
+      </div>
+      <p class="diagnostics-note">Nivel alto indica detección, presión en umbral u orden del actuador según el carril. Selecciona un tiempo en la gráfica o con el deslizador.</p>
+      <p id="diagnostics-history-alarm"></p>
+      <ul id="diagnostics-messages"></ul>
+    </section>
+    <section class="panel diagnostics-panel" aria-labelledby="diagnostics-metrics-title">
+      <header><h2 id="diagnostics-metrics-title">Indicadores de simulación</h2><p id="diagnostics-metrics-window" class="diagnostics-note"></p></header>
+      <dl id="diagnostics-metrics"></dl>
+      <div class="diagnostics-analytics">
+        <section aria-labelledby="diagnostics-stages-title"><h3 id="diagnostics-stages-title">Tiempo acumulado por etapa</h3><ul id="diagnostics-breakdown"></ul></section>
+        <section aria-labelledby="diagnostics-comparison-title"><h3 id="diagnostics-comparison-title">Duración media por escenario</h3><ul id="diagnostics-comparison"></ul><h3>Alarmas por código</h3><dl id="diagnostics-frequencies"></dl></section>
       </div>
     </section>
   </section>

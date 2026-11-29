@@ -6,11 +6,29 @@
     reset: "Restablecer banco",
   };
   const outcomes = {FINALIZADO: "Completado", FALLO: "Fallo", REVISION: "En revisión", RECHAZADO: "Rechazado"};
+  const stages = {
+    ESPERA: "Espera de entrada", CENTRADO: "Traslado a la estación", CLASIFICAR: "Clasificación",
+    PRESION: "Elevación y sujeción", BRAZO_AVANCE: "Avance del brazo", ESPERA_FILM: "Espera de film",
+    SOLTAR: "Liberación del film", BRAZO_RETORNO: "Retorno del brazo", ESPERA_GIRO: "Espera de giro",
+    GIRO: "Giro y emplayado", SUJETAR_FILM: "Sujeción del film", CORTE: "Corte del film",
+    ESPERA_BAJADA: "Espera de descenso", BAJADA: "Descenso", ESPERA_SALIDA: "Espera de salida",
+    SALIDA: "Traslado a la salida", FINALIZADO: "Salida confirmada", FALLO: "Detención por fallo",
+    REVISION: "Inspección pendiente", RECHAZADO: "Inspección rechazada",
+  };
+  const holding = new Set(["BRAZO_AVANCE", "ESPERA_FILM", "SOLTAR", "BRAZO_RETORNO", "ESPERA_GIRO",
+                          "GIRO", "SUJETAR_FILM", "CORTE", "ESPERA_BAJADA"]);
+  const signalNames = {
+    IR1: "Entrada", IR2: "Centro", IR6: "Salida", IR7: "Pulso de giro", SP: "Presión",
+    MB: "Banda", AL: "Elevador", ME: "Giro", ST: "Brazo", S1: "Pinza", HN: "Corte",
+  };
+  const plot = {left: 130, right: 790, top: 45, row: 20};
+  const formatSeconds = new Intl.NumberFormat("es-MX", {maximumFractionDigits: 2});
   let overview = null;
   let selected = null;
   let pendingStart = null;
   let busy = false;
   let playback = null;
+  let frameIndex = -1;
 
   async function request(path = "", data) {
     const response = await fetch(`/api/diagnostics${path}`, {
@@ -54,12 +72,17 @@
     nextFocus?.focus();
   }
 
-  function definitions(element, items) {
+  function definitions(element, items, grouped = false) {
     element.replaceChildren(...items.flatMap(([label, value]) => {
       const term = document.createElement("dt");
       const description = document.createElement("dd");
       term.textContent = label;
       description.textContent = value;
+      if (grouped) {
+        const pair = document.createElement("div");
+        pair.append(term, description);
+        return pair;
+      }
       return [term, description];
     }));
   }
@@ -68,6 +91,25 @@
     element.replaceChildren(...(entries.length ? entries : [empty]).map(text => {
       const item = document.createElement("li");
       item.textContent = text;
+      return item;
+    }));
+  }
+
+  function bars(element, rows) {
+    const maximum = Math.max(1, ...rows.map(row => row.seconds));
+    element.replaceChildren(...rows.map(({label, seconds, detail}) => {
+      const item = document.createElement("li");
+      const description = document.createElement("span");
+      const bar = document.createElement("span");
+      const value = document.createElement("strong");
+      description.textContent = label;
+      value.textContent = `${formatSeconds.format(seconds)} s${detail ? ` · ${detail}` : ""}`;
+      bar.className = "diagnostics-bar";
+      bar.setAttribute("aria-hidden", "true");
+      const fill = document.createElement("i");
+      fill.style.width = `${100 * seconds / maximum}%`;
+      bar.append(fill);
+      item.append(description, value, bar);
       return item;
     }));
   }
@@ -83,7 +125,7 @@
     get("scenario").replaceChildren(...Object.entries(scenarios).map(([id, name]) => new Option(name, id)));
     if (scenario && scenarios[scenario]) get("scenario").value = scenario;
     get("history").replaceChildren(...cycles.map(cycle => new Option(
-      `${new Date(cycle.ended_at).toLocaleString()} · ${scenarios[cycle.scenario]} · ${outcomes[cycle.outcome]}`, cycle.id
+      `${scenarios[cycle.scenario]} · ${outcomes[cycle.outcome]} · ${new Date(cycle.ended_at).toLocaleString()}`, cycle.id
     )));
     if (!cycles.length) get("history").append(new Option("Sin ciclos registrados", ""));
     get("metrics-window").textContent = `${metrics.cycles} ciclos registrados · ventana de hasta ${limit} ciclos`;
@@ -94,18 +136,22 @@
       ["Rechazados", metrics.outcomes.RECHAZADO ?? 0],
       ["Promedio de ciclos completos (s)", metrics.mean_completed_seconds ?? "Sin datos"],
       ["Cajas por hora simulada", metrics.completed_per_simulated_hour ?? "Sin datos"],
-    ]);
-    definitions(get("breakdown"), [
-      ...Object.entries(metrics.stage_seconds).map(([stage, seconds]) => [stage, `${seconds} s`]),
-      ...Object.entries(metrics.alarms_by_code),
-    ]);
-    definitions(get("comparison"), Object.entries(metrics.scenarios).map(([scenario, stats]) =>
-      [scenarios[scenario], `${stats.completed}/${stats.cycles} completados · ${stats.mean_seconds} s de media`]));
+    ], true);
+    bars(get("breakdown"), Object.entries(metrics.stage_seconds)
+      .sort((first, second) => second[1] - first[1]).map(([stage, seconds]) => ({label: stages[stage] ?? stage, seconds})));
+    bars(get("comparison"), Object.entries(metrics.scenarios)
+      .sort((first, second) => second[1].mean_seconds - first[1].mean_seconds).map(([scenario, stats]) =>
+        ({label: scenarios[scenario], seconds: stats.mean_seconds, detail: `${stats.completed}/${stats.cycles} completos`})));
+    definitions(get("frequencies"), Object.entries(metrics.alarms_by_code));
 
     const alarmCycle = cycles.find(cycle => cycle.id === pending);
     get("alarm").hidden = !alarmCycle;
     get("status").textContent = pending ? "Recuperación pendiente. El inicio está bloqueado." : "Banco listo para ejecutar.";
     if (alarmCycle) {
+      get("alarm").dataset.severity = alarmCycle.alarm.active ? alarmCycle.alarm.severity : "cleared";
+      get("alarm-title").textContent = alarmCycle.alarm.active
+        ? (alarmCycle.alarm.severity === "high" ? "Alarma de severidad alta" : "Advertencia de inspección")
+        : "Restablecimiento pendiente";
       get("alarm-detail").textContent = `${alarmCycle.alarm.active ? "Activa" : "Causa retirada"} · ${alarmText(alarmCycle.alarm)}. ${alarmCycle.alarm.recovery}`;
       list(get("recovery-log"), alarmCycle.recovery_log.map(entry =>
         `${actions[entry.action]} · ${new Date(entry.at).toLocaleString()}`), "Pendiente de reconocimiento");
@@ -115,19 +161,157 @@
   }
 
   function stopPlayback() {
-    clearInterval(playback);
+    cancelAnimationFrame(playback);
     playback = null;
     get("play").textContent = "Reproducir eventos";
   }
 
-  function renderEvent() {
-    const event = selected.events[Number(get("position").value)];
+  function signalActive(event, key) {
+    if (key.startsWith("IR")) return event.sensors[key] < 400;
+    if (key === "SP") return event.sensors.SP >= selected.recipe.umbral_presion;
+    return !["DETENIDO", "RETENIDO"].includes(event.actuators[key]);
+  }
+
+  function boxLocation(event) {
+    const stage = event.stage;
+    if (stage === "FINALIZADO" && signalActive(event, "IR6")) return [649, 214, "Salida confirmada por IR6"];
+    const entry = stage === "CENTRADO" || stage === "FALLO" && ["ESPERA", "CENTRADO"].includes(selected.alarm?.stage);
+    if (entry && signalActive(event, "IR1")) return [113, 214, "Entrada detectada por IR1"];
+    if (stage === "CLASIFICAR" || stage === "ESPERA_SALIDA") return [380, 214, "Centro confirmado por la transición de IR2"];
+    if (["PRESION", "REVISION", "RECHAZADO"].includes(stage)) return [380, 214, "Último hito confirmado: centro"];
+    if (holding.has(stage) && signalActive(event, "SP")) return [380, 196, "Caja sujeta según SP y la secuencia de elevación"];
+    const descriptions = {
+      ESPERA: "En espera de detección de entrada",
+      CENTRADO: "Traslado de entrada a centro, posición intermedia sin medir",
+      BAJADA: "Descenso en curso, pendiente de IR2",
+      SALIDA: "Traslado del centro a la salida, posición intermedia sin medir",
+    };
+    return [null, null, descriptions[stage] ?? "Ubicación sin confirmar"];
+  }
+
+  function renderMachine(event, alarm) {
+    const [x, y, location] = boxLocation(event);
+    const box = get("box");
+    box.setAttribute("visibility", x === null ? "hidden" : "visible");
+    if (x !== null) box.setAttribute("transform", `translate(${x} ${y})`);
+    box.dataset.wrapped = String(event.rounds > 0);
+    const travel = get("travel");
+    const conveyor = event.actuators.MB === "ENCENDIDO";
+    travel.setAttribute("visibility", conveyor ? "visible" : "hidden");
+    travel.setAttribute("transform", event.stage === "SALIDA" ? "translate(272 0)" : "");
+    const lift = get("lift");
+    lift.setAttribute("visibility", ["EXTENDIENDO", "RETRAYENDO"].includes(event.actuators.AL) ? "visible" : "hidden");
+    lift.setAttribute("transform", event.actuators.AL === "RETRAYENDO" ? "rotate(180 448 166)" : "");
+    get("turn").setAttribute("visibility", event.actuators.ME === "ENCENDIDO" ? "visible" : "hidden");
+
+    const inspection = event.inspection;
+    const classification = inspection ? {review: "requiere revisión", reject: "rechazada", accept: "aceptada"}[inspection.decision]
+      : event.category;
+    const roundTarget = selected.recipe.vueltas;
+    const caption = `${location} · Clasificación: ${classification} · Vueltas: ${event.rounds}/${roundTarget}`;
+    get("location").textContent = caption;
+    get("stage").textContent = stages[event.stage] ?? event.stage;
+    get("stage").dataset.severity = alarm?.severity ?? "";
+    get("machine-desc").textContent = `${get("stage").textContent}. ${caption}.${alarm ? ` Alarma en ${alarm.component}.` : ""}`;
+
+    const signals = Object.entries(signalNames).map(([key, name]) => {
+      const state = signalActive(event, key) ? "on" : "off";
+      const node = get("machine").querySelector(`[data-machine="${key}"]`);
+      node.dataset.state = state;
+      node.dataset.fault = String(key === alarm?.component);
+      node.dataset.command = event.actuators[key] ?? "";
+      const item = document.createElement("li");
+      item.dataset.state = state;
+      item.dataset.fault = node.dataset.fault;
+      const label = document.createElement("strong");
+      label.textContent = `${key} · ${name}`;
+      const reading = document.createElement("span");
+      const value = event.sensors[key];
+      reading.textContent = value === undefined ? event.actuators[key]
+        : `${state === "on" ? "Activo" : "Inactivo"} · ${value} ADC`;
+      if (key === alarm?.component) reading.textContent += " · Alarma";
+      item.append(label, reading);
+      return item;
+    });
+    for (const key of ["vision", "input_link"]) {
+      const node = get("machine").querySelector(`[data-machine="${key}"]`);
+      node.dataset.fault = String(key === alarm?.component);
+    }
+    get("signals").replaceChildren(...signals);
+  }
+
+  function svg(tag, attributes, label = null) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+    if (label !== null) node.textContent = label;
+    return node;
+  }
+
+  function plotX(seconds) {
+    return plot.left + (plot.right - plot.left) * seconds / (selected.seconds || 1);
+  }
+
+  function drawTimeline() {
+    const items = [svg("text", {x: 8, y: 30}, "ETAPA")];
+    const {events, seconds, alarm} = selected;
+    for (let tick = 0; tick <= 5; tick += 1) {
+      const time = seconds * tick / 5;
+      const x = plotX(time);
+      items.push(svg("line", {x1: x, x2: x, y1: 13, y2: 286, class: "signal-grid"}));
+      items.push(svg("text", {x, y: 308, "text-anchor": "middle"}, `${formatSeconds.format(time)} s`));
+    }
+    const transitions = events.filter((event, index) => event.stage !== events[index - 1]?.stage);
+    transitions.forEach((event, index) => {
+      const left = plotX(event.seconds);
+      const right = plotX(transitions[index + 1]?.seconds ?? seconds);
+      const phase = svg("rect", {x: left, y: 15, width: right - left, height: 20, rx: 2,
+        class: `signal-phase phase-${index % 3}`});
+      phase.append(svg("title", {}, `${stages[event.stage] ?? event.stage} · ${event.seconds} s`));
+      items.push(phase);
+      if (right - left >= event.stage.length * 6 + 12) {
+        items.push(svg("text", {x: (left + right) / 2, y: 29, "text-anchor": "middle",
+          class: "signal-phase-label"}, event.stage));
+      }
+    });
+    Object.keys(signalNames).forEach((key, index) => {
+      const row = plot.top + index * plot.row;
+      const y = event => row + ((key === "S1" ? event.actuators.S1 === "CERRADO" : signalActive(event, key)) ? 2 : 14);
+      const segments = [`M${plotX(events[0].seconds)} ${y(events[0])}`];
+      for (let n = 1; n < events.length; n += 1) {
+        if (y(events[n]) !== y(events[n - 1])) segments.push(`H${plotX(events[n].seconds)} V${y(events[n])}`);
+      }
+      segments.push(`H${plotX(seconds)}`);
+      const lane = svg("path", {d: segments.join(" "), class: "signal-wave", "data-signal": key});
+      items.push(svg("text", {x: 8, y: row + 13}, `${key} ${key === "S1" ? "Cerrar pinza" : signalNames[key]}`), lane);
+    });
+    if (alarm) {
+      const x = plotX(events.at(-1).seconds);
+      const marker = svg("g", {class: "signal-alarm", "data-severity": alarm.severity});
+      marker.append(svg("title", {}, alarmText(alarm)),
+        svg("line", {x1: x, x2: x, y1: 13, y2: 286}), svg("path", {d: `M${x - 6} 4h12l-6 9z`}));
+      items.push(marker);
+    }
+    get("traces").replaceChildren(...items);
+  }
+
+  function setTime(seconds, exactIndex = null) {
+    const time = Math.max(0, Math.min(selected.seconds, seconds));
+    const events = selected.events;
+    let index = exactIndex ?? events.findLastIndex(event => event.seconds <= time);
+    index = Math.max(0, index);
+    get("position").value = time;
+    get("clock").textContent = `${formatSeconds.format(time)} / ${formatSeconds.format(selected.seconds)} s`;
+    const x = plotX(time);
+    get("cursor").setAttribute("x1", x);
+    get("cursor").setAttribute("x2", x);
+    const event = events[index];
+    get("position").setAttribute("aria-valuetext", `${formatSeconds.format(time)} segundos, ${stages[event.stage] ?? event.stage}`);
+    if (index === frameIndex) return;
+    frameIndex = index;
     get("event").textContent = `Evento ${event.sequence} de ${selected.events.length} · ${event.seconds} s · ${event.stage}`;
-    get("position").setAttribute("aria-valuetext", get("event").textContent);
-    definitions(get("readings"), [
-      ["Vueltas", event.rounds], ["Clasificación", event.inspection?.decision ?? event.category],
-      ...Object.entries(event.sensors), ...Object.entries(event.actuators),
-    ]);
+    get("previous").setAttribute("aria-disabled", String(index === 0));
+    get("next").setAttribute("aria-disabled", String(index === events.length - 1));
+    renderMachine(event, index === events.length - 1 ? selected.alarm : null);
     list(get("messages"), event.messages, "Cambio de lecturas");
   }
 
@@ -135,17 +319,28 @@
     stopPlayback();
     selected = cycle;
     get("replay").hidden = !cycle;
-    if (!cycle) return;
+    get("frame").hidden = !cycle;
+    if (!cycle) {
+      get("cycle").textContent = "Selecciona o ejecuta un ciclo.";
+      get("stage").textContent = "Sin ciclo";
+      delete get("stage").dataset.severity;
+      get("machine-desc").textContent = "Estación sin ciclo seleccionado.";
+      for (const group of get("machine").querySelectorAll("[data-machine]")) {
+        for (const key of ["state", "fault", "command"]) delete group.dataset[key];
+      }
+      for (const part of ["travel", "box", "lift", "turn"]) get(part).setAttribute("visibility", "hidden");
+      return;
+    }
     get("history").value = cycle.id;
-    const times = Object.entries(cycle.stage_seconds).map(([stage, seconds]) => `${stage} ${seconds} s`);
-    get("cycle").textContent = `${outcomes[cycle.outcome]} · ${cycle.seconds} s simulados · ${times.join(" · ")}`;
+    get("cycle").textContent = `${overview.scenarios[cycle.scenario]} · ${outcomes[cycle.outcome]} · ${cycle.seconds} s simulados`;
     get("history-alarm").textContent = cycle.alarm ? [
       alarmText(cycle.alarm), new Date(cycle.alarm.raised_at).toLocaleString(),
       ...cycle.recovery_log.map(entry => `${actions[entry.action]} · ${new Date(entry.at).toLocaleString()}`),
     ].join(" · ") : "Sin alarma";
-    get("position").max = cycle.events.length - 1;
-    get("position").value = 0;
-    renderEvent();
+    get("position").max = cycle.seconds;
+    drawTimeline();
+    frameIndex = -1;
+    setTime(cycle.alarm ? cycle.seconds : 0);
   }
 
   async function refresh(cycle = null) {
@@ -187,25 +382,42 @@
   }));
   get("position").addEventListener("input", () => {
     stopPlayback();
-    renderEvent();
+    setTime(Number(get("position").value));
+  });
+  function stepEvent(offset) {
+    stopPlayback();
+    const index = frameIndex + offset;
+    if (selected.events[index]) setTime(selected.events[index].seconds, index);
+  }
+  get("previous").addEventListener("click", () => stepEvent(-1));
+  get("next").addEventListener("click", () => stepEvent(1));
+  get("timeline").addEventListener("click", event => {
+    stopPlayback();
+    const chart = get("timeline");
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(chart.getScreenCTM().inverse());
+    setTime(selected.seconds * (point.x - plot.left) / (plot.right - plot.left));
   });
   get("play").addEventListener("click", () => {
     if (playback) {
       stopPlayback();
       return;
     }
-    const position = get("position");
-    if (position.value === position.max) position.value = 0;
-    renderEvent();
+    let time = Number(get("position").value);
+    if (time === selected.seconds) time = 0;
+    setTime(time);
     get("play").textContent = "Pausar reproducción";
-    playback = setInterval(() => {
-      if (position.value === position.max || get("view").hidden) {
+    let previousFrame = null;
+    const advance = stamp => {
+      if (get("view").hidden || time >= selected.seconds) {
         stopPlayback();
-      } else {
-        position.stepUp();
-        renderEvent();
+        return;
       }
-    }, 400);
+      if (previousFrame !== null) time += (stamp - previousFrame) * Number(get("speed").value) / 1000;
+      previousFrame = stamp;
+      setTime(time);
+      playback = requestAnimationFrame(advance);
+    };
+    playback = requestAnimationFrame(advance);
   });
   get("tab").addEventListener("click", () => perform(() => refresh()));
   if (new URLSearchParams(location.search).get("vista") === "diagnostics") get("tab").click();
