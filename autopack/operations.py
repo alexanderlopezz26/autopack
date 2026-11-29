@@ -13,7 +13,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from autopack.controlador import Controlador
-from autopack.nonconformance import DispositionConflict, validate_disposition
+from autopack.nonconformance import (DispositionConflict, reinspection_evidence,
+                                   validate_disposition, validate_operator, validate_release)
 from autopack.objetos import crear_dispositivos
 from autopack.simulacion import SimulacionCSV, leer_configuracion
 from autopack.vision import VisionSimulada
@@ -109,14 +110,32 @@ class Operations:
         if row is None:
             raise LookupError("Order not found")
         cycles = db.execute(
-            """SELECT c.*, to_jsonb(d) - 'cycle_id' AS disposition
+            """SELECT c.*, to_jsonb(d) - 'cycle_id' AS disposition,
+                      verified.id IS NOT NULL AS rework_verified,
+                      to_jsonb(q) - 'evidence_decision' AS release,
+                      COALESCE((
+                          SELECT jsonb_agg(to_jsonb(r) - 'cycle_id' ORDER BY r.id)
+                          FROM (
+                              SELECT * FROM quality_reinspections WHERE cycle_id = c.id
+                              ORDER BY id DESC LIMIT 20
+                          ) r
+                      ), '[]'::jsonb) AS reinspections
                FROM cycles c LEFT JOIN quality_dispositions d ON d.cycle_id = c.id
+               LEFT JOIN quality_reinspections verified ON verified.cycle_id = c.id AND verified.decision = 'accept'
+               LEFT JOIN quality_releases q ON q.reinspection_id = verified.id
                WHERE c.order_id = %s ORDER BY c.position""", (order_id,)).fetchall()
         counts = {status: sum(c["status"] == status for c in cycles)
                   for status in ("pending", "running", *OUTCOMES.values())}
         seconds = sum(c["simulated_seconds"] or 0 for c in cycles)
         quality_pending = sum(c["status"] in ("rejected", "review") and c["disposition"] is None for c in cycles)
-        return row | counts | {"cycles": cycles, "quality_pending": quality_pending, "simulated_seconds": seconds,
+        rework_pending = sum(c["disposition"] is not None and c["disposition"]["action"] == "rework"
+                             and not c["rework_verified"]
+                             for c in cycles)
+        released = sum(c["release"] is not None for c in cycles)
+        release_pending = sum(c["rework_verified"] and c["release"] is None for c in cycles)
+        return row | counts | {"cycles": cycles, "quality_pending": quality_pending,
+                              "rework_pending": rework_pending, "release_pending": release_pending,
+                              "released": released, "simulated_seconds": seconds,
                               "completed_per_simulated_hour": 3600 * counts["completed"] / seconds if seconds else None}
 
     def list_orders(self):
@@ -168,6 +187,91 @@ class Operations:
             if (saved["action"], saved["operator"], saved["reason"]) != (action, operator, reason):
                 raise DispositionConflict("La caja ya tiene una decisión de calidad.")
             return saved
+
+    def rework_queue(self, order_id=None):
+        with self.connect() as db:
+            return db.execute(
+                """SELECT c.id AS cycle_id, c.order_id, c.position, c.color, c.inspection
+                   FROM quality_dispositions d JOIN cycles c ON c.id = d.cycle_id
+                   WHERE d.action = 'rework' AND (%s::uuid IS NULL OR c.order_id = %s::uuid)
+                     AND NOT EXISTS (
+                         SELECT 1 FROM quality_reinspections r
+                         WHERE r.cycle_id = d.cycle_id AND r.decision = 'accept'
+                     )
+                   ORDER BY d.decided_at, c.order_id, c.position LIMIT 100""",
+                (order_id, order_id)).fetchall()
+
+    def record_reinspection(self, order_id, position, operator, encoded):
+        from autopack.quality import Inspection
+
+        if type(position) is not int or not 1 <= position <= 100:
+            raise ValueError("La posición de la caja debe estar entre 1 y 100.")
+        operator = validate_operator(operator)
+        digest, inspection = reinspection_evidence(encoded)
+        with self.connect() as db:
+            cycle = db.execute("SELECT id, color FROM cycles WHERE order_id = %s AND position = %s",
+                               (order_id, position)).fetchone()
+            if cycle is None:
+                raise LookupError("Caja no encontrada.")
+            cycle_id = cycle["id"]
+            disposition = db.execute("SELECT action FROM quality_dispositions WHERE cycle_id = %s FOR UPDATE",
+                                     (cycle_id,)).fetchone()
+            if not disposition or disposition["action"] != "rework":
+                raise DispositionConflict("La caja debe tener una decisión de retrabajo.")
+            existing = db.execute("SELECT * FROM quality_reinspections WHERE cycle_id = %s AND image_sha256 = %s",
+                                  (cycle_id, digest)).fetchone()
+            if existing:
+                if existing["operator"] != operator:
+                    raise DispositionConflict("La imagen ya fue registrada por otro operador.")
+                return existing
+            if db.execute("SELECT 1 FROM quality_reinspections WHERE cycle_id = %s AND decision = 'accept'",
+                          (cycle_id,)).fetchone():
+                raise DispositionConflict("El retrabajo ya tiene una reinspección conforme.")
+            if inspection.decision == "accept" and inspection.color != cycle["color"]:
+                inspection = Inspection("review", "unexpected_label_color", inspection.color, inspection.version)
+            return db.execute(
+                """INSERT INTO quality_reinspections (cycle_id, image_sha256, operator, inspection)
+                   VALUES (%s, %s, %s, %s) RETURNING *""",
+                (cycle_id, digest, operator, Jsonb(asdict(inspection)))).fetchone()
+
+    def release_queue(self, order_id=None):
+        with self.connect() as db:
+            return db.execute(
+                """SELECT c.id AS cycle_id, c.order_id, c.position, c.color, r.checked_at,
+                          r.id AS reinspection_id
+                   FROM quality_reinspections r JOIN cycles c ON c.id = r.cycle_id
+                   LEFT JOIN quality_releases q ON q.reinspection_id = r.id
+                   WHERE r.decision = 'accept' AND q.reinspection_id IS NULL
+                     AND (%s::uuid IS NULL OR c.order_id = %s::uuid)
+                   ORDER BY r.checked_at, r.id LIMIT 100""", (order_id, order_id)).fetchall()
+
+    def record_release(self, order_id, position, data):
+        approver, reason = validate_release(data)
+        if type(position) is not int or not 1 <= position <= 100:
+            raise ValueError("La posición de la caja debe estar entre 1 y 100.")
+        with self.connect() as db:
+            row = db.execute(
+                """SELECT r.id FROM cycles c
+                   LEFT JOIN quality_reinspections r ON r.cycle_id = c.id AND r.decision = 'accept'
+                   WHERE c.order_id = %s AND c.position = %s""", (order_id, position)).fetchone()
+            if row is None:
+                raise LookupError("Caja no encontrada.")
+            if row["id"] is None:
+                raise DispositionConflict("La liberación exige una reinspección conforme.")
+            evidence_id = row["id"]
+            result = db.execute(
+                """INSERT INTO quality_releases (reinspection_id, approver, reason)
+                   VALUES (%s, %s, %s) ON CONFLICT DO NOTHING
+                   RETURNING reinspection_id, approver, reason, released_at""",
+                (evidence_id, approver, reason)).fetchone()
+            if result is not None:
+                return result
+            existing = db.execute(
+                """SELECT reinspection_id, approver, reason, released_at FROM quality_releases
+                   WHERE reinspection_id = %s""", (evidence_id,)).fetchone()
+            if (existing["approver"], existing["reason"]) != (approver, reason):
+                raise DispositionConflict("La caja ya tiene una aprobación de liberación.")
+            return existing
 
     def lock_order(self, db, order_id):
         lock = db.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0)) AS claimed",

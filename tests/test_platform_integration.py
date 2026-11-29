@@ -98,7 +98,9 @@ def test_http_opcua_and_mqtt_through_independent_processes(tmp_path, monkeypatch
     environment = dict(os.environ)
     token = secrets.token_hex(32)
     quality_token = secrets.token_hex(32)
+    release_token = secrets.token_hex(32)
     environment.update(AUTOPACK_DSN=store.dsn, AUTOPACK_ORDER_TOKEN=token, AUTOPACK_QUALITY_TOKEN=quality_token)
+    environment["AUTOPACK_RELEASE_TOKEN"] = release_token
 
     def credentials(user):
         return {"AUTOPACK_MQTT_USER": user,
@@ -122,6 +124,7 @@ def test_http_opcua_and_mqtt_through_independent_processes(tmp_path, monkeypatch
         assert request(hmi, f"/api/orders/{order['id']}")["status"] == "closed"
         assert request(hmi, f"/api/orders/{order['id']}/events")["events"]
         assert request(hmi, "/api/estado")["quality_writes_enabled"]
+        assert request(hmi, "/api/estado")["release_writes_enabled"]
         held_order = str(uuid4())
         store.create({"id": held_order, "colors": ["rojo"]})
         store.run(held_order, {1: Inspection("reject", "missing_label")})
@@ -135,6 +138,33 @@ def test_http_opcua_and_mqtt_through_independent_processes(tmp_path, monkeypatch
         with pytest.raises(HTTPError, match="409"):
             request(hmi, "/api/quality/disposition", decision | {"action": "scrap"}, quality_token)
         assert request(hmi, f"/api/orders/{held_order}")["quality_pending"] == 0
+        import base64
+        import cv2
+        from autopack.demo_images import DEMO_LABELS, draw_box
+
+        _, image = cv2.imencode(".png", draw_box(DEMO_LABELS["correct"]))
+        reinspection = {"order_id": held_order, "position": 1, "operator": "qa-test",
+                        "image": base64.b64encode(image).decode("ascii")}
+        assert any(row["order_id"] == held_order for row in request(hmi, "/api/quality/reworks")["reworks"])
+        release = {"order_id": held_order, "position": 1, "approver": "qa-lead", "reason": "Evidence confirmed"}
+        with pytest.raises(HTTPError, match="409"):
+            request(hmi, "/api/quality/release", release, release_token)
+        with pytest.raises(HTTPError, match="401"):
+            request(hmi, "/api/quality/reinspection", reinspection, token)
+        with pytest.raises(HTTPError, match="400"):
+            request(hmi, "/api/quality/reinspection", reinspection | {"image": "invalid"}, quality_token)
+        assert request(hmi, "/api/quality/reinspection", reinspection, quality_token)["decision"] == "accept"
+        after = request(hmi, f"/api/orders/{held_order}")
+        assert after["rework_pending"] == after["completed"] == 0
+        assert after["release_pending"] == 1 and after["released"] == 0
+        assert after["cycles"][0]["reinspections"][0]["inspection"]["reason"] == "within_tolerance"
+        assert any(row["order_id"] == held_order for row in request(hmi, "/api/quality/releases")["releases"])
+        for lower_role in (None, token, quality_token):
+            with pytest.raises(HTTPError, match="401"):
+                request(hmi, "/api/quality/release", release, lower_role)
+        assert request(hmi, "/api/quality/release", release, release_token)["approver"] == "qa-lead"
+        persisted = request(hmi, f"/api/orders/{held_order}")
+        assert persisted["released"] == 1 and persisted["release_pending"] == persisted["completed"] == 0
 
         endpoint = f"opc.tcp://127.0.0.1:{opc}/autopack/"
         opc_server = cleanup.enter_context(process(

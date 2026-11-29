@@ -45,10 +45,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;background:#80b6ff;bo
 .quality-sample p{font-size:12px}
 .operations-active[data-etapa=APAGADO] .resumen{display:none}
 .quality-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:min(100%,720px)}
-#quality-hold-details{width:min(100%,720px)}
-#quality-hold-details label,.quality-form label{display:block;margin-bottom:4px}
+#quality-hold-details,#rework-details,#release-details{width:min(100%,720px)}
+#quality-hold-details label,#rework-details label,#release-details label,.quality-form label{display:block;margin-bottom:4px}
 #quality-hold-summary{margin-top:6px;overflow-wrap:anywhere}
 .quality-form input{width:100%;min-height:38px;padding:8px 9px;color:var(--texto);background:var(--panel);border:1px solid #4a505c;border-radius:7px}
 .quality-form button{justify-self:start}
+.quality-form input[type=file]{font-size:12px}
+#operations-cycles details{margin:3px 0 10px}
+#operations-cycles li{overflow-wrap:anywhere}
 @media(max-width:850px){.quality-samples{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.operations-grid,.quality-form{grid-template-columns:1fr}.pestanas button{padding-inline:6px}}

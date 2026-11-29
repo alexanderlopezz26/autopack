@@ -4,18 +4,35 @@ AutoPack simulates a packaging cell with five simulated sensors, six simulated a
 
 ## Start the simulator
 
-On Windows, double-click `iniciar_hmi.bat` to open **Operaciones** in your browser on an available local port. Select **Ejecutar demo de inspección** to inspect four synthetic images and see how the controller handles each box. Select **Proceso** to run the existing interactive simulator.
+Run from the project directory in PowerShell with Python 3.15.2 installed. For the terminal CSV demo alone, Python's standard library is sufficient.
 
-Run from the project directory in PowerShell with Python 3.15.2 installed.
+```powershell
+py -3.15 main.py --records .autopack-local/demo-csv
+```
+
+Install the pinned core environment to run the inspection demo, the optional integrations, and the test suite.
 
 ```powershell
 py -3.15 -m venv .venv-core
 .\.venv-core\Scripts\python.exe -m pip install --only-binary=:all: -r requirements-core.txt
-.\.venv-core\Scripts\python.exe main.py --records .autopack-local/demo-csv
 .\.venv-core\Scripts\python.exe servidor_hmi.py --puerto 8876 --registros .autopack-local/demo-hmi
 ```
 
 Open [the local HMI](http://127.0.0.1:8876). Select **Simular CSV** with the webcam off to process the three example boxes. Keep the HMI open during the run so it maintains the controller heartbeat. The terminal executes the same state machine with a simulated clock and finishes without waiting for wall time. Use `--boxes` to point the terminal at another single-column `color` CSV. The default recipe is in `datos/simulacion_hmi.csv`.
+
+After installing the core environment, you can also double-click `iniciar_hmi.bat` to open **Operaciones** on an available local port. Select **Ejecutar demo de inspección** to inspect four synthetic images and see how the controller handles each box. Select **Proceso** to open the interactive simulator.
+
+### Run your own batch in the HMI
+
+From the project directory, create a local batch and launch the HMI. Choose a new records directory for an empty inventory.
+
+```powershell
+New-Item -ItemType Directory -Force .autopack-local | Out-Null
+Set-Content -Encoding utf8 .autopack-local/green-batch.csv -Value 'color','verde'
+.\.venv-core\Scripts\python.exe servidor_hmi.py --abrir --puerto 0 --boxes .autopack-local/green-batch.csv --config datos/simulacion_hmi.csv --registros .autopack-local/green-run
+```
+
+In **Proceso**, turn the webcam off and select **Simular CSV**. When the cycle finishes, the inventory in `green-run/inventario.csv` gains one green box. The HMI reads both input files each time you start a batch. If it reports an invalid CSV, correct the file and select **Simular CSV** again. Stop the server with Ctrl+C. To run the same batch from the terminal, pass the same `--boxes` and `--config` to `main.py` and use `--records` for its output directory.
 
 ## Run a PostgreSQL order
 
@@ -66,7 +83,31 @@ $env:AUTOPACK_QUALITY_TOKEN = [pscredential]::new('quality', $token).GetNetworkC
 
 The seeded order has one completed box, three rejects and one review case. It uses synthetic images and creates the cases in the configured PostgreSQL database. Use a local demo database. The browser-only inspection demo remains available with the regular launcher.
 
-The token authorizes quality writes on the loopback HMI. The recorded operator name is declared by the user. A rework decision records where a case goes next. Physical rework, reinspection and release require additional steps outside this release.
+The token authorizes quality writes on the loopback HMI. The recorded operator name is declared by the user. A rework decision creates a case for verification.
+
+## Verify a rework with a new image
+
+1. Use the quality demo above and record **Enviar a retrabajo** for box 2. Open **Operaciones → Reinspección de retrabajos** and select the box.
+2. Generate local sample images with `python -m autopack.demo_images --output .autopack-local/reinspection-samples` using the core environment. The output directory must be new.
+3. Upload `missing.png` with the quality token. The detector records a defect and the case stays pending. Upload `correct.png` for the same box. A conforming result removes the case from the reinspection queue. Open **Historial de reinspección** on the order to see both results.
+
+The upload accepts an opaque, 8-bit color PNG up to 1 MiB and 2.5 megapixels, with both sides at least 100 px and neither above 4096 px. Use the [fixed camera setup](docs/vision-evaluation.md) for actual captures. AutoPack stores the SHA-256 fingerprint, detector result and version, operator identifier and UTC time. Keep the source photo separately if evidence must be retained. An exact repeat by the same operator returns the existing record.
+
+Conforming evidence ends verification and queues the box for a separate quality approval.
+
+## Approve direct release after reinspection
+
+Apply the current schema with `python -m autopack.operations migrate`. Use the PostgreSQL settings and quality demo from the previous sections. In the HMI launch shell, set a distinct approval token and open the launcher again.
+
+```powershell
+$releaseToken = Read-Host 'Choose a separate approval token' -AsSecureString
+$env:AUTOPACK_RELEASE_TOKEN = [pscredential]::new('quality-release', $releaseToken).GetNetworkCredential().Password
+.\iniciar_hmi.bat
+```
+
+After the corrected box passes reinspection, select it under **Operaciones → Liberación directa**. Enter the quality lead identifier, reason, and approval token. The source order shows the approval, timestamp, and linked reinspection. The original cycle and shipment counters are preserved. Identical retries return the recorded approval.
+
+The approval token must differ from the order and inspection tokens. Missing or reused approval configuration leaves the queue read-only. This local role token authorizes writes, while the quality lead identifier is provided by the operator. The recorded approval does not dispatch or actuate a physical box.
 
 ## Read the simulated cell over OPC UA
 

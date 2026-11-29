@@ -5,6 +5,15 @@ import math
 from autopack.vision import CATEGORIAS
 
 
+def _csv_rows(stream, path):
+    reader = csv.reader(stream, strict=True)
+    try:
+        for row in reader:
+            yield reader.line_num, row
+    except csv.Error as error:
+        raise ValueError(f"{path.name}, línea {reader.line_num}: CSV incorrecto ({error})") from error
+
+
 def leer_configuracion(ruta):
     limites = {
         "usar_ia": (0, 1), "vueltas": (1, 100), "umbral_presion": (1, 4095),
@@ -15,16 +24,20 @@ def leer_configuracion(ruta):
     }
     valores = {}
     with ruta.open(encoding="utf-8-sig", newline="") as archivo:
-        lector = csv.DictReader(archivo)
-        if lector.fieldnames != ["parametro", "valor"]:
+        rows = _csv_rows(archivo, ruta)
+        if next(rows, (0, []))[1] != ["parametro", "valor"]:
             raise ValueError("El CSV debe tener las columnas parametro,valor")
-        for fila in lector:
-            nombre = fila["parametro"]
-            if nombre not in limites or nombre in valores or None in fila:
+        for line, row in rows:
+            if not row:
+                continue
+            if len(row) != 2:
+                raise ValueError(f"{ruta.name}, línea {line}: se esperan un parámetro y un valor")
+            nombre, raw_value = row
+            if nombre not in limites or nombre in valores:
                 raise ValueError(f"Parámetro desconocido, repetido o fila incorrecta: {nombre}")
             try:
-                valor = float(fila["valor"])
-            except (ValueError, TypeError):
+                valor = float(raw_value)
+            except ValueError:
                 raise ValueError(f"Valor numérico inválido en {nombre}") from None
             minimo, maximo = limites[nombre]
             if not math.isfinite(valor) or not minimo <= valor <= maximo:
@@ -42,20 +55,17 @@ def leer_configuracion(ruta):
 def leer_cajas(ruta):
     colores = []
     with ruta.open(encoding="utf-8-sig", newline="") as archivo:
-        lector = csv.reader(archivo, strict=True)
-        try:
-            if next(lector, None) != ["color"]:
-                raise ValueError(f"{ruta.name} debe tener una sola columna con encabezado color")
-            for fila in lector:
-                if not fila:
-                    continue
-                color = fila[0].strip().lower()
-                if len(fila) != 1 or color not in CATEGORIAS:
-                    permitidos = ", ".join(CATEGORIAS)
-                    raise ValueError(f"{ruta.name}, línea {lector.line_num}: usa un color por fila ({permitidos})")
-                colores.append(color)
-        except csv.Error as error:
-            raise ValueError(f"{ruta.name}, línea {lector.line_num}: CSV incorrecto ({error})") from error
+        rows = _csv_rows(archivo, ruta)
+        if next(rows, (0, []))[1] != ["color"]:
+            raise ValueError(f"{ruta.name} debe tener una sola columna con encabezado color")
+        for line, fila in rows:
+            if not fila:
+                continue
+            color = fila[0].strip().lower()
+            if len(fila) != 1 or color not in CATEGORIAS:
+                permitidos = ", ".join(CATEGORIAS)
+                raise ValueError(f"{ruta.name}, línea {line}: usa un color por fila ({permitidos})")
+            colores.append(color)
     if not colores:
         raise ValueError(f"{ruta.name} debe incluir al menos una caja")
     return colores

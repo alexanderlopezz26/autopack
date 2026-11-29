@@ -1,8 +1,11 @@
 import json
 from threading import Thread
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
-from servidor_hmi import crear_servidor
+import pytest
+
+from servidor_hmi import BASE, crear_servidor
 
 
 def test_operations_demo_via_http_without_postgresql(tmp_path):
@@ -30,6 +33,40 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
         assert all(sample["png"].startswith("iVBORw0KGgo") for sample in demo["samples"])
         assert system.inventario.resumen()["total"] == 0
         assert not system.activo
+    finally:
+        server.shutdown()
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_hmi_csv_uses_configured_input_files(tmp_path):
+    config = tmp_path / "recipe.csv"
+    boxes = tmp_path / "boxes.csv"
+    records = tmp_path / "records"
+    recipe = (BASE / "datos/simulacion_hmi.csv").read_text(encoding="utf-8")
+    config.write_text(recipe.replace("salida_ir6_s,2", 'salida_ir6_s,"2'), encoding="utf-8")
+    boxes.write_text("color\nverde\n", encoding="utf-8")
+    server, system, stop, lock = crear_servidor(0, records, config_path=config, boxes_path=boxes)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    request = Request(f"http://127.0.0.1:{server.server_port}/api/simular",
+                      data=b'{"cliente":"test","ia":false}',
+                      headers={"Content-Type": "application/json"})
+    try:
+        with pytest.raises(HTTPError) as error:
+            urlopen(request, timeout=3)
+        with error.value as response:
+            assert response.code == 400
+            assert "recipe.csv" in json.load(response)["error"]
+        assert not records.exists()
+        config.write_text(recipe, encoding="utf-8")
+        with urlopen(request, timeout=3) as response:
+            assert json.load(response)["activo"]
+        with lock:
+            assert system.etiqueta == "verde"
     finally:
         server.shutdown()
         stop.set()

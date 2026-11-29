@@ -325,7 +325,7 @@ function mostrar(datos) {
   $("#detalle-servo").textContent = `${datos.servo}°`;
   $("#detalle-stepper").textContent = `${datos.stepper} pasos`;
   $("#categoria").textContent = datos.categoria;
-  $("#archivo").textContent = datos.registro ? `Registro CSV: registros/${datos.registro}` : "Se creará un registro CSV al iniciar.";
+  $("#archivo").textContent = datos.registro ? `Registro CSV: ${datos.registro}` : "Se creará un registro CSV al iniciar.";
   const huella = JSON.stringify(datos.eventos);
   if (huella !== eventosAnteriores) {
     eventosAnteriores = huella;
@@ -405,7 +405,7 @@ function mostrarContexto(datos) {
   $("#camera-titulo").textContent = !datos.ia ? "Cámara desactivada" : datos.camara?.error ? "Cámara no disponible" : "Preparando la cámara";
   $("#camera-ayuda").textContent = !datos.ia ? datos.modo === "csv" ? "Este lote utiliza los colores definidos en el CSV." : "Activa la webcam o selecciona una etiqueta para la prueba manual." : datos.camara?.error ? "Revisa el mensaje de la cámara antes de continuar." : "Cargando el modelo de clasificación…";
   $("#simular-texto").textContent = datos.ia ? "Ciclo automático" : "Simular CSV";
-  $("#simular").title = datos.ia ? "Ciclo automático con cajas detectadas por la webcam" : "Procesa las filas de datos/cajas_simulacion.csv sin webcam";
+  $("#simular").title = datos.ia ? "Ciclo automático con cajas detectadas por la webcam" : "Procesa el lote CSV configurado sin webcam";
 }
 for (const tab of pestanas) tab.addEventListener("click", () => {
   const views = {

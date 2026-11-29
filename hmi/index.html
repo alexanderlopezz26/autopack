@@ -16,7 +16,7 @@
     <header class="cabecera"><div><h1 id="titulo-vista">Proceso</h1><p id="subtitulo-vista">Supervisión del ciclo de emplayado</p></div><span class="modo" id="modo">Manual</span></header>
     <section class="mandos" aria-label="Mandos del sistema">
       <button id="inicio" class="boton inicio" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Iniciar ciclo</button>
-      <button id="simular" class="boton secundario" title="Procesa las filas de datos/cajas_simulacion.csv sin webcam" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span id="simular-texto">Simular CSV</span></button>
+      <button id="simular" class="boton secundario" title="Procesa el lote CSV configurado sin webcam" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span id="simular-texto">Simular CSV</span></button>
       <button id="reset" class="boton secundario" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/></svg>Restablecer</button>
       <button id="paro" class="boton paro" aria-keyshortcuts="Escape" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>Paro de emergencia</button>
     </section>
@@ -94,6 +94,36 @@
       </form>
       <p id="quality-save-status" role="status"></p>
     </section>
+    <section class="panel operations-panel" aria-labelledby="quality-rework-title">
+      <h2 id="quality-rework-title">Reinspección de retrabajos</h2>
+      <p id="rework-status" class="operations-help" role="status">Consultando retrabajos…</p>
+      <div id="rework-details" hidden>
+        <label for="rework-case">Retrabajo pendiente</label>
+        <select id="rework-case"></select>
+      </div>
+      <form id="rework-form" class="quality-form" hidden>
+        <div><label for="rework-image">Imagen corregida (PNG, hasta 1 MiB)</label><input type="file" id="rework-image" accept=".png,image/png" required></div>
+        <div><label for="rework-operator">Operador de reinspección</label><input id="rework-operator" required maxlength="80"></div>
+        <div><label for="rework-token">Token de calidad para reinspección</label><input id="rework-token" type="password" autocomplete="off" required></div>
+        <button type="submit" class="boton inicio">Reinspeccionar</button>
+      </form>
+      <p id="rework-result" role="status"></p>
+    </section>
+    <section class="panel operations-panel" aria-labelledby="quality-release-title">
+      <h2 id="quality-release-title">Liberación directa</h2>
+      <p id="release-status" class="operations-help" role="status">Consultando liberaciones…</p>
+      <div id="release-details" hidden>
+        <label for="release-case">Caja con reinspección conforme</label>
+        <select id="release-case"></select>
+      </div>
+      <form id="release-form" class="quality-form" hidden>
+        <div><label for="release-approver">Responsable de calidad</label><input id="release-approver" required maxlength="80"></div>
+        <div><label for="release-reason">Motivo de liberación</label><input id="release-reason" required maxlength="500"></div>
+        <div><label for="release-token">Token de aprobación</label><input id="release-token" type="password" autocomplete="off" required></div>
+        <button type="submit" class="boton inicio">Aprobar liberación directa</button>
+      </form>
+      <p id="release-result" role="status"></p>
+    </section>
     <div class="operations-grid">
       <section class="panel operations-panel" aria-labelledby="operations-title">
         <h2 id="operations-title">Órdenes de embalaje</h2>
@@ -113,5 +143,5 @@
       </section>
     </div>
   </section>
-  <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para un lote automático sin webcam, edita datos/cajas_simulacion.csv y pulsa Simular CSV. Los tiempos se leen de datos/simulacion_hmi.csv.</p></details></footer>
+  <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
 </main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script></body></html>

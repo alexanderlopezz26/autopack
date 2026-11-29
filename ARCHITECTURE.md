@@ -22,6 +22,10 @@ A rejected or review cycle is held while it has no row in `quality_dispositions`
 
 The local operator identifier supports traceability and is self-reported under the shared quality token. Rework and scrap are recorded decisions. The application does not execute physical actions or release boxes to inventory.
 
+`GET /api/quality/reworks` lists up to 100 rework dispositions awaiting conforming evidence. An authorized `POST /api/quality/reinspection` accepts a bounded PNG and runs the existing detector against the order's expected color. A different color requires review. PostgreSQL keeps immutable attempts and serializes writes on the disposition row. The cycle/image digest pair makes repeats by the same operator idempotent. An accepted attempt ends the verification queue for that cycle. The order includes its latest 20 attempts. Image bytes and filenames are discarded after inspection. No write changes the original cycle or shipment count.
+
+`GET /api/quality/releases` lists up to 100 conforming reinspections awaiting approval. `POST /api/quality/release` accepts the order, box position, approver, and reason under a distinct local approval credential. PostgreSQL references conforming evidence through a foreign key and commits at most one decision per evidence ID. The order exposes the approval separately from the original cycle and its counters. There is no actuator or shipping side effect.
+
 ## OPC UA
 
 The standalone mirror samples the HMI runtime over `/api/runtime` every 200 ms. It marks the last values stale on source loss or an update timestamp older than two seconds. OPC UA uses the loopback IPv4 interface with anonymous access and the NoSecurity policy. Read the `Snapshot` string for a coherent JSON object when the values must come from the same poll.

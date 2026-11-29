@@ -81,6 +81,22 @@ class BaselineTests(unittest.TestCase):
         system.parar()
         self.assertEqual(system.control.estado, "FINALIZADO")
 
+    def test_recipe_parse_failure_and_retry(self):
+        recipe = self.root / "recipe.csv"
+        valid = CONFIG.read_text(encoding="utf-8")
+        recipe.write_text(valid.replace("salida_ir6_s,2", 'salida_ir6_s,"2'), encoding="utf-8")
+        boxes = self.batch("verde\n")
+        records = self.root / "records"
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(main(recipe, boxes, records), 2)
+        self.assertIn("recipe.csv, línea 11", errors.getvalue())
+        self.assertFalse(records.exists())
+        recipe.write_text(valid, encoding="utf-8")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(recipe, boxes, records), 0)
+        self.assertEqual([row["color"] for row in Inventario(records / "inventario.csv").filas()], ["verde"])
+
     def test_late_heartbeat_cannot_revive_cycle(self):
         system, clock = self.hmi()
         system.iniciar("test")

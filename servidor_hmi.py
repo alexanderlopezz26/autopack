@@ -14,7 +14,7 @@ from uuid import UUID
 
 from autopack.hmi import SistemaHMI
 from autopack.calibracion import Calibracion
-from autopack.nonconformance import DispositionConflict
+from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUEST
 from autopack.runtime import runtime_snapshot
 
 BASE = Path(__file__).resolve().parent
@@ -41,11 +41,15 @@ def inspection_demo():
     return {"source": "synthetic_fixture", "samples": samples}
 
 
-def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, order_token=None, quality_token=None):
+def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, order_token=None,
+                   quality_token=None, release_token=None,
+                   config_path=BASE / "datos/simulacion_hmi.csv",
+                   boxes_path=BASE / "datos/cajas_simulacion.csv"):
     sistema = SistemaHMI(carpeta_registros or BASE / "registros")
     calibracion = Calibracion(BASE)
     # El reloj y los botones comparten este bloqueo.
     cerrojo = threading.Lock()
+    release_enabled = bool(release_token) and release_token not in (quality_token, order_token)
 
     class Peticion(BaseHTTPRequestHandler):
         timeout = 4
@@ -111,19 +115,28 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             except operations.database_error:
                 self.responder(503, {"error": "Operations database unavailable"})
 
-        def quality_request(self, data=None):
+        def quality_request(self, path, data=None):
             if operations is None:
                 self.responder(503, {"error": "PostgreSQL de operaciones no está configurado."})
                 return
             try:
                 if data is None:
-                    self.responder(200, {"holds": operations.quality_queue()})
+                    queue, query = {
+                        "/api/quality/holds": ("holds", operations.quality_queue),
+                        "/api/quality/reworks": ("reworks", operations.rework_queue),
+                        "/api/quality/releases": ("releases", operations.release_queue),
+                    }[path]
+                    self.responder(200, {queue: query()})
                     return
-                if not quality_token:
-                    self.responder(403, {"error": "El registro de decisiones de calidad está deshabilitado."})
+                releasing = path == "/api/quality/release"
+                token = (release_token if release_enabled else None) if releasing else quality_token
+                if not token:
+                    self.responder(403, {"error": "La aprobación de liberación está deshabilitada."
+                                         if releasing else "El registro de decisiones de calidad está deshabilitado."})
                     return
-                if not self.has_token(quality_token):
-                    self.responder(401, {"error": "El token de calidad es obligatorio y debe ser válido."})
+                if not self.has_token(token):
+                    self.responder(401, {"error": "Se requiere el token de aprobación de liberaciones."
+                                         if releasing else "El token de calidad es obligatorio y debe ser válido."})
                     return
                 order_id = data.pop("order_id", None)
                 position = data.pop("position", None)
@@ -133,7 +146,15 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     order_id = str(UUID(order_id))
                 except ValueError:
                     raise ValueError("Indica un identificador de orden válido.") from None
-                self.responder(200, operations.record_disposition(order_id, position, data))
+                if releasing:
+                    result = operations.record_release(order_id, position, data)
+                elif path == "/api/quality/reinspection":
+                    if set(data) != {"operator", "image"}:
+                        raise ValueError("Indica un operador y una imagen PNG.")
+                    result = operations.record_reinspection(order_id, position, data["operator"], data["image"])
+                else:
+                    result = operations.record_disposition(order_id, position, data)
+                self.responder(200, result)
             except ValueError as error:
                 self.responder(400, {"error": str(error)})
             except LookupError as error:
@@ -147,8 +168,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if not self.require_local_host():
                 return
             ruta = urlsplit(self.path).path
-            if ruta == "/api/quality/holds":
-                self.quality_request()
+            if ruta in ("/api/quality/holds", "/api/quality/reworks", "/api/quality/releases"):
+                self.quality_request(ruta)
                 return
             if ruta == "/api/quality/demo":
                 try:
@@ -179,6 +200,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     estado = sistema.estado()
                 estado["operations_configured"] = operations is not None
                 estado["quality_writes_enabled"] = operations is not None and bool(quality_token)
+                estado["release_writes_enabled"] = operations is not None and release_enabled
                 self.responder(200, estado)
                 return
             archivos = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
@@ -203,7 +225,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Se requiere JSON")
                 longitud = int(self.headers.get("Content-Length", 0))
-                maximo = 9 * 1024 * 1024 if self.path == "/api/calibracion/imagen" else 4096
+                maximo = {"/api/calibracion/imagen": 9 * 1024 * 1024,
+                          "/api/quality/reinspection": MAX_REINSPECTION_REQUEST}.get(self.path, 4096)
                 if not 0 < longitud <= maximo:
                     raise ValueError("Tamaño de mensaje no válido")
                 datos = json.loads(self.rfile.read(longitud))
@@ -212,8 +235,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 if self.path == "/api/orders":
                     self.order_request(self.path, datos)
                     return
-                if self.path == "/api/quality/disposition":
-                    self.quality_request(datos)
+                if self.path in ("/api/quality/disposition", "/api/quality/reinspection", "/api/quality/release"):
+                    self.quality_request(self.path, datos)
                     return
                 with cerrojo:
                     if self.path.startswith("/api/calibracion/"):
@@ -238,8 +261,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     elif self.path == "/api/iniciar":
                         sistema.iniciar(datos.get("cliente"), usar_ia=datos.get("ia"))
                     elif self.path == "/api/simular":
-                        sistema.iniciar(datos.get("cliente"), BASE / "datos" / "simulacion_hmi.csv",
-                                        usar_ia=datos.get("ia"), ruta_cajas=BASE / "datos" / "cajas_simulacion.csv")
+                        sistema.iniciar(datos.get("cliente"), config_path,
+                                        usar_ia=datos.get("ia"), ruta_cajas=boxes_path)
                     elif self.path == "/api/vision":
                         sistema.configurar_ia(datos.get("ia"))
                     elif self.path == "/api/contacto":
@@ -279,6 +302,10 @@ def main():
     parser.add_argument("--abrir", action="store_true", help="Abrir el navegador")
     parser.add_argument("--vista", choices=("proceso", "operaciones"), default="proceso")
     parser.add_argument("--registros", type=Path, help="Carpeta de registros e inventario; útil para pruebas")
+    parser.add_argument("--config", type=Path, default=BASE / "datos/simulacion_hmi.csv",
+                        help="Receta para el botón Simular CSV")
+    parser.add_argument("--boxes", type=Path, default=BASE / "datos/cajas_simulacion.csv",
+                        help="Lote de colores para Simular CSV sin webcam")
     args = parser.parse_args()
     operations = None
     if os.getenv("AUTOPACK_DSN"):
@@ -287,7 +314,8 @@ def main():
     try:
         servidor, sistema, detener, cerrojo = crear_servidor(
             args.puerto, args.registros, operations=operations, order_token=os.getenv("AUTOPACK_ORDER_TOKEN"),
-            quality_token=os.getenv("AUTOPACK_QUALITY_TOKEN"))
+            quality_token=os.getenv("AUTOPACK_QUALITY_TOKEN"), release_token=os.getenv("AUTOPACK_RELEASE_TOKEN"),
+            config_path=args.config, boxes_path=args.boxes)
     except OSError as error:
         print(f"No se pudo iniciar el servidor: {error}. Prueba --puerto 8766.")
         return 1
