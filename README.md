@@ -2,6 +2,8 @@
 
 AutoPack simulates a packaging cell with five simulated sensors, six simulated actuators, a web HMI, and optional visual inspection. The software builds on an individual Python simulator and a collaborative 2025 conveyor and stretch-wrap prototype. The ESP32 bench is limited to an input and an LED. The prototype firmware and original model are local reference material.
 
+The project demonstrates discrete-state control, sensor interlocks, fault recovery, and IT/OT integration. Start with the [virtual commissioning walkthrough](PORTFOLIO_GUIDE.md#demostración-de-virtual-commissioning) to inject a link fault, recover the cell, and compare recipes. The [technical interview guide](PORTFOLIO_GUIDE.md) is in Spanish.
+
 ## Start the simulator
 
 Run from the project directory in PowerShell with Python 3.15.2 installed. For the terminal CSV demo alone, Python's standard library is sufficient.

@@ -28,7 +28,7 @@ class Controlador:
         self.actuadores["S1"].mover(47)
 
     def cambiar(self, estado, mensaje):
-        # Guardo cuándo empezó esta etapa.
+        # Cada plazo se mide desde la transición, usando el reloj de la muestra.
         self.estado = estado
         self.inicio_etapa = self.tiempo
         self.eventos.append(mensaje)
@@ -43,7 +43,6 @@ class Controlador:
         self.cambiar("FALLO", mensaje + "; detener y corregir el escenario antes de reiniciar")
 
     def actualizar(self, muestra):
-        # Actualizo las lecturas antes de avanzar el proceso.
         if self.estado in self.TERMINAL_STATES:
             return
         self.ultima_muestra = muestra
@@ -59,6 +58,7 @@ class Controlador:
                 self.fallar("Paro de emergencia simulado", code="emergency_stop")
             else:
                 transcurrido = self.tiempo - self.inicio_etapa
+                # Una confirmación recibida justo en el límite llega tarde.
                 if self.estado in self.LIMITES and transcurrido >= self.LIMITES[self.estado]:
                     self.fallar(f"Tiempo de espera agotado en {self.estado}", code="stage_timeout",
                                 component=self.WAITING_FOR[self.estado])
@@ -72,7 +72,6 @@ class Controlador:
         self.registro.guardar(self, muestra)
 
     def paso(self, muestra, dt):
-        # Condiciones para pasar de una etapa a otra.
         s, a = self.sensores, self.actuadores
         if self.estado == "ESPERA":
             if s["IR2"].detecta():
@@ -125,7 +124,7 @@ class Controlador:
             if not s["SP"].sujeta():
                 raise RuntimeError("Pérdida de sujeción durante el giro")
             detectado = s["IR7"].detecta()
-            # Cuento una vuelta al pasar de libre a detectado.
+            # El flanco evita contar una señal sostenida y el intervalo filtra pulsos cercanos.
             if detectado and not self.ir7_anterior and self.tiempo - self.ultimo_pulso >= 0.2 - 1e-8:
                 self.vueltas += 1
                 self.ultimo_pulso = self.tiempo
@@ -142,7 +141,7 @@ class Controlador:
             a["HN"].detener()
             self.cambiar("ESPERA_BAJADA", "Corte terminado; esperar 1 segundo")
         elif self.estado == "ESPERA_BAJADA" and dt >= 1.0:
-            # IR2 debe quedar libre antes de bajar la caja.
+            # IR2 libre permite distinguir el retorno a la banda de una señal atascada.
             if s["IR2"].detecta():
                 self.fallar("IR2 sigue activo antes de bajar: retorno no verificable",
                             code="unexpected_sensor_state", component="IR2")
