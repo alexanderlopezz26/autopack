@@ -52,6 +52,12 @@ The other fixtures cover IR2 remaining active before lowering, a blocked conveyo
 
 The station schematic follows the selected recorded event. Sensor landmarks and confirmed control stages place the box at discrete points. Arrows show recorded actuator commands. For a normal cycle, advance to **Giro y emplayado** and check that ME, SP and the IR7 pulses agree with the signal chart. **Anterior** and **Siguiente** move one event. The time slider and chart scrub the simulated clock. Playback supports 0.5×, 1×, 2× and 4×. The dashboard summarizes the latest 100 cycles and compares their simulated durations.
 
+### Replay a custom signal sequence
+
+In **Diagnóstico**, choose [the centering deadline example](docs/examples/centering-deadline.json) under **Secuencia sintética JSON**, then select **Reproducir sin guardar**. The motor starts at 4.1 s, then stops at 64.1 s with `stage_timeout` in `CENTRADO`. Step backward to inspect the command and the elapsed stage time at 64.099 s.
+
+Use a UTF-8 JSON object with `version: 1` and a `samples` array. Include `ms`, `IR1`, `IR2`, `IR6`, `IR7` and `SP` in each sample. Timestamps are increasing integer milliseconds from 0 to 900,000. ADC counts are integers from 0 to 4095. Optional `emergency` is a boolean and `blocked` is an actuator identifier (`MB`, `AL`, `ME`, `ST`, `S1`, `HN` or an empty string). The limits are 32 KiB and 128 samples. The runner uses the default simulated controller, a fixed red label and one controller update per sample. It validates the entire file, then stops at the first terminal state or at the end of the samples. The preview is temporary and leaves the active recipe, live controller and history untouched.
+
 ### Compare recipes in the commissioning lab
 
 In **Diagnóstico**, follow **Comparar recetas en el laboratorio**. Keep the normal and blocked-conveyor scenarios selected, set **Vueltas objetivo** to 3, and run two repetitions. With the included CSV, the normal cycle averages 23.15 simulated seconds for the base and 21.20 for the candidate. Both profiles stop at 1.00 simulated second on a blocked conveyor. Each comparison uses the same scenarios for both recipes. Repetitions are deterministic.

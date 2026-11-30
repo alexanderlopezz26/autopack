@@ -155,6 +155,11 @@
           <button class="boton inicio" id="diagnostics-start" disabled>Ejecutar escenario</button>
         </form>
         <button type="button" class="boton secundario" id="diagnostics-refresh">Actualizar registro</button>
+        <form id="diagnostics-preview-form">
+          <label for="diagnostics-preview-file">Secuencia sintética JSON</label>
+          <input type="file" id="diagnostics-preview-file" accept=".json,application/json" required>
+          <button class="boton secundario" id="diagnostics-preview-run">Reproducir sin guardar</button>
+        </form>
         <p id="diagnostics-status" role="status">Cargando registro…</p>
         <p id="diagnostics-error" role="alert" class="aviso" hidden></p>
         <section id="diagnostics-alarm" aria-labelledby="diagnostics-alarm-title" hidden>
@@ -211,7 +216,7 @@
       </section>
     </div>
     <section class="panel diagnostics-panel" id="diagnostics-replay" aria-labelledby="diagnostics-history-title" hidden>
-      <header><h2 id="diagnostics-history-title">Reproducción histórica</h2><p class="diagnostics-note">Solo lectura · segundos simulados</p></header>
+      <header><h2 id="diagnostics-history-title">Reproducción de señales</h2><p class="diagnostics-note">Solo lectura · segundos simulados</p></header>
       <div class="diagnostics-playback">
         <button type="button" class="boton inicio" id="diagnostics-play">Reproducir eventos</button>
         <button type="button" class="boton secundario" id="diagnostics-previous">Anterior</button>

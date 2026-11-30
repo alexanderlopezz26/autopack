@@ -16,6 +16,7 @@ from uuid import UUID
 from autopack.hmi import SistemaHMI
 from autopack.calibracion import Calibracion
 from autopack.diagnostics import Diagnostics, RecoveryConflict
+from autopack import scenario_replay
 from autopack import experiments
 from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUEST
 from autopack.runtime import runtime_snapshot
@@ -177,6 +178,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     result = diagnostics.start(data)
                 elif path == "/api/diagnostics/recovery" and data is not None:
                     result = diagnostics.recover(data)
+                elif path == "/api/diagnostics/preview" and data is not None:
+                    result = scenario_replay.run(data)
                 elif path == "/api/diagnostics/experiments":
                     if data is None:
                         result = experiments.configuration(config_path)
@@ -214,7 +217,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 return
             architecture_sources = {
                 "/servidor_hmi.py", "/main.py", "/autopack/controlador.py", "/autopack/simulacion.py",
-                "/autopack/diagnostics.py", "/autopack/experiments.py", "/autopack/hmi.py", "/autopack/quality.py",
+                "/autopack/diagnostics.py", "/autopack/scenario_replay.py", "/autopack/experiments.py", "/autopack/hmi.py", "/autopack/quality.py",
                 "/autopack/operations.py", "/autopack/ot.py", "/autopack/mqtt_gateway.py",
                 "/hmi/diagnostics.js", "/hmi/experiments.js", "/hmi/index.html", "/hmi/styles.css",
                 "/hmi/app.js", "/tests/test_diagnostics.py", "/tests/test_experiments.py",
@@ -282,10 +285,12 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     raise ValueError("Se requiere JSON")
                 longitud = int(self.headers.get("Content-Length", 0))
                 maximo = {"/api/calibracion/imagen": 9 * 1024 * 1024,
+                          "/api/diagnostics/preview": scenario_replay.MAX_BYTES,
                           "/api/quality/reinspection": MAX_REINSPECTION_REQUEST}.get(self.path, 4096)
                 if not 0 < longitud <= maximo:
                     raise ValueError("Tamaño de mensaje no válido")
-                datos = json.loads(self.rfile.read(longitud))
+                raw = self.rfile.read(longitud)
+                datos = scenario_replay.decode(raw) if self.path == "/api/diagnostics/preview" else json.loads(raw)
                 if not isinstance(datos, dict):
                     raise ValueError("Se requiere un objeto JSON")
                 if self.path.startswith("/api/diagnostics/"):

@@ -161,6 +161,7 @@
     </section>
     <section id="history">
       <h2>History and replay</h2>
+      <p>The custom sequence preview validates bounded JSON, feeds samples to a fresh simulated controller, and returns a trace directly to the same timeline. It has no SQLite transaction or live controller reference. See the <a href="../autopack/scenario_replay.py">preview runner</a>.</p>
       <figure>
         <figcaption>Static data flow for read-only replay</figcaption>
         <ol class="flow">
@@ -198,15 +199,16 @@
       <p>The shared controller is identified below together with the experiment and visual sources. Hashes use UTF-8 with LF line endings.</p>
       <dl>
         <dt><a href="../autopack/controlador.py">Shared controller</a></dt><dd><code>69db659bbab72feaacf61d8930a9bb26ab2ef42bb3c84d63f467f1b3b624008d</code></dd>
-        <dt><a href="../hmi/diagnostics.js">Playback and graphics</a></dt><dd><code>e6fa458ef2ad2dcbb43142881f2224fa17a6bdec56b8ea4a0bdf4d1d9c31ec72</code></dd>
-        <dt><a href="../hmi/index.html">Schematic and controls</a></dt><dd><code>46b44f5065c7354f3ca33b49a35d7023b0b530a63c5a487d514bde7b1a019a7f</code></dd>
+        <dt><a href="../hmi/diagnostics.js">Playback and graphics</a></dt><dd><code>7de74b255432b3017264febbe7603967ba7202bfd33499ea5aeb30b276651b3b</code></dd>
+        <dt><a href="../hmi/index.html">Schematic and controls</a></dt><dd><code>8038d236a57dc8e81805c94154100bef4d65be254ef6a37282e44659417f13a9</code></dd>
         <dt><a href="../hmi/styles.css">Visual states</a></dt><dd><code>b4c0e31c29f42d06acb67a7bb856fad4b949f34ad83b34a86c192f4c348667df</code></dd>
         <dt><a href="../hmi/app.js">Process HMI polling</a></dt><dd><code>b5b330ca327c84dc009bdeb65a2334e0fc804992bf89aa93e536f2aa30362ac7</code></dd>
         <dt><a href="../autopack/experiments.py">Paired runner</a></dt><dd><code>5d387c520067fc85080c5680f8ada8105cef9ae273c70924207da05fdb23f7c3</code></dd>
-        <dt><a href="../autopack/diagnostics.py">Scenario runner</a></dt><dd><code>d8b470273728ed2a8dce1577e1375a315cd41492c75dd8aa7a6dce535886d9e3</code></dd>
+        <dt><a href="../autopack/scenario_replay.py">Custom preview runner</a></dt><dd><code>925e37594fb920c86f2ab2605c81d70cf77b056976201754e1d1f0619769de22</code></dd>
+        <dt><a href="../autopack/diagnostics.py">Scenario runner</a></dt><dd><code>99f29255189a24bfeb46908a6419d5e27f1a452c8afceaf289d48459e1e9d926</code></dd>
         <dt><a href="../autopack/simulacion.py">Recipe bounds</a></dt><dd><code>25109c7eea302c2c0135c1b19f5785445bc9c255c3f99bf89d23c453d68437ea</code></dd>
         <dt><a href="../hmi/experiments.js">Experiment interface</a></dt><dd><code>869e43432a14fc015aeabab7ce0d72a9a28acbe1c80c88b5f0686c81bf4c2213</code></dd>
-        <dt><a href="../servidor_hmi.py">Local API</a></dt><dd><code>f47bd27cc237888c8c164d5ddeaad3963541926e385f8d23ac9002ceb8f64952</code></dd>
+        <dt><a href="../servidor_hmi.py">Local API</a></dt><dd><code>3eb56a8bcb4deb33646e01a450990c1614a838993caa935fe3a167052d028c39</code></dd>
       </dl>
     </section>
   </main>

@@ -34,7 +34,7 @@
     const response = await fetch(`/api/diagnostics${path}`, {
       method: data ? "POST" : "GET",
       headers: data ? {"Content-Type": "application/json"} : {},
-      body: data ? JSON.stringify(data) : undefined,
+      body: data instanceof File ? data : data ? JSON.stringify(data) : undefined,
       signal: AbortSignal.timeout(8000),
     });
     const result = await response.json();
@@ -50,6 +50,7 @@
     get("refresh").disabled = busy;
     get("scenario").disabled = busy || !overview;
     get("start").disabled = busy || !overview || Boolean(overview.pending);
+    get("preview-run").disabled = busy;
     get("history").disabled = busy || !overview?.cycles.length;
     get("recovery").disabled = busy || !overview?.pending;
   }
@@ -287,7 +288,7 @@
     if (alarm) {
       const x = plotX(events.at(-1).seconds);
       const marker = svg("g", {class: "signal-alarm", "data-severity": alarm.severity});
-      marker.append(svg("title", {}, alarmText(alarm)),
+      marker.append(svg("title", {}, selected.scenario === "custom" ? alarm.condition : alarmText(alarm)),
         svg("line", {x1: x, x2: x, y1: 13, y2: 286}), svg("path", {d: `M${x - 6} 4h12l-6 9z`}));
       items.push(marker);
     }
@@ -295,7 +296,7 @@
   }
 
   function setTime(seconds, exactIndex = null) {
-    const time = Math.max(0, Math.min(selected.seconds, seconds));
+    const time = Math.max(Number(get("position").min), Math.min(selected.seconds, seconds));
     const events = selected.events;
     let index = exactIndex ?? events.findLastIndex(event => event.seconds <= time);
     index = Math.max(0, index);
@@ -312,7 +313,11 @@
     get("previous").setAttribute("aria-disabled", String(index === 0));
     get("next").setAttribute("aria-disabled", String(index === events.length - 1));
     renderMachine(event, index === events.length - 1 ? selected.alarm : null);
-    list(get("messages"), event.messages, "Cambio de lecturas");
+    const messages = event.stage_elapsed === undefined ? event.messages : [
+      ...event.messages,
+      `Tiempo en etapa: ${event.stage_elapsed} s · Bloqueo: ${event.blocked || "ninguno"} · Paro: ${event.emergency ? "sí" : "no"}`,
+    ];
+    list(get("messages"), messages, "Cambio de lecturas");
   }
 
   function showCycle(cycle) {
@@ -331,16 +336,26 @@
       for (const part of ["travel", "box", "lift", "turn"]) get(part).setAttribute("visibility", "hidden");
       return;
     }
-    get("history").value = cycle.id;
-    get("cycle").textContent = `${overview.scenarios[cycle.scenario]} · ${outcomes[cycle.outcome]} · ${cycle.seconds} s simulados`;
-    get("history-alarm").textContent = cycle.alarm ? [
+    const custom = cycle.scenario === "custom";
+    get("history").value = cycle.id ?? "";
+    const title = custom ? "Vista previa sin guardar" : overview.scenarios[cycle.scenario];
+    const outcome = outcomes[cycle.outcome] ?? `Secuencia agotada en ${cycle.outcome}`;
+    get("cycle").textContent = `${title} · ${outcome} · ${cycle.seconds} s simulados`;
+    if (custom) {
+      const alarm = cycle.alarm;
+      get("history-alarm").textContent = [
+        alarm ? `${alarm.code} · ${alarm.component} · ${alarm.stage} · ${alarm.condition}` : "Sin alarma",
+        cycle.ignored_samples ? `Muestras posteriores al estado terminal: ${cycle.ignored_samples}` : null,
+      ].filter(Boolean).join(" · ");
+    } else get("history-alarm").textContent = cycle.alarm ? [
       alarmText(cycle.alarm), new Date(cycle.alarm.raised_at).toLocaleString(),
       ...cycle.recovery_log.map(entry => `${actions[entry.action]} · ${new Date(entry.at).toLocaleString()}`),
     ].join(" · ") : "Sin alarma";
+    get("position").min = custom ? cycle.events[0].seconds : 0;
     get("position").max = cycle.seconds;
     drawTimeline();
     frameIndex = -1;
-    setTime(cycle.alarm ? cycle.seconds : 0);
+    setTime(cycle.alarm ? cycle.seconds : Number(get("position").min));
   }
 
   async function refresh(cycle = null) {
@@ -364,6 +379,20 @@
       }
       pendingStart = null;
       await refresh(cycle);
+    });
+  });
+  get("preview-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const file = get("preview-file").files[0];
+    if (!file) return;
+    if (!file.size || file.size > 32 * 1024) {
+      get("error").textContent = "Selecciona un archivo JSON de 1 a 32768 bytes.";
+      get("error").hidden = false;
+      return;
+    }
+    perform(async () => {
+      showCycle(await request("/preview", file));
+      return get("position");
     });
   });
   get("recovery").addEventListener("click", () => perform(async () => {
@@ -403,7 +432,7 @@
       return;
     }
     let time = Number(get("position").value);
-    if (time === selected.seconds) time = 0;
+    if (time === selected.seconds) time = Number(get("position").min);
     setTime(time);
     get("play").textContent = "Pausar reproducción";
     let previousFrame = null;

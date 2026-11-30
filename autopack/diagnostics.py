@@ -54,9 +54,10 @@ class RecoveryConflict(ValueError):
 
 
 class DiagnosticTrace:
-    def __init__(self):
+    def __init__(self, *, capture_samples=False):
         self.events = []
         self.previous = None
+        self.capture_samples = capture_samples
 
     def guardar(self, control, sample):
         snapshot = {
@@ -67,7 +68,12 @@ class DiagnosticTrace:
             "category": control.categoria,
             "inspection": asdict(control.inspection) if control.inspection else None,
         }
-        if snapshot != self.previous or control.eventos:
+        if self.capture_samples:
+            snapshot.update(
+                stage_elapsed=round(control.tiempo - control.inicio_etapa, 3),
+                blocked=sample["bloqueado"], emergency=sample["emergencia"] == "1",
+            )
+        if self.capture_samples or snapshot != self.previous or control.eventos:
             self.events.append({"sequence": len(self.events) + 1, "seconds": control.tiempo,
                                 **snapshot, "messages": list(control.eventos)})
             self.previous = snapshot
