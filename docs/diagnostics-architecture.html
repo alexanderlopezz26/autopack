@@ -142,6 +142,7 @@
         </div>
       </figure>
       <p>Read <a href="../autopack/controlador.py"><code>Controlador.paso</code></a> for each intermediate state. A box already detected by IR2 can enter classification directly from <code>ESPERA</code>.</p>
+      <p>The <a href="../tests/test_controller_model.py">controller model tests</a> feed samples on both sides of each stage deadline and at the deadline itself. The timeout takes precedence over a confirmation at the deadline.</p>
     </section>
     <section id="recovery">
       <h2>Fault and recovery</h2>
@@ -194,8 +195,9 @@
     </section>
     <section id="revision">
       <h2>Source revision</h2>
-      <p>The controller state machine matches Git revision <code>a9d11b461f388cfbd211b3589dfa51c3e617c017</code>. The experiment and visual revisions are identified by the SHA-256 of the following source files, using UTF-8 with LF line endings.</p>
+      <p>The shared controller is identified below together with the experiment and visual sources. Hashes use UTF-8 with LF line endings.</p>
       <dl>
+        <dt><a href="../autopack/controlador.py">Shared controller</a></dt><dd><code>69db659bbab72feaacf61d8930a9bb26ab2ef42bb3c84d63f467f1b3b624008d</code></dd>
         <dt><a href="../hmi/diagnostics.js">Playback and graphics</a></dt><dd><code>e6fa458ef2ad2dcbb43142881f2224fa17a6bdec56b8ea4a0bdf4d1d9c31ec72</code></dd>
         <dt><a href="../hmi/index.html">Schematic and controls</a></dt><dd><code>46b44f5065c7354f3ca33b49a35d7023b0b530a63c5a487d514bde7b1a019a7f</code></dd>
         <dt><a href="../hmi/styles.css">Visual states</a></dt><dd><code>b4c0e31c29f42d06acb67a7bb856fad4b949f34ad83b34a86c192f4c348667df</code></dd>

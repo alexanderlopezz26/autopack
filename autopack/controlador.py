@@ -58,8 +58,8 @@ class Controlador:
                 self.fallar("Paro de emergencia simulado", code="emergency_stop")
             else:
                 transcurrido = self.tiempo - self.inicio_etapa
-                # Una confirmación recibida justo en el límite llega tarde.
-                if self.estado in self.LIMITES and transcurrido >= self.LIMITES[self.estado]:
+                # Comparar con el vencimiento evita perder el límite al restar tiempos fraccionarios.
+                if self.estado in self.LIMITES and self.tiempo >= self.inicio_etapa + self.LIMITES[self.estado]:
                     self.fallar(f"Tiempo de espera agotado en {self.estado}", code="stage_timeout",
                                 component=self.WAITING_FOR[self.estado])
                 else:
