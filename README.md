@@ -6,7 +6,7 @@ The project demonstrates discrete-state control, sensor interlocks, fault recove
 
 ## Start the simulator
 
-Run from the project directory in PowerShell with Python 3.15.2 installed. For the terminal CSV demo alone, Python's standard library is sufficient.
+Run from the project directory in PowerShell. Python 3.15.2 is the recommended Windows runtime for the full core environment. The standard-library CSV and commissioning demos also run on Python 3.11.9.
 
 ```powershell
 py -3.15 main.py --records .autopack-local/demo-csv
@@ -21,6 +21,8 @@ py -3.15 -m venv .venv-core
 ```
 
 Open [the local HMI](http://127.0.0.1:8876). Select **Simular CSV** with the webcam off to process the three example boxes. Keep the HMI open during the run so it maintains the controller heartbeat. The terminal executes the same state machine with a simulated clock and finishes without waiting for wall time. Use `--boxes` to point the terminal at another single-column `color` CSV. The default recipe is in `datos/simulacion_hmi.csv`.
+
+For the pinned core environment, NumPy sets the package metadata floor at Python 3.12. The pinned distributions publish compatible wheels for standard CPython 3.12–3.15 on Windows x64 and Linux x86-64 with glibc 2.28. Windows 3.15.2 has runtime evidence. The other combinations are candidates based on package metadata and wheel tags, pending installation and runtime tests. For the legacy H5 environment, use a separate Python 3.11 environment for TensorFlow 2.15.1. [CPython maintenance schedule](https://devguide.python.org/versions/) · [NumPy release files](https://pypi.org/project/numpy/2.5.5/#files) · [TensorFlow release files](https://pypi.org/project/tensorflow/2.15.1/#files)
 
 After installing the core environment, you can also double-click `iniciar_hmi.bat` to open **Operaciones** on an available local port. Select **Ejecutar demo de inspección** to inspect four synthetic images and see how the controller handles each box. Select **Proceso** to open the interactive simulator.
 
@@ -38,7 +40,7 @@ In **Proceso**, turn the webcam off and select **Simular CSV**. When the cycle f
 
 ## Run the diagnostic lab
 
-Use Python 3.15.2 and a current browser. The diagnostic lab uses Python's standard library and a fresh simulated controller for each cycle. The records directory holds the local SQLite history.
+Use Python 3.15.2 or 3.11.9 and a current browser. The diagnostic lab uses Python's standard library and a fresh simulated controller for each cycle. The records directory holds the local SQLite history.
 
 ```powershell
 py -3.15 -S servidor_hmi.py --puerto 8876 --vista diagnostics --registros .autopack-local/diagnostic-demo
@@ -53,6 +55,8 @@ The station schematic follows the selected recorded event. Sensor landmarks and 
 ### Compare recipes in the commissioning lab
 
 In **Diagnóstico**, follow **Comparar recetas en el laboratorio**. Keep the normal and blocked-conveyor scenarios selected, set **Vueltas objetivo** to 3, and run two repetitions. With the included CSV, the normal cycle averages 23.15 simulated seconds for the base and 21.20 for the candidate. Both profiles stop at 1.00 simulated second on a blocked conveyor. Each comparison uses the same scenarios for both recipes. Repetitions are deterministic.
+
+Open **Tiempos por etapa** and select the normal scenario to see `GIRO` at 5.00 versus 3.00 seconds per trial. Select the blocked conveyor to inspect where time was spent before the stop. The chart uses a shared scale for both recipes within each scenario. Stage averages include every trial of that scenario, with zero time for stages the controller did not reach.
 
 Download the JSON to preserve both effective recipes, the scenario version, counts, alarm codes and simulated durations. The simulator accepts one comparison at a time, with up to three repetitions per scenario and recipe. The maximum is 42 cycles. Completed boxes per simulated hour use the total duration of all runs, including failed and review outcomes. Changes to turn count do not measure wrap quality. These timings apply to the selected synthetic scenarios. The lab leaves the live cycle, diagnostic history and recipe CSV intact.
 

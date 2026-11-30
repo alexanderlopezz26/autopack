@@ -184,9 +184,10 @@ path.station-part { fill: none; stroke-linecap: round; }
 #experiment-form > button { display: inline-flex; }
 #experiment-status { color: var(--diag-muted); font-size: 13px; }
 #experiment-result { display: grid; gap: 10px; border-top: 1px solid var(--diag-edge); padding-top: 14px; }
-#experiment-comparison { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-#experiment-comparison li { background: var(--diag-ground); border: 1px solid var(--diag-edge); border-radius: 6px; padding: 10px; display: grid; gap: 5px; }
-#experiment-comparison h4 { font-size: 13px; margin: 0; }
+.experiment-comparison { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.experiment-comparison li { background: var(--diag-ground); border: 1px solid var(--diag-edge); border-radius: 6px; padding: 10px; display: grid; gap: 5px; }
+.experiment-comparison h4 { font-size: 13px; margin: 0; overflow-wrap: anywhere; }
+#experiment-stage-details summary { cursor: pointer; margin-bottom: 8px; }
 .experiment-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) 135px; gap: 8px; align-items: center; font-size: 12px; }
 .experiment-row .diagnostics-bar { grid-column: auto; height: 8px; }
 .experiment-candidate .diagnostics-bar i { background: #72dbca; }

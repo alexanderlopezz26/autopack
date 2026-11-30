@@ -29,6 +29,12 @@ def test_matched_batches_are_deterministic():
         assert metrics["scenarios"]["normal"]["mean_seconds"] == seconds
         assert metrics["scenarios"]["conveyor_blocked"]["mean_seconds"] == 1
         assert metrics["stage_seconds"]["GIRO"] == rotation
+        normal = metrics["scenarios"]["normal"]["mean_stage_seconds"]
+        blocked = metrics["scenarios"]["conveyor_blocked"]["mean_stage_seconds"]
+        assert normal["GIRO"] == rotation / BATCH["repetitions"]
+        assert sum(normal.values()) == pytest.approx(seconds)
+        assert sum(blocked.values()) == pytest.approx(1)
+        assert "GIRO" not in blocked
         assert sum(metrics["stage_seconds"].values()) == pytest.approx(metrics["simulated_seconds"])
         assert metrics["completed_per_simulated_hour"] == round(7200 / metrics["simulated_seconds"], 2)
     same = experiments.compare(RECIPE, BATCH | {"candidate": {}})

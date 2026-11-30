@@ -262,8 +262,15 @@
       <div id="experiment-result" hidden>
         <h3>Comparación de duración y resultados</h3>
         <p class="diagnostics-note">Segundos simulados. Las repeticiones usan las mismas señales. Las barras comparten escala.</p>
-        <ul id="experiment-comparison"></ul>
+        <ul id="experiment-comparison" class="experiment-comparison"></ul>
         <dl id="experiment-summary"></dl>
+        <details id="experiment-stage-details">
+          <summary>Tiempos por etapa</summary>
+          <label for="experiment-stage-scenario">Escenario</label>
+          <select id="experiment-stage-scenario"></select>
+          <p class="diagnostics-note">Segundos simulados por ciclo, incluidos los fallos. Una etapa sin tiempo registrado aporta 0 s.</p>
+          <ul id="experiment-stage-comparison" class="experiment-comparison"></ul>
+        </details>
         <button type="button" class="boton secundario" id="experiment-export">Descargar resultados JSON</button>
       </div>
     </section>

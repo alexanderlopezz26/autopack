@@ -1,6 +1,6 @@
 (() => {
   const get = id => document.getElementById(`experiment-${id}`);
-  const number = new Intl.NumberFormat("es-MX", {maximumFractionDigits: 2});
+  const number = new Intl.NumberFormat("es-MX", {maximumFractionDigits: 3});
   let configuration = null;
   let loading = false;
   let report = null;
@@ -76,13 +76,34 @@
     fill.style.width = `${100 * sample.mean_seconds / maximum}%`;
     bar.append(fill);
     const value = document.createElement("span");
-    value.textContent = `${number.format(sample.mean_seconds)} s · ${sample.completed}/${sample.cycles} completos`;
+    value.textContent = `${number.format(sample.mean_seconds)} s`;
+    if (sample.cycles !== undefined) value.textContent += ` · ${sample.completed}/${sample.cycles} completos`;
     row.append(title, bar, value);
     return row;
   }
 
+  function comparisonItem(label, base, candidate, maximum) {
+    const item = document.createElement("li");
+    const title = document.createElement("h4");
+    title.textContent = label;
+    item.append(title, plotRow("Base", base, maximum, "baseline"),
+      plotRow("Candidata", candidate, maximum, "candidate"));
+    return item;
+  }
+
+  function renderStages() {
+    const scenario = get("stage-scenario").value;
+    const base = report.baseline.metrics.scenarios[scenario].mean_stage_seconds;
+    const candidate = report.candidate.metrics.scenarios[scenario].mean_stage_seconds;
+    const stages = [...new Set([...Object.keys(base), ...Object.keys(candidate)])];
+    const duration = stage => Math.max(base[stage] ?? 0, candidate[stage] ?? 0);
+    stages.sort((a, b) => duration(b) - duration(a));
+    const maximum = duration(stages[0]) || 1;
+    get("stage-comparison").replaceChildren(...stages.map(stage =>
+      comparisonItem(stage, {mean_seconds: base[stage] ?? 0}, {mean_seconds: candidate[stage] ?? 0}, maximum)));
+  }
+
   function summarize(label, metrics) {
-    const longest = Object.entries(metrics.stage_seconds).sort((a, b) => b[1] - a[1])[0];
     const alarms = Object.entries(metrics.alarms_by_code).map(([code, count]) => `${code} × ${count}`);
     const term = document.createElement("dt");
     term.textContent = label;
@@ -91,7 +112,6 @@
     value.textContent = [
       `${metrics.outcomes.FINALIZADO ?? 0}/${metrics.cycles} ciclos completos`,
       rate === null ? "Sin duración medible" : `${number.format(rate)} cajas/h simulada`,
-      longest ? `Mayor tiempo acumulado: ${longest[0]} (${number.format(longest[1])} s)` : null,
       alarms.length ? `Alarmas: ${alarms.join(", ")}` : "Sin alarmas",
     ].filter(Boolean).join(" · ");
     return [term, value];
@@ -102,15 +122,14 @@
     const candidate = report.candidate.metrics;
     const maximum = Math.max(1, ...report.scenarios.flatMap(id =>
       [base.scenarios[id].mean_seconds, candidate.scenarios[id].mean_seconds]));
-    get("comparison").replaceChildren(...report.scenarios.map(id => {
-      const item = document.createElement("li");
-      const title = document.createElement("h4");
-      title.textContent = configuration.scenarios[id];
-      item.append(title, plotRow("Base", base.scenarios[id], maximum, "baseline"),
-        plotRow("Candidata", candidate.scenarios[id], maximum, "candidate"));
-      return item;
-    }));
+    get("comparison").replaceChildren(...report.scenarios.map(id =>
+      comparisonItem(configuration.scenarios[id], base.scenarios[id], candidate.scenarios[id], maximum)));
     get("summary").replaceChildren(...summarize("Base", base), ...summarize("Candidata", candidate));
+    const selector = get("stage-scenario");
+    const selected = selector.value;
+    selector.replaceChildren(...report.scenarios.map(id => new Option(configuration.scenarios[id], id)));
+    if (report.scenarios.includes(selected)) selector.value = selected;
+    renderStages();
     get("result").hidden = false;
   }
 
@@ -148,6 +167,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   get("reload").addEventListener("click", load);
+  get("stage-scenario").addEventListener("change", renderStages);
   document.getElementById("diagnostics-tab").addEventListener("click", load);
   if (!document.getElementById("diagnostics-view").hidden) load();
 })();

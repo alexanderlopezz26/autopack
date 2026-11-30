@@ -23,12 +23,21 @@ def configuration(path):
 
 def measure_profile(recipe, scenarios, repetitions):
     cycles = []
+    stage_means = {}
     for scenario in scenarios:
+        trials = []
         for _ in range(repetitions):
             run = run_scenario(recipe, scenario)
-            cycles.append({"scenario": scenario, "outcome": run["outcome"], "seconds": run["seconds"],
+            trials.append({"scenario": scenario, "outcome": run["outcome"], "seconds": run["seconds"],
                            "stage_seconds": stages_from_events(run["events"]), "alarm": run["alarm"]})
-    return summarize(cycles)
+        cycles.extend(trials)
+        # Incluir todas las corridas da peso cero a las etapas omitidas tras un fallo.
+        totals = summarize(trials)["stage_seconds"]
+        stage_means[scenario] = {stage: round(seconds / repetitions, 3) for stage, seconds in totals.items()}
+    metrics = summarize(cycles)
+    for scenario, means in stage_means.items():
+        metrics["scenarios"][scenario]["mean_stage_seconds"] = means
+    return metrics
 
 
 def compare(path, data):
