@@ -68,6 +68,15 @@
 <div class="calibracion-columnas"><section class="panel calibracion-form"><h2>1. Categorías e imágenes</h2><label for="cal-categoria">Categoría</label><select id="cal-categoria"></select><label for="cal-imagenes">Añadir imágenes a esta categoría</label><input id="cal-imagenes" type="file" accept="image/jpeg,image/png,image/webp" multiple><button class="boton secundario" id="cal-subir">Guardar imágenes</button><ul id="cal-conteos"></ul><details><summary>Añadir o renombrar categoría</summary><label for="cal-id">Identificador (ejemplo: caja_naranja)</label><input id="cal-id" maxlength="40" placeholder="caja_naranja"><label for="cal-nombre">Nombre del envío</label><input id="cal-nombre" maxlength="80" placeholder="Nueva categoría"><button class="boton secundario" id="cal-categoria-guardar">Guardar categoría</button></details></section>
 <section class="panel calibracion-form"><h2>2. Entrenamiento local</h2><p>Valores de referencia de Teachable Machine, editables. Se reserva el 20 % de cada categoría para validación.</p><label for="cal-epocas">Épocas</label><input id="cal-epocas" type="number" value="50" min="1" max="500" step="1"><label for="cal-lote">Tamaño de lote</label><input id="cal-lote" type="number" value="16" min="1" max="128" step="1"><label for="cal-tasa">Tasa de aprendizaje</label><input id="cal-tasa" type="number" value="0.001" min="0.000001" max="0.1" step="0.0001"><button id="cal-entrenar" class="boton inicio">Entrenar candidato</button><p id="cal-estado" role="status" aria-live="polite">Preparando…</p><p id="cal-metricas"></p><button id="cal-aplicar" class="boton secundario" disabled>Aplicar modelo candidato</button><p>Aplicar desactiva la webcam. Actívala de nuevo para usar el modelo. La validación orienta la revisión; no demuestra precisión en cualquier entorno.</p></section></div><p id="cal-error" role="alert"></p></section>
   <section id="vista-operations" role="tabpanel" aria-labelledby="pestana-operaciones" tabindex="0" hidden>
+    <nav class="subnav" role="tablist" aria-label="Secciones de operaciones">
+      <button type="button" id="operations-tab-inspection" class="subnav-button" role="tab" aria-selected="true" aria-controls="operations-view-inspection" data-subview-group="operations" data-subview-target="operations-view-inspection">Inspección</button>
+      <button type="button" id="operations-tab-quality" class="subnav-button" role="tab" aria-selected="false" aria-controls="operations-view-quality" data-subview-group="operations" data-subview-target="operations-view-quality" tabindex="-1">No conformidades</button>
+      <button type="button" id="operations-tab-rework" class="subnav-button" role="tab" aria-selected="false" aria-controls="operations-view-rework" data-subview-group="operations" data-subview-target="operations-view-rework" tabindex="-1">Retrabajos</button>
+      <button type="button" id="operations-tab-release" class="subnav-button" role="tab" aria-selected="false" aria-controls="operations-view-release" data-subview-group="operations" data-subview-target="operations-view-release" tabindex="-1">Liberaciones</button>
+      <button type="button" id="operations-tab-orders" class="subnav-button" role="tab" aria-selected="false" aria-controls="operations-view-orders" data-subview-group="operations" data-subview-target="operations-view-orders" tabindex="-1">Órdenes y banco</button>
+    </nav>
+    <div class="subview-stack">
+      <section id="operations-view-inspection" class="subview" role="tabpanel" aria-labelledby="operations-tab-inspection" tabindex="0">
     <section class="panel operations-panel" aria-labelledby="quality-demo-title">
       <h2 id="quality-demo-title">Inspección de etiquetas</h2>
       <p class="operations-help">Prueba cuatro imágenes sintéticas con el detector y el controlador de AutoPack. La demo funciona sin webcam ni PostgreSQL.</p>
@@ -75,6 +84,8 @@
       <p id="quality-demo-status" role="status"></p>
       <div class="quality-samples" id="quality-demo-results"></div>
     </section>
+      </section>
+      <section id="operations-view-quality" class="subview" role="tabpanel" aria-labelledby="operations-tab-quality" tabindex="0" hidden>
     <section class="panel operations-panel" aria-labelledby="quality-holds-title">
       <div class="operations-actions">
         <h2 id="quality-holds-title">No conformidades</h2>
@@ -95,6 +106,8 @@
       </form>
       <p id="quality-save-status" role="status"></p>
     </section>
+      </section>
+      <section id="operations-view-rework" class="subview" role="tabpanel" aria-labelledby="operations-tab-rework" tabindex="0" hidden>
     <section class="panel operations-panel" aria-labelledby="quality-rework-title">
       <h2 id="quality-rework-title">Reinspección de retrabajos</h2>
       <p id="rework-status" class="operations-help" role="status">Consultando retrabajos…</p>
@@ -110,6 +123,8 @@
       </form>
       <p id="rework-result" role="status"></p>
     </section>
+      </section>
+      <section id="operations-view-release" class="subview" role="tabpanel" aria-labelledby="operations-tab-release" tabindex="0" hidden>
     <section class="panel operations-panel" aria-labelledby="quality-release-title">
       <h2 id="quality-release-title">Liberación directa</h2>
       <p id="release-status" class="operations-help" role="status">Consultando liberaciones…</p>
@@ -125,6 +140,8 @@
       </form>
       <p id="release-result" role="status"></p>
     </section>
+      </section>
+      <section id="operations-view-orders" class="subview" role="tabpanel" aria-labelledby="operations-tab-orders" tabindex="0" hidden>
     <div class="operations-grid">
       <section class="panel operations-panel" aria-labelledby="operations-title">
         <h2 id="operations-title">Órdenes de embalaje</h2>
@@ -143,9 +160,19 @@
         <ul id="operations-bench"></ul>
       </section>
     </div>
+      </section>
+    </div>
   </section>
   <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
   <section id="diagnostics-view" role="tabpanel" aria-labelledby="diagnostics-tab" tabindex="0" hidden>
+    <nav class="subnav" role="tablist" aria-label="Secciones de diagnóstico">
+      <button type="button" id="diagnostics-tab-bench" class="subnav-button" role="tab" aria-selected="true" aria-controls="diagnostics-view-bench" data-subview-group="diagnostics" data-subview-target="diagnostics-view-bench">Banco</button>
+      <button type="button" id="diagnostics-tab-replay" class="subnav-button" role="tab" aria-selected="false" aria-controls="diagnostics-view-replay" data-subview-group="diagnostics" data-subview-target="diagnostics-view-replay" tabindex="-1">Reproducción</button>
+      <button type="button" id="diagnostics-tab-metrics" class="subnav-button" role="tab" aria-selected="false" aria-controls="diagnostics-view-metrics" data-subview-group="diagnostics" data-subview-target="diagnostics-view-metrics" tabindex="-1">Indicadores</button>
+      <button type="button" id="diagnostics-tab-lab" class="subnav-button" role="tab" aria-selected="false" aria-controls="diagnostics-view-lab" data-subview-group="diagnostics" data-subview-target="diagnostics-view-lab" tabindex="-1">Laboratorio</button>
+    </nav>
+    <div class="subview-stack diagnostics-subviews">
+      <section id="diagnostics-view-bench" class="subview diagnostics-subview" role="tabpanel" aria-labelledby="diagnostics-tab-bench" tabindex="0">
     <div class="diagnostics-workspace">
       <section class="panel diagnostics-console" aria-labelledby="diagnostics-run-title">
         <h2 id="diagnostics-run-title">Banco de simulación</h2>
@@ -215,6 +242,8 @@
         </div>
       </section>
     </div>
+      </section>
+      <section id="diagnostics-view-replay" class="subview diagnostics-subview" role="tabpanel" aria-labelledby="diagnostics-tab-replay" tabindex="0" hidden>
     <section class="panel diagnostics-panel" id="diagnostics-replay" aria-labelledby="diagnostics-history-title" hidden>
       <header><h2 id="diagnostics-history-title">Reproducción de señales</h2><p class="diagnostics-note">Solo lectura · segundos simulados</p></header>
       <div class="diagnostics-playback">
@@ -241,6 +270,8 @@
       <p id="diagnostics-history-alarm"></p>
       <ul id="diagnostics-messages"></ul>
     </section>
+      </section>
+      <section id="diagnostics-view-metrics" class="subview diagnostics-subview" role="tabpanel" aria-labelledby="diagnostics-tab-metrics" tabindex="0" hidden>
     <section class="panel diagnostics-panel" aria-labelledby="diagnostics-metrics-title">
       <header><h2 id="diagnostics-metrics-title">Indicadores de simulación</h2><p id="diagnostics-metrics-window" class="diagnostics-note"></p></header>
       <dl id="diagnostics-metrics"></dl>
@@ -249,6 +280,8 @@
         <section aria-labelledby="diagnostics-comparison-title"><h3 id="diagnostics-comparison-title">Duración media por escenario</h3><ul id="diagnostics-comparison"></ul><h3>Alarmas por código</h3><dl id="diagnostics-frequencies"></dl></section>
       </div>
     </section>
+      </section>
+      <section id="diagnostics-view-lab" class="subview diagnostics-subview" role="tabpanel" aria-labelledby="diagnostics-tab-lab" tabindex="0" hidden>
     <section class="panel diagnostics-panel" id="experiment-lab" aria-labelledby="experiment-title">
       <header><h2 id="experiment-title">Laboratorio de recetas</h2><p class="diagnostics-note">Ensayos simulados · aislados del proceso y del historial</p></header>
       <form id="experiment-form">
@@ -279,5 +312,7 @@
         <button type="button" class="boton secundario" id="experiment-export">Descargar resultados JSON</button>
       </div>
     </section>
+      </section>
+    </div>
   </section>
-</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script></body></html>

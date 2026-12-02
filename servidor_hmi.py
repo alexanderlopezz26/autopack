@@ -265,7 +265,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         "/calibracion.js": ("calibracion.js", "text/javascript"),
                         "/operations.js": ("operations.js", "text/javascript"),
                         "/diagnostics.js": ("diagnostics.js", "text/javascript"),
-                        "/experiments.js": ("experiments.js", "text/javascript")}
+                        "/experiments.js": ("experiments.js", "text/javascript"),
+                        "/navigation.js": ("navigation.js", "text/javascript")}
             if ruta not in archivos:
                 self.responder(404, {"error": "Recurso no encontrado"})
                 return

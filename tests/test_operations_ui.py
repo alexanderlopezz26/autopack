@@ -74,3 +74,41 @@ def test_hmi_csv_uses_configured_input_files(tmp_path):
             system.cerrar()
         server.server_close()
         thread.join(timeout=3)
+
+def test_hmi_secondary_navigation_assets_are_served(tmp_path):
+    server, system, stop, lock = crear_servidor(0, tmp_path)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        with urlopen(base, timeout=3) as response:
+            html = response.read().decode()
+        with urlopen(f"{base}/navigation.js", timeout=3) as response:
+            navigation = response.read().decode()
+        with urlopen(f"{base}/styles.css", timeout=3) as response:
+            styles = response.read().decode()
+
+        for view in (
+            "operations-view-inspection",
+            "operations-view-quality",
+            "operations-view-rework",
+            "operations-view-release",
+            "operations-view-orders",
+            "diagnostics-view-bench",
+            "diagnostics-view-replay",
+            "diagnostics-view-metrics",
+            "diagnostics-view-lab",
+        ):
+            assert f'id="{view}"' in html
+
+        assert 'data-subview-group="operations"' in html
+        assert 'data-subview-group="diagnostics"' in html
+        assert "autopack:subviewchange" in navigation
+        assert ".subnav-button[aria-selected=\"true\"]" in styles
+    finally:
+        server.shutdown()
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()
+        thread.join(timeout=3)
