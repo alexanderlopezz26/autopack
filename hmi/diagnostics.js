@@ -167,6 +167,12 @@
     get("play").textContent = "Reproducir eventos";
   }
 
+  document.addEventListener("autopack:subviewchange", event => {
+    if (event.detail?.group === "diagnostics" && event.detail.target !== "diagnostics-view-replay") {
+      stopPlayback();
+    }
+  });
+
   function signalActive(event, key) {
     if (key.startsWith("IR")) return event.sensors[key] < 400;
     if (key === "SP") return event.sensors.SP >= selected.recipe.umbral_presion;
