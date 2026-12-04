@@ -27,7 +27,8 @@
   let selected = null;
   let pendingStart = null;
   let busy = false;
-  let playback = null;
+  let playbackFrame = null;
+  let isPlaying = false;
   let frameIndex = -1;
 
   async function request(path = "", data) {
@@ -37,9 +38,17 @@
       body: data instanceof File ? data : data ? JSON.stringify(data) : undefined,
       signal: AbortSignal.timeout(8000),
     });
-    const result = await response.json();
+    const body = await response.text();
+    let result;
+    try {
+      result = body ? JSON.parse(body) : {};
+    } catch {
+      throw new Error(response.ok
+        ? "El banco devolvió una respuesta que no se pudo interpretar."
+        : `Servicio de diagnóstico no disponible (HTTP ${response.status}).`);
+    }
     if (!response.ok) {
-      const error = new Error(result.error);
+      const error = new Error(result.error || `Servicio de diagnóstico no disponible (HTTP ${response.status}).`);
       error.status = response.status;
       throw error;
     }
@@ -162,13 +171,15 @@
   }
 
   function stopPlayback() {
-    cancelAnimationFrame(playback);
-    playback = null;
+    if (playbackFrame !== null) cancelAnimationFrame(playbackFrame);
+    playbackFrame = null;
+    isPlaying = false;
     get("play").textContent = "Reproducir eventos";
+    get("play").setAttribute("aria-pressed", "false");
   }
 
   document.addEventListener("autopack:subviewchange", event => {
-    if (event.detail?.group === "diagnostics" && event.detail.target !== "diagnostics-view-replay") {
+    if (event.detail?.group === "diagnostics" && event.detail.target !== "diagnostics-view-bench") {
       stopPlayback();
     }
   });
@@ -176,6 +187,7 @@
   function signalActive(event, key) {
     if (key.startsWith("IR")) return event.sensors[key] < 400;
     if (key === "SP") return event.sensors.SP >= selected.recipe.umbral_presion;
+    if (key === "S1") return event.actuators.S1 === "CERRADO";
     return !["DETENIDO", "RETENIDO"].includes(event.actuators[key]);
   }
 
@@ -234,8 +246,13 @@
       label.textContent = `${key} · ${name}`;
       const reading = document.createElement("span");
       const value = event.sensors[key];
-      reading.textContent = value === undefined ? event.actuators[key]
-        : `${state === "on" ? "Activo" : "Inactivo"} · ${value} ADC`;
+      if (value === undefined) {
+        reading.textContent = key === "S1"
+          ? `${event.actuators[key] === "CERRADO" ? "Cerrada" : "Abierta"} · ${state === "on" ? "activa" : "inactiva"}`
+          : event.actuators[key] ?? "Sin lectura";
+      } else {
+        reading.textContent = `${state === "on" ? "Activo" : "Inactivo"} · ${value} ADC`;
+      }
       if (key === alarm?.component) reading.textContent += " · Alarma";
       item.append(label, reading);
       return item;
@@ -313,11 +330,11 @@
     get("cursor").setAttribute("x2", x);
     const event = events[index];
     get("position").setAttribute("aria-valuetext", `${formatSeconds.format(time)} segundos, ${stages[event.stage] ?? event.stage}`);
+    get("previous").disabled = index === 0;
+    get("next").disabled = index === events.length - 1;
     if (index === frameIndex) return;
     frameIndex = index;
-    get("event").textContent = `Evento ${event.sequence} de ${selected.events.length} · ${event.seconds} s · ${event.stage}`;
-    get("previous").setAttribute("aria-disabled", String(index === 0));
-    get("next").setAttribute("aria-disabled", String(index === events.length - 1));
+    get("event").textContent = `Evento ${event.sequence} de ${selected.events.length} · ${formatSeconds.format(event.seconds)} s · ${stages[event.stage] ?? event.stage}`;
     renderMachine(event, index === events.length - 1 ? selected.alarm : null);
     const messages = event.stage_elapsed === undefined ? event.messages : [
       ...event.messages,
@@ -328,25 +345,49 @@
 
   function showCycle(cycle) {
     stopPlayback();
-    selected = cycle;
-    get("replay").hidden = !cycle;
-    get("frame").hidden = !cycle;
-    if (!cycle) {
+    const hasEvents = Boolean(cycle && Array.isArray(cycle.events) && cycle.events.length);
+    selected = hasEvents ? cycle : null;
+    get("replay").hidden = false;
+    get("replay-controls").hidden = !hasEvents;
+    get("replay-empty").hidden = hasEvents;
+    get("frame").hidden = !hasEvents;
+    frameIndex = -1;
+
+    if (!hasEvents) {
+      get("replay-empty").textContent = cycle
+        ? "El ciclo seleccionado no contiene eventos reproducibles. Actualiza el registro o selecciona otro ciclo."
+        : "Ejecuta un escenario en el banco o selecciona un ciclo registrado. Aquí aparecerá su reproducción con el esquema de la estación, la gráfica de señales y el registro de eventos.";
       get("cycle").textContent = "Selecciona o ejecuta un ciclo.";
       get("stage").textContent = "Sin ciclo";
       delete get("stage").dataset.severity;
       get("machine-desc").textContent = "Estación sin ciclo seleccionado.";
+      get("play").disabled = true;
+      get("previous").disabled = true;
+      get("next").disabled = true;
+      get("position").disabled = true;
+      get("clock").textContent = "—";
+      get("event").textContent = "";
+      get("history-alarm").textContent = "";
+      get("messages").replaceChildren();
+      get("signals").replaceChildren();
+      get("traces").replaceChildren();
       for (const group of get("machine").querySelectorAll("[data-machine]")) {
         for (const key of ["state", "fault", "command"]) delete group.dataset[key];
       }
       for (const part of ["travel", "box", "lift", "turn"]) get(part).setAttribute("visibility", "hidden");
+      get("position").value = 0;
+      get("position").min = 0;
+      get("position").max = 0;
+      get("cursor").setAttribute("x1", plot.left);
+      get("cursor").setAttribute("x2", plot.left);
       return;
     }
+
     const custom = cycle.scenario === "custom";
     get("history").value = cycle.id ?? "";
     const title = custom ? "Vista previa sin guardar" : overview.scenarios[cycle.scenario];
     const outcome = outcomes[cycle.outcome] ?? `Secuencia agotada en ${cycle.outcome}`;
-    get("cycle").textContent = `${title} · ${outcome} · ${cycle.seconds} s simulados`;
+    get("cycle").textContent = `${title} · ${outcome} · ${formatSeconds.format(cycle.seconds)} s simulados`;
     if (custom) {
       const alarm = cycle.alarm;
       get("history-alarm").textContent = [
@@ -354,13 +395,16 @@
         cycle.ignored_samples ? `Muestras posteriores al estado terminal: ${cycle.ignored_samples}` : null,
       ].filter(Boolean).join(" · ");
     } else get("history-alarm").textContent = cycle.alarm ? [
-      alarmText(cycle.alarm), new Date(cycle.alarm.raised_at).toLocaleString(),
-      ...cycle.recovery_log.map(entry => `${actions[entry.action]} · ${new Date(entry.at).toLocaleString()}`),
-    ].join(" · ") : "Sin alarma";
-    get("position").min = custom ? cycle.events[0].seconds : 0;
-    get("position").max = cycle.seconds;
+      alarmText(cycle.alarm), cycle.alarm.raised_at ? new Date(cycle.alarm.raised_at).toLocaleString() : null,
+      ...(cycle.recovery_log ?? []).map(entry => `${actions[entry.action]} · ${new Date(entry.at).toLocaleString()}`),
+    ].filter(Boolean).join(" · ") : "Sin alarma";
+
+    const firstEventTime = cycle.events[0].seconds;
+    get("position").min = custom ? firstEventTime : Math.min(0, firstEventTime);
+    get("position").max = Math.max(cycle.seconds, firstEventTime);
+    get("position").disabled = false;
+    get("play").disabled = cycle.events.length < 2 || cycle.seconds <= firstEventTime;
     drawTimeline();
-    frameIndex = -1;
     setTime(cycle.alarm ? cycle.seconds : Number(get("position").min));
   }
 
@@ -385,6 +429,7 @@
       }
       pendingStart = null;
       await refresh(cycle);
+      return get("replay");
     });
   });
   get("preview-form").addEventListener("submit", event => {
@@ -398,7 +443,7 @@
     }
     perform(async () => {
       showCycle(await request("/preview", file));
-      return get("position");
+      return get("replay");
     });
   });
   get("recovery").addEventListener("click", () => perform(async () => {
@@ -410,6 +455,7 @@
   get("history").addEventListener("change", () => perform(async () => {
     try {
       showCycle(await request(`/cycles/${get("history").value}`));
+      return get("replay");
     } catch (error) {
       get("history").value = selected?.id ?? "";
       throw error;
@@ -420,6 +466,7 @@
     setTime(Number(get("position").value));
   });
   function stepEvent(offset) {
+    if (!selected) return;
     stopPlayback();
     const index = frameIndex + offset;
     if (selected.events[index]) setTime(selected.events[index].seconds, index);
@@ -427,32 +474,46 @@
   get("previous").addEventListener("click", () => stepEvent(-1));
   get("next").addEventListener("click", () => stepEvent(1));
   get("timeline").addEventListener("click", event => {
+    if (!selected) return;
     stopPlayback();
     const chart = get("timeline");
-    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(chart.getScreenCTM().inverse());
+    const matrix = chart.getScreenCTM();
+    if (!matrix) return;
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
     setTime(selected.seconds * (point.x - plot.left) / (plot.right - plot.left));
   });
   get("play").addEventListener("click", () => {
-    if (playback) {
+    if (!selected || !selected.events.length) return;
+    if (isPlaying) {
       stopPlayback();
       return;
     }
     let time = Number(get("position").value);
-    if (time === selected.seconds) time = Number(get("position").min);
+    if (time >= selected.seconds) time = Number(get("position").min);
     setTime(time);
+    isPlaying = true;
     get("play").textContent = "Pausar reproducción";
+    get("play").setAttribute("aria-pressed", "true");
     let previousFrame = null;
     const advance = stamp => {
+      playbackFrame = null;
+      if (!isPlaying) return;
       if (get("view").hidden || time >= selected.seconds) {
         stopPlayback();
         return;
       }
-      if (previousFrame !== null) time += (stamp - previousFrame) * Number(get("speed").value) / 1000;
+      if (previousFrame !== null) {
+        time += (stamp - previousFrame) * Number(get("speed").value) / 1000;
+      }
       previousFrame = stamp;
-      setTime(time);
-      playback = requestAnimationFrame(advance);
+      setTime(Math.min(time, selected.seconds));
+      if (time >= selected.seconds) {
+        stopPlayback();
+        return;
+      }
+      playbackFrame = requestAnimationFrame(advance);
     };
-    playback = requestAnimationFrame(advance);
+    playbackFrame = requestAnimationFrame(advance);
   });
   get("tab").addEventListener("click", () => perform(() => refresh()));
   if (new URLSearchParams(location.search).get("vista") === "diagnostics") get("tab").click();

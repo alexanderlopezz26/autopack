@@ -135,7 +135,13 @@ def test_diagnostics_http_remains_isolated_from_live_runtime(tmp_path):
             request("/api/diagnostics/cycles/invalid")
         assert invalid.value.code == 400
         assert request("/api/diagnostics/cycles/" + fault["id"]) == fault
-        assert b"diagnostics-tab" in request("/")
+        html = request("/").decode("utf-8")
+        assert html.index('class="diagnostics-workspace"') < html.index('id="diagnostics-replay"')
+        assert html.index('id="diagnostics-replay"') < html.index('id="diagnostics-view-metrics"')
+        assert 'id="diagnostics-replay-empty"' in html
+        assert 'id="diagnostics-replay-controls"' in html
+        assert 'id="diagnostics-tab-replay"' not in html
+        assert 'id="diagnostics-view-replay"' not in html
         assert b"Static relationships" in request("/architecture")
         assert b"class Controlador" in request("/autopack/controlador.py")
         assert request("/api/estado") == before
@@ -154,3 +160,20 @@ def test_diagnostics_http_remains_isolated_from_live_runtime(tmp_path):
         with lock:
             live.cerrar()
         server.server_close()
+
+
+def test_normal_diagnostic_trace_contains_replayable_sensor_and_actuator_frames():
+    result = run_scenario(leer_configuracion(RECIPE), "normal")
+    events = result["events"]
+    assert len(events) > 2
+    assert [event["sequence"] for event in events] == list(range(1, len(events) + 1))
+    assert all(set(event["sensors"]) >= {"IR1", "IR2", "IR6", "IR7", "SP"} for event in events)
+    assert all(set(event["actuators"]) >= {"MB", "AL", "ME", "ST", "S1", "HN"} for event in events)
+    assert any(
+        previous["sensors"] != following["sensors"]
+        for previous, following in zip(events, events[1:])
+    )
+    assert any(
+        previous["actuators"] != following["actuators"]
+        for previous, following in zip(events, events[1:])
+    )

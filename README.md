@@ -20,11 +20,11 @@ py -3.15 -m venv .venv-core
 .\.venv-core\Scripts\python.exe servidor_hmi.py --puerto 8876 --registros .autopack-local/demo-hmi
 ```
 
-Open [the local HMI](http://127.0.0.1:8876). Select **Simular CSV** with the webcam off to process the three example boxes. Keep the HMI open during the run so it maintains the controller heartbeat. The terminal executes the same state machine with a simulated clock and finishes without waiting for wall time. Use `--boxes` to point the terminal at another single-column `color` CSV. The default recipe is in `datos/simulacion_hmi.csv`.
+Open [the local HMI](http://127.0.0.1:8876). In **Proceso**, expand **Recorrido guiado de una caja** to follow the six stages without sending commands to the controller. To run the software simulation, select **Simular CSV** with the webcam off to process the three example boxes. Keep the HMI open during the run so it maintains the controller heartbeat. The terminal executes the same state machine with a simulated clock and finishes without waiting for wall time. Use `--boxes` to point the terminal at another single-column `color` CSV. The default recipe is in `datos/simulacion_hmi.csv`.
 
 For the pinned core environment, NumPy sets the package metadata floor at Python 3.12. The pinned distributions publish compatible wheels for standard CPython 3.12–3.15 on Windows x64 and Linux x86-64 with glibc 2.28. Windows 3.15.2 has runtime evidence. The other combinations are candidates based on package metadata and wheel tags, pending installation and runtime tests. For the legacy H5 environment, use a separate Python 3.11 environment for TensorFlow 2.15.1. [CPython maintenance schedule](https://devguide.python.org/versions/) · [NumPy release files](https://pypi.org/project/numpy/2.5.5/#files) · [TensorFlow release files](https://pypi.org/project/tensorflow/2.15.1/#files)
 
-After installing the core environment, you can also double-click `iniciar_hmi.bat` to open **Operaciones** on an available local port. Select **Ejecutar demo de inspección** to inspect four synthetic images and see how the controller handles each box. Select **Proceso** to open the interactive simulator.
+After installing the core environment, you can also double-click `iniciar_hmi.bat` to open **Operaciones** on an available local port. Open **Operaciones → Inspección**; **Diagnóstico visual de cajas** loads four synthetic images automatically (correcta, ausente, desplazada e inclinada) and shows the detector result and simulated controller outcome. Use **Volver a ejecutar** to repeat it. If the panel cannot load the images, start the HMI with the `.venv-core` environment so OpenCV is available. Select **Proceso** to open the interactive simulator.
 
 ### Run your own batch in the HMI
 
@@ -37,6 +37,18 @@ Set-Content -Encoding utf8 .autopack-local/green-batch.csv -Value 'color','verde
 ```
 
 In **Proceso**, turn the webcam off and select **Simular CSV**. When the cycle finishes, the inventory in `green-run/inventario.csv` gains one green box. The HMI reads both input files each time you start a batch. If it reports an invalid CSV, correct the file and select **Simular CSV** again. Stop the server with Ctrl+C. To run the same batch from the terminal, pass the same `--boxes` and `--config` to `main.py` and use `--records` for its output directory.
+
+
+
+En **Diagnóstico → Banco**, ejecuta un escenario o selecciona un ciclo registrado. La sección **Reproducción de eventos y señales** aparece directamente debajo del esquema de la estación y permite pausar, avanzar por eventos, cambiar la velocidad y recorrer el tiempo. La caja, los sensores y actuadores resaltan sus estados registrados; la gráfica y los mensajes se actualizan al avanzar. Es una reproducción de solo lectura, separada del control en vivo.
+
+## CI (integración continua)
+
+GitHub Actions ejecuta **AutoPack CI** en cada pull request hacia `main`, en cada actualización de `main` y bajo solicitud manual. El flujo instala las dependencias fijadas, comprueba `pip`, compila el código Python, valida la sintaxis de los scripts JavaScript de la HMI, ejecuta `pytest` y realiza una ejecución de humo del simulador CSV.
+
+El CI verifica el software y sus rutas HTTP con fixtures locales. No sustituye la aceptación del ESP32 físico, la webcam en el entorno real ni la evaluación independiente de imágenes de cajas.
+
+Consulta [el registro de aceptación UX/UI](docs/ui-ux-acceptance.md) y el [sistema visual](DESIGN.md) para conocer los criterios aplicados a la HMI.
 
 ## Run the diagnostic lab
 

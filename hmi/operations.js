@@ -35,9 +35,16 @@
   const inspections = {accept: "Conforme", reject: "Defecto detectado", review: "Requiere revisión"};
 
   async function read(url, options) {
-    const response = await fetch(url, options);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Servicio no disponible.");
+    const response = await fetch(url, {...options, signal: options?.signal ?? AbortSignal.timeout(10000)});
+    const body = await response.text();
+    let data;
+    try {
+      data = body ? JSON.parse(body) : {};
+    } catch {
+      throw new Error(response.ok ? "El servicio devolvió una respuesta que no se pudo interpretar."
+        : `Servicio no disponible (HTTP ${response.status}).`);
+    }
+    if (!response.ok) throw new Error(data.error || `Servicio no disponible (HTTP ${response.status}).`);
     return data;
   }
 
@@ -293,46 +300,91 @@
     }
   });
 
+  const outcomeLabels = {completed:"Conforme",rejected:"No conforme",review:"Requiere revisión",aborted:"Interrumpida"};
+  let demoLoaded=false;
+  let demoLoading=null;
+
   function sampleCard(sample) {
-    const card = document.createElement("article");
-    card.className = "quality-sample";
-    const image = document.createElement("img");
-    image.src = `data:image/png;base64,${sample.png}`;
-    image.alt = sampleNames[sample.id];
-    image.width = 320;
-    image.height = 240;
-    const title = document.createElement("h3");
-    title.textContent = sampleNames[sample.id];
-    const result = document.createElement("strong");
-    result.dataset.outcome = sample.outcome;
-    result.textContent = `Caja ${outcomes[sample.outcome]}`;
-    const detail = document.createElement("p");
-    detail.textContent = `${reasons[sample.inspection.reason]} · ${sample.simulated_seconds.toFixed(1)} s simulados`;
-    card.append(image, title, result, detail);
+    const card=document.createElement("article");
+    card.className="quality-sample";
+    card.dataset.outcome=sample.outcome;
+    const image=document.createElement("img");
+    image.src=`data:image/png;base64,${sample.png}`;
+    image.alt=`Imagen sintética: ${sampleNames[sample.id] || "muestra"}`;
+    image.width=320; image.height=240; image.loading="lazy"; image.decoding="async";
+    const content=document.createElement("div");
+    content.className="quality-sample-content";
+    const title=document.createElement("h3");
+    title.textContent=sampleNames[sample.id] || "Muestra sin nombre";
+    const result=document.createElement("strong");
+    result.className="quality-sample-result";
+    result.dataset.outcome=sample.outcome;
+    result.textContent=outcomeLabels[sample.outcome] || "Resultado no reconocido";
+    const detail=document.createElement("p");
+    detail.textContent=reasons[sample.inspection.reason] || sample.inspection.reason || "Sin detalle";
+    const meta=document.createElement("small");
+    meta.textContent=`Color detectado: ${sample.inspection.color || "sin color"} · ${Number(sample.simulated_seconds).toFixed(1)} s simulados`;
+    content.append(title,result,detail,meta);
+    card.append(image,content);
     return card;
   }
 
-  demoButton.addEventListener("click", async () => {
-    demoButton.disabled = true;
-    demoStatus.textContent = "Inspeccionando las cuatro muestras…";
-    demoResults.replaceChildren();
-    try {
-      const {samples} = await read("/api/quality/demo");
-      const completed = samples.filter(sample => sample.outcome === "completed").length;
-      const rejected = samples.filter(sample => sample.outcome === "rejected").length;
-      demoResults.replaceChildren(...samples.map(sampleCard));
-      demoStatus.textContent = `${completed} completadas · ${rejected} rechazadas · ${samples.length} muestras sintéticas`;
-    } catch (error) {
-      demoStatus.textContent = error instanceof TypeError ? "No hay conexión con AutoPack." : error.message;
-    } finally {
-      demoButton.disabled = false;
-    }
+  async function loadQualityDemo(force=false) {
+    if(demoLoading) return demoLoading;
+    if(demoLoaded && !force) return true;
+    demoLoading=(async()=>{
+      demoButton.disabled=true;
+      demoButton.textContent="Inspeccionando…";
+      demoStatus.textContent="Generando cuatro imágenes y ejecutando el detector…";
+      demoResults.setAttribute("aria-busy","true");
+      try {
+        const result=await read("/api/quality/demo");
+        const samples=result.samples;
+        if(!Array.isArray(samples) || samples.length!==4 || samples.some(sample=>
+          !sample || typeof sample.png!=="string" || !sample.inspection || !sample.inspection.reason
+          || !Number.isFinite(Number(sample.simulated_seconds)))) {
+          throw new Error("La demo respondió, pero no entregó las cuatro imágenes y resultados esperados.");
+        }
+        const expected=["correct","missing","shifted","tilted"];
+        if(expected.some(id=>!samples.some(sample=>sample.id===id))) {
+          throw new Error("La demo no contiene todas las muestras de diagnóstico.");
+        }
+        demoResults.replaceChildren(...samples.map(sampleCard));
+        const completed=samples.filter(sample=>sample.outcome==="completed").length;
+        const rejected=samples.filter(sample=>sample.outcome==="rejected").length;
+        const review=samples.filter(sample=>sample.outcome==="review").length;
+        demoStatus.textContent=`${completed} conformes · ${rejected} no conformes · ${review} en revisión · ${samples.length} muestras`;
+        demoLoaded=true;
+        demoResults.dataset.state="ready";
+        return true;
+      } catch(error) {
+        demoStatus.textContent=`No se pudo cargar el diagnóstico: ${error.message} Puedes volver a intentarlo.`;
+        demoResults.dataset.state="error";
+        if(!demoLoaded) {
+          const placeholder=document.createElement("p");
+          placeholder.className="quality-demo-placeholder";
+          placeholder.textContent="No hay resultados disponibles. Revisa que AutoPack se haya iniciado con el entorno .venv-core y vuelve a ejecutar la demo.";
+          demoResults.replaceChildren(placeholder);
+        }
+        return false;
+      } finally {
+        demoResults.setAttribute("aria-busy","false");
+        demoButton.disabled=false;
+        demoButton.textContent=demoLoaded?"Volver a ejecutar":"Reintentar diagnóstico";
+        demoLoading=null;
+      }
+    })();
+    return demoLoading;
+  }
+  demoButton.addEventListener("click",()=>loadQualityDemo(true));
+  document.addEventListener("autopack:subviewchange",event=>{
+    if(event.detail?.group==="operations" && event.detail.target==="operations-view-inspection") loadQualityDemo();
   });
 
   document.getElementById("operations-refresh").addEventListener("click", refresh);
   document.getElementById("quality-refresh").addEventListener("click", refresh);
   holdSelect.addEventListener("change", showHold);
   select.addEventListener("change", refresh);
-  tab.addEventListener("click", refresh);
-  if (tab.getAttribute("aria-selected") === "true") refresh();
+  tab.addEventListener("click",()=>{refresh();loadQualityDemo();});
+  if(tab.getAttribute("aria-selected")==="true"){refresh();loadQualityDemo();}
 })();

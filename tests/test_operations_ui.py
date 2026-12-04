@@ -95,7 +95,6 @@ def test_hmi_secondary_navigation_assets_are_served(tmp_path):
             "operations-view-release",
             "operations-view-orders",
             "diagnostics-view-bench",
-            "diagnostics-view-replay",
             "diagnostics-view-metrics",
             "diagnostics-view-lab",
         ):
@@ -103,6 +102,9 @@ def test_hmi_secondary_navigation_assets_are_served(tmp_path):
 
         assert 'data-subview-group="operations"' in html
         assert 'data-subview-group="diagnostics"' in html
+        assert 'id="diagnostics-view-replay"' not in html
+        assert 'id="diagnostics-replay"' in html
+        assert html.index('class="diagnostics-workspace"') < html.index('id="diagnostics-replay"') < html.index('id="diagnostics-view-metrics"')
         assert "autopack:subviewchange" in navigation
         assert ".subnav-button[aria-selected=\"true\"]" in styles
     finally:

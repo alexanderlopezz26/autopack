@@ -25,6 +25,54 @@
   <section class="resumen" aria-label="Resumen del ciclo"><div class="estado-dato"><strong id="estado">Preparando conexión</strong><p id="guia" aria-live="polite">Esperando al controlador…</p><p id="aviso" class="aviso" role="alert" hidden></p></div><div class="dato">Vueltas de emplaye<strong><span id="vueltas">0</span><small> / <span id="objetivo">5</span></small></strong></div><div class="dato">Tiempo del ciclo<strong id="tiempo">00:00.0</strong></div></section>
   <div id="vista-proceso" role="tabpanel" aria-labelledby="pestana-proceso" tabindex="0">
     <section class="proceso" aria-label="Secuencia del proceso"><ol id="pasos"><li data-paso="0"><b>1</b>Transporte</li><li data-paso="1"><b>2</b>Sujeción</li><li data-paso="2"><b>3</b>Colocar film</li><li data-paso="3"><b>4</b>Emplayado</li><li data-paso="4"><b>5</b>Corte</li><li data-paso="5"><b>6</b>Salida</li></ol></section>
+    <details class="walkthrough panel" id="walkthrough">
+      <summary class="walkthrough-summary">
+        <span><strong>Recorrido guiado de una caja</strong><small>Conoce las seis etapas antes de operar la estación</small></span>
+        <span class="walkthrough-disclosure" aria-hidden="true">+</span>
+      </summary>
+      <div class="walkthrough-content">
+        <div class="walkthrough-progress"><span id="walkthrough-step-count">Paso 1 de 6</span><progress id="walkthrough-progress-value" max="6" value="1" aria-label="Progreso del recorrido guiado"></progress></div>
+        <div class="walkthrough-layout">
+          <div class="walkthrough-visual" role="region" aria-label="Esquema del recorrido de la caja">
+            <svg viewBox="0 0 960 220" role="img" aria-labelledby="walkthrough-svg-title walkthrough-svg-desc">
+              <title id="walkthrough-svg-title">Recorrido de una caja por la estación</title>
+              <desc id="walkthrough-svg-desc">La caja avanza desde la entrada por inspección, sujeción, emplayado y corte hasta la salida.</desc>
+              <defs><pattern id="walkthrough-rollers" width="28" height="22" patternUnits="userSpaceOnUse"><circle cx="14" cy="11" r="4"/></pattern></defs>
+              <path class="walkthrough-track" d="M48 126H912"/>
+              <rect class="walkthrough-conveyor" x="46" y="130" width="868" height="28" rx="8"/>
+              <rect class="walkthrough-roller-pattern" x="54" y="132" width="852" height="24" rx="6" fill="url(#walkthrough-rollers)"/>
+              <g class="walkthrough-stations" aria-hidden="true">
+                <g data-walkthrough-marker="0"><circle cx="80" cy="126" r="16"/><text x="80" y="77">Entrada</text><text x="80" y="101">IR1</text></g>
+                <g data-walkthrough-marker="1"><circle cx="240" cy="126" r="16"/><text x="240" y="77">Centrado</text><text x="240" y="101">IR2</text></g>
+                <g data-walkthrough-marker="2"><circle cx="400" cy="126" r="16"/><text x="400" y="77">Sujeción</text><text x="400" y="101">SP · AL</text></g>
+                <g data-walkthrough-marker="3"><circle cx="560" cy="126" r="16"/><text x="560" y="77">Film</text><text x="560" y="101">ST · S1</text></g>
+                <g data-walkthrough-marker="4"><circle cx="720" cy="126" r="16"/><text x="720" y="77">Corte</text><text x="720" y="101">S1 · HN</text></g>
+                <g data-walkthrough-marker="5"><circle cx="880" cy="126" r="16"/><text x="880" y="77">Salida</text><text x="880" y="101">IR6</text></g>
+              </g>
+              <g id="walkthrough-box" class="walkthrough-box" transform="translate(80 126)" aria-hidden="true">
+                <path d="M-24-32l12-9h36l-12 9z"/><rect x="-24" y="-32" width="48" height="32" rx="3"/><path class="walkthrough-box-label" d="M-13-25h26v17h-26z"/>
+              </g>
+              <path class="walkthrough-direction" d="M76 184H884m-12-8 12 8-12 8"/>
+              <text class="walkthrough-direction-label" x="480" y="207" text-anchor="middle">Flujo de material · entrada → salida</text>
+            </svg>
+          </div>
+          <div class="walkthrough-copy">
+            <p class="walkthrough-eyebrow" id="walkthrough-phase">Recepción</p>
+            <h3 id="walkthrough-title">1. Transporte de entrada</h3>
+            <p id="walkthrough-detail">IR1 detecta la caja y la banda MB la traslada hacia la estación. IR2 confirma que llegó al punto de centrado.</p>
+            <div class="walkthrough-signal-heading">Señales y actuadores</div>
+            <ul id="walkthrough-signals"><li>IR1 · detección de entrada</li><li>MB · banda transportadora</li><li>IR2 · confirmación de centrado</li></ul>
+          </div>
+        </div>
+        <div class="walkthrough-actions">
+          <button type="button" id="walkthrough-previous" class="boton secundario" disabled>Anterior</button>
+          <button type="button" id="walkthrough-next" class="boton inicio">Siguiente paso</button>
+          <button type="button" id="walkthrough-reset" class="boton secundario">Reiniciar</button>
+          <p id="walkthrough-status" role="status" aria-live="polite">Recorrido explicativo. No envía órdenes al controlador ni al prototipo.</p>
+        </div>
+        <p class="walkthrough-disclaimer">Vista didáctica: las posiciones son esquemáticas y no representan medidas físicas ni sustituyen las confirmaciones de los sensores.</p>
+      </div>
+    </details>
     <div class="paneles"><section class="panel sensores" aria-labelledby="titulo-sensores">
         <div class="panel-cabecera"><h2 id="titulo-sensores">Sensores</h2><span>Entradas</span></div>
         <p class="ayuda">Mantén pulsado para detectar · IR7: 0.2 s entre pulsos.</p>
@@ -77,12 +125,18 @@
     </nav>
     <div class="subview-stack">
       <section id="operations-view-inspection" class="subview" role="tabpanel" aria-labelledby="operations-tab-inspection" tabindex="0">
-    <section class="panel operations-panel" aria-labelledby="quality-demo-title">
-      <h2 id="quality-demo-title">Inspección de etiquetas</h2>
-      <p class="operations-help">Prueba cuatro imágenes sintéticas con el detector y el controlador de AutoPack. La demo funciona sin webcam ni PostgreSQL.</p>
-      <button type="button" id="quality-demo-run" class="boton inicio">Ejecutar demo de inspección</button>
-      <p id="quality-demo-status" role="status"></p>
-      <div class="quality-samples" id="quality-demo-results"></div>
+    <section class="panel operations-panel quality-demo-panel" aria-labelledby="quality-demo-title">
+      <header class="quality-demo-header">
+        <div><span class="sobrelinea">Visión artificial · pruebas controladas</span><h2 id="quality-demo-title">Diagnóstico visual de cajas</h2></div>
+        <span class="quality-demo-tag">4 muestras sintéticas</span>
+      </header>
+      <p class="operations-help">Comprueba una etiqueta correcta y tres defectos conocidos. La inspección se ejecuta automáticamente al abrir esta sección; no necesita webcam ni PostgreSQL.</p>
+      <div class="quality-demo-toolbar">
+        <p id="quality-demo-status" role="status" aria-live="polite">Preparando las muestras de inspección…</p>
+        <button type="button" id="quality-demo-run" class="boton secundario">Volver a ejecutar</button>
+      </div>
+      <div class="quality-samples" id="quality-demo-results" aria-live="polite" aria-busy="true"><p class="quality-demo-placeholder">Generando imágenes y contrastando cada caja con el controlador…</p></div>
+      <p class="quality-demo-footnote">Los resultados proceden de imágenes sintéticas reproducibles. No representan una medición de precisión en cámara real.</p>
     </section>
       </section>
       <section id="operations-view-quality" class="subview" role="tabpanel" aria-labelledby="operations-tab-quality" tabindex="0" hidden>
@@ -167,7 +221,6 @@
   <section id="diagnostics-view" role="tabpanel" aria-labelledby="diagnostics-tab" tabindex="0" hidden>
     <nav class="subnav" role="tablist" aria-label="Secciones de diagnóstico">
       <button type="button" id="diagnostics-tab-bench" class="subnav-button" role="tab" aria-selected="true" aria-controls="diagnostics-view-bench" data-subview-group="diagnostics" data-subview-target="diagnostics-view-bench">Banco</button>
-      <button type="button" id="diagnostics-tab-replay" class="subnav-button" role="tab" aria-selected="false" aria-controls="diagnostics-view-replay" data-subview-group="diagnostics" data-subview-target="diagnostics-view-replay" tabindex="-1">Reproducción</button>
       <button type="button" id="diagnostics-tab-metrics" class="subnav-button" role="tab" aria-selected="false" aria-controls="diagnostics-view-metrics" data-subview-group="diagnostics" data-subview-target="diagnostics-view-metrics" tabindex="-1">Indicadores</button>
       <button type="button" id="diagnostics-tab-lab" class="subnav-button" role="tab" aria-selected="false" aria-controls="diagnostics-view-lab" data-subview-group="diagnostics" data-subview-target="diagnostics-view-lab" tabindex="-1">Laboratorio</button>
     </nav>
@@ -242,34 +295,38 @@
         </div>
       </section>
     </div>
+      <section class="panel diagnostics-panel" id="diagnostics-replay" aria-labelledby="diagnostics-history-title" tabindex="-1">
+        <header>
+          <div><h2 id="diagnostics-history-title">Reproducción de eventos y señales</h2>
+          <p class="diagnostics-note">Reproduce debajo de la estación el recorrido de la caja, sensores, actuadores y alarmas · solo lectura</p></div>
+        </header>
+        <p id="diagnostics-replay-empty" class="diagnostics-replay-empty">Ejecuta un escenario en el banco o selecciona un ciclo registrado. Aquí aparecerá su reproducción con el esquema de la estación, la gráfica de señales y el registro de eventos.</p>
+        <div id="diagnostics-replay-controls" hidden>
+          <div class="diagnostics-playback">
+            <button type="button" class="boton inicio" id="diagnostics-play" aria-pressed="false" disabled>Reproducir eventos</button>
+            <button type="button" class="boton secundario" id="diagnostics-previous" disabled>Anterior</button>
+            <button type="button" class="boton secundario" id="diagnostics-next" disabled>Siguiente</button>
+            <label for="diagnostics-speed">Velocidad</label>
+            <select id="diagnostics-speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+          </div>
+          <div class="diagnostics-scrubber">
+            <label for="diagnostics-position">Tiempo en el ciclo</label>
+            <input id="diagnostics-position" type="range" min="0" value="0" max="0" step="any" disabled>
+            <output id="diagnostics-clock" for="diagnostics-position">—</output>
+          </div>
+          <p id="diagnostics-event" role="status" aria-live="polite"></p>
+          <div class="diagnostics-chart-scroll" tabindex="0" role="region" aria-label="Diagrama de señales con desplazamiento horizontal">
+            <svg id="diagnostics-timeline" viewBox="0 0 810 320" role="img" aria-labelledby="diagnostics-timeline-title">
+              <title id="diagnostics-timeline-title">Señales digitales registradas, etapas y marcador de alarma</title>
+              <g id="diagnostics-traces"></g>
+              <line id="diagnostics-cursor" y1="13" y2="286"/>
+            </svg>
+          </div>
+          <p class="diagnostics-note">Nivel alto indica detección, presión en umbral u orden del actuador según el carril. Selecciona un tiempo en la gráfica o con el deslizador.</p>
+          <p id="diagnostics-history-alarm"></p>
+          <ul id="diagnostics-messages"></ul>
+        </div>
       </section>
-      <section id="diagnostics-view-replay" class="subview diagnostics-subview" role="tabpanel" aria-labelledby="diagnostics-tab-replay" tabindex="0" hidden>
-    <section class="panel diagnostics-panel" id="diagnostics-replay" aria-labelledby="diagnostics-history-title" hidden>
-      <header><h2 id="diagnostics-history-title">Reproducción de señales</h2><p class="diagnostics-note">Solo lectura · segundos simulados</p></header>
-      <div class="diagnostics-playback">
-        <button type="button" class="boton inicio" id="diagnostics-play">Reproducir eventos</button>
-        <button type="button" class="boton secundario" id="diagnostics-previous">Anterior</button>
-        <button type="button" class="boton secundario" id="diagnostics-next">Siguiente</button>
-        <label for="diagnostics-speed">Velocidad</label>
-        <select id="diagnostics-speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
-      </div>
-      <div class="diagnostics-scrubber">
-        <label for="diagnostics-position">Tiempo en el ciclo</label>
-        <input id="diagnostics-position" type="range" min="0" value="0" max="0" step="any">
-        <output id="diagnostics-clock" for="diagnostics-position"></output>
-      </div>
-      <p id="diagnostics-event"></p>
-      <div class="diagnostics-chart-scroll" tabindex="0" role="region" aria-label="Diagrama de señales con desplazamiento horizontal">
-        <svg id="diagnostics-timeline" viewBox="0 0 810 320" role="img" aria-labelledby="diagnostics-timeline-title">
-          <title id="diagnostics-timeline-title">Señales digitales registradas, etapas y marcador de alarma</title>
-          <g id="diagnostics-traces"></g>
-          <line id="diagnostics-cursor" y1="13" y2="286"/>
-        </svg>
-      </div>
-      <p class="diagnostics-note">Nivel alto indica detección, presión en umbral u orden del actuador según el carril. Selecciona un tiempo en la gráfica o con el deslizador.</p>
-      <p id="diagnostics-history-alarm"></p>
-      <ul id="diagnostics-messages"></ul>
-    </section>
       </section>
       <section id="diagnostics-view-metrics" class="subview diagnostics-subview" role="tabpanel" aria-labelledby="diagnostics-tab-metrics" tabindex="0" hidden>
     <section class="panel diagnostics-panel" aria-labelledby="diagnostics-metrics-title">
@@ -315,4 +372,4 @@
       </section>
     </div>
   </section>
-</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script><script src="/walkthrough.js"></script></body></html>
