@@ -258,6 +258,7 @@ function mostrar(datos) {
     $("#etiqueta").value = entradas.etiqueta;
   }
   ultimo = datos;
+  document.dispatchEvent(new CustomEvent("autopack:statechange", {detail: datos}));
   mostrarContexto(datos);
   const ajeno = datos.propietario && datos.propietario !== cliente;
   $("#conexion").textContent = ajeno ? "Otra pestaña controla" : "Controlador conectado";

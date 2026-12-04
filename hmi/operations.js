@@ -194,6 +194,7 @@
   const demoButton = document.getElementById("quality-demo-run");
   const demoStatus = document.getElementById("quality-demo-status");
   const demoResults = document.getElementById("quality-demo-results");
+  const demoSummary = document.getElementById("quality-demo-summary");
   const sampleNames = {
     correct: "Etiqueta centrada", missing: "Etiqueta ausente",
     shifted: "Etiqueta desplazada", tilted: "Etiqueta inclinada",
@@ -322,8 +323,13 @@
     result.textContent=outcomeLabels[sample.outcome] || "Resultado no reconocido";
     const detail=document.createElement("p");
     detail.textContent=reasons[sample.inspection.reason] || sample.inspection.reason || "Sin detalle";
-    const meta=document.createElement("small");
-    meta.textContent=`Color detectado: ${sample.inspection.color || "sin color"} · ${Number(sample.simulated_seconds).toFixed(1)} s simulados`;
+    const meta=document.createElement("div");
+    meta.className="quality-sample-meta";
+    const color=document.createElement("small");
+    color.textContent=`Color detectado: ${sample.inspection.color || "sin color"}`;
+    const duration=document.createElement("small");
+    duration.textContent=`Duración simulada: ${Number(sample.simulated_seconds).toFixed(1)} s`;
+    meta.append(color,duration);
     content.append(title,result,detail,meta);
     card.append(image,content);
     return card;
@@ -353,17 +359,26 @@
         const completed=samples.filter(sample=>sample.outcome==="completed").length;
         const rejected=samples.filter(sample=>sample.outcome==="rejected").length;
         const review=samples.filter(sample=>sample.outcome==="review").length;
-        demoStatus.textContent=`${completed} conformes · ${rejected} no conformes · ${review} en revisión · ${samples.length} muestras`;
+        const metrics=[["Conformes",completed,"completed"],["No conformes",rejected,"rejected"],["En revisión",review,"review"],["Total de casos",samples.length,"total"]];
+        demoSummary.replaceChildren(...metrics.map(([label,value,state])=>{
+          const item=document.createElement("div"); item.className="quality-demo-metric"; item.dataset.state=state;
+          const number=document.createElement("strong"); number.textContent=String(value);
+          const name=document.createElement("span"); name.textContent=label;
+          item.append(number,name); return item;
+        }));
+        demoSummary.hidden=false;
+        demoStatus.textContent="Inspección finalizada. Consulta el resultado individual de cada caso.";
         demoLoaded=true;
         demoResults.dataset.state="ready";
         return true;
       } catch(error) {
         demoStatus.textContent=`No se pudo cargar el diagnóstico: ${error.message} Puedes volver a intentarlo.`;
         demoResults.dataset.state="error";
+        demoSummary.hidden=true;
         if(!demoLoaded) {
           const placeholder=document.createElement("p");
           placeholder.className="quality-demo-placeholder";
-          placeholder.textContent="No hay resultados disponibles. Revisa que AutoPack se haya iniciado con el entorno .venv-core y vuelve a ejecutar la demo.";
+          placeholder.textContent="No hay resultados disponibles. Inicia AutoPack con su entorno .venv-core y vuelve a ejecutar la demo.";
           demoResults.replaceChildren(placeholder);
         }
         return false;

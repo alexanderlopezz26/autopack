@@ -68,7 +68,12 @@ def test_hmi_serves_guided_walkthrough_and_quality_demo_markup(tmp_path):
         assert "data-walkthrough-marker" in html_content
         assert 'id="walkthrough-previous"' in html_content
         assert 'id="walkthrough-reset"' in html_content
-        assert 'get("previous")' in walkthrough
-        assert 'get("reset")' in walkthrough
+        assert 'id="walkthrough-play"' in html_content
+        assert 'id="walkthrough-sensors"' in html_content
+        assert 'id="walkthrough-actuators"' in html_content
+        assert 'id="quality-demo-summary"' in html_content
+        assert '$("previous")' in walkthrough
+        assert '$("reset")' in walkthrough
+        assert 'autopack:statechange' in walkthrough
     finally:
         _stop_server(server, system, stop, lock, thread)

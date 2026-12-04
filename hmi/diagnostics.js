@@ -192,20 +192,34 @@
   }
 
   function boxLocation(event) {
-    const stage = event.stage;
+    const observedStage = event.stage;
+    const stage = observedStage === "FALLO" && selected.alarm?.stage ? selected.alarm.stage : observedStage;
     if (stage === "FINALIZADO" && signalActive(event, "IR6")) return [649, 214, "Salida confirmada por IR6"];
-    const entry = stage === "CENTRADO" || stage === "FALLO" && ["ESPERA", "CENTRADO"].includes(selected.alarm?.stage);
-    if (entry && signalActive(event, "IR1")) return [113, 214, "Entrada detectada por IR1"];
-    if (stage === "CLASIFICAR" || stage === "ESPERA_SALIDA") return [380, 214, "Centro confirmado por la transición de IR2"];
-    if (["PRESION", "REVISION", "RECHAZADO"].includes(stage)) return [380, 214, "Último hito confirmado: centro"];
-    if (holding.has(stage) && signalActive(event, "SP")) return [380, 196, "Caja sujeta según SP y la secuencia de elevación"];
-    const descriptions = {
-      ESPERA: "En espera de detección de entrada",
-      CENTRADO: "Traslado de entrada a centro, posición intermedia sin medir",
-      BAJADA: "Descenso en curso, pendiente de IR2",
-      SALIDA: "Traslado del centro a la salida, posición intermedia sin medir",
-    };
-    return [null, null, descriptions[stage] ?? "Ubicación sin confirmar"];
+    if (stage === "ESPERA") {
+      return signalActive(event, "IR1")
+        ? [113, 214, "Entrada confirmada por IR1"]
+        : [null, null, "Esperando detección de entrada"];
+    }
+    if (stage === "CENTRADO") {
+      if (signalActive(event, "IR2")) return [297, 214, "Centro confirmado por IR2"];
+      if (signalActive(event, "IR1")) return [205, 214, "Traslado de entrada hacia el centro"];
+      return [250, 214, "Banda en movimiento hacia el centro"];
+    }
+    if (["CLASIFICAR", "PRESION", "REVISION", "RECHAZADO"].includes(stage)) {
+      return [380, 214, stage === "CLASIFICAR" ? "Caja centrada para inspección" : "Caja en posición de emplayado"];
+    }
+    if (holding.has(stage) && signalActive(event, "SP")) {
+      return [380, 196, "Caja elevada y sujeta por presión SP"];
+    }
+    if (["ESPERA_BAJADA", "BAJADA", "ESPERA_SALIDA"].includes(stage)) {
+      return [380, 214, stage === "BAJADA" ? "Descenso hacia la banda" : "Caja preparada para la salida"];
+    }
+    if (stage === "SALIDA") {
+      return signalActive(event, "IR6")
+        ? [649, 214, "Salida detectada por IR6"]
+        : [540, 214, "Traslado hacia la salida"];
+    }
+    return [null, null, "Ubicación sin confirmar"];
   }
 
   function renderMachine(event, alarm) {
@@ -214,6 +228,7 @@
     box.setAttribute("visibility", x === null ? "hidden" : "visible");
     if (x !== null) box.setAttribute("transform", `translate(${x} ${y})`);
     box.dataset.wrapped = String(event.rounds > 0);
+    box.dataset.moving = String(["CENTRADO","SALIDA"].includes(event.stage));
     const travel = get("travel");
     const conveyor = event.actuators.MB === "ENCENDIDO";
     travel.setAttribute("visibility", conveyor ? "visible" : "hidden");
@@ -221,7 +236,9 @@
     const lift = get("lift");
     lift.setAttribute("visibility", ["EXTENDIENDO", "RETRAYENDO"].includes(event.actuators.AL) ? "visible" : "hidden");
     lift.setAttribute("transform", event.actuators.AL === "RETRAYENDO" ? "rotate(180 448 166)" : "");
+    lift.dataset.moving = String(["EXTENDIENDO","RETRAYENDO"].includes(event.actuators.AL));
     get("turn").setAttribute("visibility", event.actuators.ME === "ENCENDIDO" ? "visible" : "hidden");
+    get("turn").dataset.running = String(event.actuators.ME === "ENCENDIDO");
 
     const inspection = event.inspection;
     const classification = inspection ? {review: "requiere revisión", reject: "rechazada", accept: "aceptada"}[inspection.decision]
@@ -260,6 +277,7 @@
     for (const key of ["vision", "input_link"]) {
       const node = get("machine").querySelector(`[data-machine="${key}"]`);
       node.dataset.fault = String(key === alarm?.component);
+      node.dataset.state = String(key === "vision" && Boolean(event.inspection || event.category !== "pendiente"));
     }
     get("signals").replaceChildren(...signals);
   }

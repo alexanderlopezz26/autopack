@@ -5,10 +5,10 @@
   <div><div class="marca"><span class="marca-icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"/></svg></span>AutoPack</div><p class="submarca">Estación de emplayado</p></div>
   <div class="pestanas" role="tablist" aria-label="Vistas de AutoPack">
     <button type="button" id="pestana-proceso" role="tab" aria-selected="true" aria-controls="vista-proceso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>Proceso</button>
-    <button type="button" id="pestana-operaciones" role="tab" aria-selected="false" aria-controls="vista-operations" tabindex="-1">Operaciones</button>
+    <button type="button" id="pestana-operaciones" role="tab" aria-selected="false" aria-controls="vista-operations" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v15H4zM8 3v5m8-5v5M8 11h8M8 15h5"/></svg>Operaciones</button>
     <button type="button" id="pestana-inventario" role="tab" aria-selected="false" aria-controls="vista-inventario" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM3 3h18v3H3zM9 11h6"/></svg>Registro de envíos<span class="nav-conteo" id="conteo-nav">0</span></button>
-    <button type="button" id="pestana-calibracion" role="tab" aria-selected="false" aria-controls="vista-calibracion" tabindex="-1">Calibración</button>
-    <button type="button" id="diagnostics-tab" role="tab" aria-selected="false" aria-controls="diagnostics-view" tabindex="-1">Diagnóstico</button>
+    <button type="button" id="pestana-calibracion" role="tab" aria-selected="false" aria-controls="vista-calibracion" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2.2"/><circle cx="15" cy="12" r="2.2"/><circle cx="11" cy="18" r="2.2"/></svg>Calibración</button>
+    <button type="button" id="diagnostics-tab" role="tab" aria-selected="false" aria-controls="diagnostics-view" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Diagnóstico</button>
   </div>
   <div class="nav-pie"><div class="conexion"><span id="led-conexion" class="led"></span><span id="conexion">Conectando…</span></div></div>
 </aside>
@@ -27,50 +27,122 @@
     <section class="proceso" aria-label="Secuencia del proceso"><ol id="pasos"><li data-paso="0"><b>1</b>Transporte</li><li data-paso="1"><b>2</b>Sujeción</li><li data-paso="2"><b>3</b>Colocar film</li><li data-paso="3"><b>4</b>Emplayado</li><li data-paso="4"><b>5</b>Corte</li><li data-paso="5"><b>6</b>Salida</li></ol></section>
     <details class="walkthrough panel" id="walkthrough">
       <summary class="walkthrough-summary">
-        <span><strong>Recorrido guiado de una caja</strong><small>Conoce las seis etapas antes de operar la estación</small></span>
+        <span><strong>Recorrido guiado de una caja</strong><small>Observa el movimiento, las señales y los actuadores durante las seis etapas</small></span>
         <span class="walkthrough-disclosure" aria-hidden="true">+</span>
       </summary>
       <div class="walkthrough-content">
-        <div class="walkthrough-progress"><span id="walkthrough-step-count">Paso 1 de 6</span><progress id="walkthrough-progress-value" max="6" value="1" aria-label="Progreso del recorrido guiado"></progress></div>
+        <div class="walkthrough-progress">
+          <span id="walkthrough-step-count">Paso 1 de 6</span>
+          <progress id="walkthrough-progress-value" max="6" value="1" aria-label="Progreso del recorrido"></progress>
+          <span id="walkthrough-mode" class="walkthrough-mode">Vista guiada</span>
+        </div>
         <div class="walkthrough-layout">
-          <div class="walkthrough-visual" role="region" aria-label="Esquema del recorrido de la caja">
-            <svg viewBox="0 0 960 220" role="img" aria-labelledby="walkthrough-svg-title walkthrough-svg-desc">
-              <title id="walkthrough-svg-title">Recorrido de una caja por la estación</title>
-              <desc id="walkthrough-svg-desc">La caja avanza desde la entrada por inspección, sujeción, emplayado y corte hasta la salida.</desc>
-              <defs><pattern id="walkthrough-rollers" width="28" height="22" patternUnits="userSpaceOnUse"><circle cx="14" cy="11" r="4"/></pattern></defs>
-              <path class="walkthrough-track" d="M48 126H912"/>
-              <rect class="walkthrough-conveyor" x="46" y="130" width="868" height="28" rx="8"/>
-              <rect class="walkthrough-roller-pattern" x="54" y="132" width="852" height="24" rx="6" fill="url(#walkthrough-rollers)"/>
+          <div class="walkthrough-visual" role="region" aria-label="Esquema animado de la estación de emplayado">
+            <svg viewBox="0 0 960 250" role="img" aria-labelledby="walkthrough-svg-title walkthrough-svg-desc">
+              <title id="walkthrough-svg-title">Caja recorriendo la estación de emplayado</title>
+              <desc id="walkthrough-svg-desc">La caja avanza por la banda, se centra, se sujeta, recibe film, se emplaya y se dirige a la salida. Los indicadores reflejan las señales y actuadores del proceso.</desc>
+              <defs>
+                <pattern id="walkthrough-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none"/></pattern>
+                <pattern id="walkthrough-rollers" width="27" height="26" patternUnits="userSpaceOnUse"><path d="M13.5 4v18"/></pattern>
+                <linearGradient id="walkthrough-box-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8b47f"/><stop offset="1" stop-color="#a97843"/></linearGradient>
+              </defs>
+              <rect width="960" height="250" rx="10" class="walkthrough-background" fill="url(#walkthrough-grid)"/>
+              <path class="walkthrough-floor" d="M26 214H934"/>
+              <path class="walkthrough-machine-frame" d="M378 151V50h198v101m-180-2V67h162v82"/>
+              <path class="walkthrough-machine-rail" d="M390 54h174"/>
+              <g data-walkthrough-key="vision" data-state="off" class="walkthrough-component">
+                <rect class="walkthrough-hardware" x="250" y="61" width="43" height="27" rx="6"/>
+                <path class="walkthrough-hardware-line" d="M293 68l15-7v27l-15-7"/>
+                <circle class="walkthrough-sensor-dot" cx="275" cy="74" r="4"/>
+                <text x="274" y="48" text-anchor="middle">Visión</text>
+              </g>
+              <g data-walkthrough-key="SP" data-state="off" class="walkthrough-component">
+                <circle class="walkthrough-sensor-dot" cx="477" cy="75" r="12"/>
+                <text x="496" y="80">SP</text>
+                <text class="walkthrough-state-label" x="477" y="101" text-anchor="middle">PRESIÓN</text>
+              </g>
+              <g data-walkthrough-key="ST" data-state="off" class="walkthrough-component">
+                <path class="walkthrough-hardware-line" d="M575 91h83v38m-10 0h20"/>
+                <circle class="walkthrough-sensor-dot" cx="575" cy="91" r="4"/>
+                <text x="675" y="133">ST</text>
+              </g>
+              <g data-walkthrough-key="S1" data-state="off" class="walkthrough-component">
+                <path class="walkthrough-hardware-line" d="M443 91v17h24m69-17v17h-24"/>
+                <text x="477" y="43" text-anchor="middle">S1</text>
+              </g>
+              <g data-walkthrough-key="HN" data-state="off" class="walkthrough-component">
+                <path class="walkthrough-hardware-line" d="M596 156h25l8-11 9 11h24"/>
+                <text x="675" y="160">HN</text>
+              </g>
+              <path class="walkthrough-conveyor-line" d="M42 153H918"/>
+              <rect class="walkthrough-conveyor" x="42" y="151" width="876" height="34" rx="10"/>
+              <rect class="walkthrough-roller-pattern" x="54" y="155" width="852" height="26" rx="7" fill="url(#walkthrough-rollers)"/>
+              <g data-walkthrough-key="MB" data-state="off" class="walkthrough-component">
+                <path class="walkthrough-hardware-line" d="M87 185v24m-7-8 7 8 7-8"/>
+                <text x="106" y="207">MB · Banda</text>
+              </g>
+              <g data-walkthrough-key="AL" data-state="off" class="walkthrough-component">
+                <rect class="walkthrough-hardware" x="450" y="190" width="55" height="19" rx="5"/>
+                <path class="walkthrough-hardware-line" d="M477 190v-17m-7 7 7-7 7 7"/>
+                <text x="514" y="205">AL</text>
+              </g>
+              <g data-walkthrough-key="ME" data-state="off" class="walkthrough-component">
+                <ellipse class="walkthrough-hardware-line" cx="477" cy="151" rx="76" ry="12"/>
+                <path class="walkthrough-hardware-line" d="M417 145a65 25 0 0 1 105 0m-9-6 9 6-10 4"/>
+              </g>
+              <g data-walkthrough-key="IR1" data-state="off" class="walkthrough-component">
+                <circle class="walkthrough-sensor-dot" cx="110" cy="145" r="8"/>
+                <text x="87" y="128">IR1</text>
+              </g>
+              <g data-walkthrough-key="IR2" data-state="off" class="walkthrough-component">
+                <circle class="walkthrough-sensor-dot" cx="360" cy="145" r="8"/>
+                <text x="337" y="128">IR2</text>
+              </g>
+              <g data-walkthrough-key="IR7" data-state="off" class="walkthrough-component">
+                <circle class="walkthrough-sensor-dot" cx="588" cy="179" r="8"/>
+                <text x="600" y="205">IR7</text>
+              </g>
+              <g data-walkthrough-key="IR6" data-state="off" class="walkthrough-component">
+                <circle class="walkthrough-sensor-dot" cx="865" cy="145" r="8"/>
+                <text x="844" y="128">IR6</text>
+              </g>
               <g class="walkthrough-stations" aria-hidden="true">
-                <g data-walkthrough-marker="0"><circle cx="80" cy="126" r="16"/><text x="80" y="77">Entrada</text><text x="80" y="101">IR1</text></g>
-                <g data-walkthrough-marker="1"><circle cx="240" cy="126" r="16"/><text x="240" y="77">Centrado</text><text x="240" y="101">IR2</text></g>
-                <g data-walkthrough-marker="2"><circle cx="400" cy="126" r="16"/><text x="400" y="77">Sujeción</text><text x="400" y="101">SP · AL</text></g>
-                <g data-walkthrough-marker="3"><circle cx="560" cy="126" r="16"/><text x="560" y="77">Film</text><text x="560" y="101">ST · S1</text></g>
-                <g data-walkthrough-marker="4"><circle cx="720" cy="126" r="16"/><text x="720" y="77">Corte</text><text x="720" y="101">S1 · HN</text></g>
-                <g data-walkthrough-marker="5"><circle cx="880" cy="126" r="16"/><text x="880" y="77">Salida</text><text x="880" y="101">IR6</text></g>
+                <g data-walkthrough-marker="0"><circle cx="110" cy="225" r="5"/><text x="110" y="241">Entrada</text></g>
+                <g data-walkthrough-marker="1"><circle cx="360" cy="225" r="5"/><text x="360" y="241">Centrado</text></g>
+                <g data-walkthrough-marker="2"><circle cx="477" cy="225" r="5"/><text x="477" y="241">Sujeción</text></g>
+                <g data-walkthrough-marker="3"><circle cx="575" cy="225" r="5"/><text x="575" y="241">Film</text></g>
+                <g data-walkthrough-marker="4"><circle cx="705" cy="225" r="5"/><text x="705" y="241">Emplayado</text></g>
+                <g data-walkthrough-marker="5"><circle cx="865" cy="225" r="5"/><text x="865" y="241">Salida</text></g>
               </g>
-              <g id="walkthrough-box" class="walkthrough-box" transform="translate(80 126)" aria-hidden="true">
-                <path d="M-24-32l12-9h36l-12 9z"/><rect x="-24" y="-32" width="48" height="32" rx="3"/><path class="walkthrough-box-label" d="M-13-25h26v17h-26z"/>
+              <g id="walkthrough-box" class="walkthrough-box" transform="translate(80 151)" data-wrapped="false" aria-hidden="true">
+                <path class="walkthrough-box-top" d="M-29-38l12-10h46l-12 10z"/>
+                <rect x="-29" y="-38" width="58" height="38" rx="3"/>
+                <path class="walkthrough-box-label" d="M-15-29h30v20h-30z"/>
+                <path class="walkthrough-box-seam" d="M0-37v-10"/>
+                <path class="walkthrough-box-film" d="M-27-34h54v30h-54z"/>
               </g>
-              <path class="walkthrough-direction" d="M76 184H884m-12-8 12 8-12 8"/>
-              <text class="walkthrough-direction-label" x="480" y="207" text-anchor="middle">Flujo de material · entrada → salida</text>
+              <path class="walkthrough-direction" d="M64 193H894m-12-8 12 8-12 8"/>
+              <text class="walkthrough-direction-label" x="480" y="18" text-anchor="middle">SECUENCIA DE TRANSPORTE Y EMPLAYADO</text>
             </svg>
           </div>
           <div class="walkthrough-copy">
             <p class="walkthrough-eyebrow" id="walkthrough-phase">Recepción</p>
             <h3 id="walkthrough-title">1. Transporte de entrada</h3>
-            <p id="walkthrough-detail">IR1 detecta la caja y la banda MB la traslada hacia la estación. IR2 confirma que llegó al punto de centrado.</p>
-            <div class="walkthrough-signal-heading">Señales y actuadores</div>
-            <ul id="walkthrough-signals"><li>IR1 · detección de entrada</li><li>MB · banda transportadora</li><li>IR2 · confirmación de centrado</li></ul>
+            <p id="walkthrough-detail">IR1 detecta la caja y la banda MB la traslada hacia IR2.</p>
+            <div class="walkthrough-signal-groups">
+              <section><h4>Sensores y visión</h4><ul id="walkthrough-sensors" class="walkthrough-signal-list"></ul></section>
+              <section><h4>Actuadores</h4><ul id="walkthrough-actuators" class="walkthrough-signal-list"></ul></section>
+            </div>
           </div>
         </div>
         <div class="walkthrough-actions">
           <button type="button" id="walkthrough-previous" class="boton secundario" disabled>Anterior</button>
-          <button type="button" id="walkthrough-next" class="boton inicio">Siguiente paso</button>
+          <button type="button" id="walkthrough-play" class="boton secundario" aria-pressed="false">Reproducir secuencia</button>
+          <button type="button" id="walkthrough-next" class="boton inicio">Siguiente etapa</button>
           <button type="button" id="walkthrough-reset" class="boton secundario">Reiniciar</button>
-          <p id="walkthrough-status" role="status" aria-live="polite">Recorrido explicativo. No envía órdenes al controlador ni al prototipo.</p>
+          <p id="walkthrough-status" role="status" aria-live="polite">Vista didáctica; no envía órdenes al controlador.</p>
         </div>
-        <p class="walkthrough-disclaimer">Vista didáctica: las posiciones son esquemáticas y no representan medidas físicas ni sustituyen las confirmaciones de los sensores.</p>
+        <p class="walkthrough-disclaimer">Cuando el proceso está activo, el esquema sigue el estado real del simulador. En reposo, puedes recorrer la secuencia de referencia sin modificar el controlador.</p>
       </div>
     </details>
     <div class="paneles"><section class="panel sensores" aria-labelledby="titulo-sensores">
@@ -128,13 +200,14 @@
     <section class="panel operations-panel quality-demo-panel" aria-labelledby="quality-demo-title">
       <header class="quality-demo-header">
         <div><span class="sobrelinea">Visión artificial · pruebas controladas</span><h2 id="quality-demo-title">Diagnóstico visual de cajas</h2></div>
-        <span class="quality-demo-tag">4 muestras sintéticas</span>
+        <span class="quality-demo-tag">Banco de cuatro casos</span>
       </header>
       <p class="operations-help">Comprueba una etiqueta correcta y tres defectos conocidos. La inspección se ejecuta automáticamente al abrir esta sección; no necesita webcam ni PostgreSQL.</p>
       <div class="quality-demo-toolbar">
         <p id="quality-demo-status" role="status" aria-live="polite">Preparando las muestras de inspección…</p>
         <button type="button" id="quality-demo-run" class="boton secundario">Volver a ejecutar</button>
       </div>
+      <div class="quality-demo-summary" id="quality-demo-summary" aria-label="Resumen de resultados" hidden></div>
       <div class="quality-samples" id="quality-demo-results" aria-live="polite" aria-busy="true"><p class="quality-demo-placeholder">Generando imágenes y contrastando cada caja con el controlador…</p></div>
       <p class="quality-demo-footnote">Los resultados proceden de imágenes sintéticas reproducibles. No representan una medición de precisión en cámara real.</p>
     </section>
