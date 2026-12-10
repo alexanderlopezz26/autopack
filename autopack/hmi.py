@@ -10,6 +10,7 @@ from autopack.controlador import Controlador
 from autopack.objetos import crear_dispositivos
 from autopack.registro import Registro
 from autopack.vision import VisionSimulada, CamaraIA, CATEGORIAS
+from autopack.quality import Inspection
 from autopack.inventario import Inventario
 from autopack.simulacion import SimulacionCSV, leer_cajas, leer_configuracion
 
@@ -234,6 +235,8 @@ class SistemaHMI:
         muestra = {nombre: sensor.leer() for nombre, sensor in self.sensores.items()}
         muestra.update(tiempo=round(ahora-self.inicio, 4), etiqueta_demo=self.etiqueta,
                        imagen="", bloqueado="", emergencia="0")
+        if self.usar_ia and self.color_ciclo is not None and vista.get("inspection"):
+            muestra["inspection"] = Inspection(**vista["inspection"])
         try:
             self.control.actualizar(muestra)
         except OSError:

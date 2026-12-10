@@ -68,7 +68,7 @@ def pixel_png(data):
 
 
 def reinspection_evidence(encoded):
-    from autopack.quality import inspect_label
+    from autopack.quality_vision import inspect_image
 
     if not isinstance(encoded, str) or len(encoded) > 4 * ((MAX_EVIDENCE_BYTES + 2) // 3):
         raise ValueError("Selecciona un PNG de hasta 1 MiB.")
@@ -92,4 +92,4 @@ def reinspection_evidence(encoded):
         raise ValueError("Selecciona un PNG a color de 8 bits por canal.")
     if image.shape[2] == 4 and not np.all(image[:, :, 3] == 255):
         raise ValueError("Selecciona un PNG sin zonas transparentes.")
-    return hashlib.sha256(data).hexdigest(), inspect_label(image[:, :, :3])
+    return hashlib.sha256(data).hexdigest(), inspect_image(image[:, :, :3])

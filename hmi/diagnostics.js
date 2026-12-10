@@ -113,7 +113,7 @@
       const bar = document.createElement("span");
       const value = document.createElement("strong");
       description.textContent = label;
-      value.textContent = `${formatSeconds.format(seconds)} s${detail ? ` · ${detail}` : ""}`;
+      value.textContent = `${formatSeconds.format(seconds)} s${detail ? `, ${detail}` : ""}`;
       bar.className = "diagnostics-bar";
       bar.setAttribute("aria-hidden", "true");
       const fill = document.createElement("i");
@@ -126,7 +126,7 @@
 
   function alarmText(alarm) {
     const certainty = alarm.certainty === "confirmed_simulated_condition" ? "Causa simulada confirmada" : "Evidencia insuficiente";
-    return `${alarm.severity === "high" ? "Alta" : "Advertencia"} · ${alarm.component} · ${alarm.stage} · ${alarm.condition}. ${certainty}. ${alarm.diagnosis}`;
+    return `${alarm.severity === "high" ? "Alta" : "Advertencia"}, ${alarm.component}, ${alarm.stage}, ${alarm.condition}. ${certainty}. ${alarm.diagnosis}`;
   }
 
   function renderOverview() {
@@ -135,10 +135,10 @@
     get("scenario").replaceChildren(...Object.entries(scenarios).map(([id, name]) => new Option(name, id)));
     if (scenario && scenarios[scenario]) get("scenario").value = scenario;
     get("history").replaceChildren(...cycles.map(cycle => new Option(
-      `${scenarios[cycle.scenario]} · ${outcomes[cycle.outcome]} · ${new Date(cycle.ended_at).toLocaleString()}`, cycle.id
+      `${scenarios[cycle.scenario]}, ${outcomes[cycle.outcome]}, ${new Date(cycle.ended_at).toLocaleString()}`, cycle.id
     )));
     if (!cycles.length) get("history").append(new Option("Sin ciclos registrados", ""));
-    get("metrics-window").textContent = `${metrics.cycles} ciclos registrados · ventana de hasta ${limit} ciclos`;
+    get("metrics-window").textContent = `${metrics.cycles} ciclos registrados, ventana de hasta ${limit} ciclos`;
     definitions(get("metrics"), [
       ["Completados", metrics.outcomes.FINALIZADO ?? 0],
       ["Con fallo", metrics.outcomes.FALLO ?? 0],
@@ -162,9 +162,9 @@
       get("alarm-title").textContent = alarmCycle.alarm.active
         ? (alarmCycle.alarm.severity === "high" ? "Alarma de severidad alta" : "Advertencia de inspección")
         : "Restablecimiento pendiente";
-      get("alarm-detail").textContent = `${alarmCycle.alarm.active ? "Activa" : "Causa retirada"} · ${alarmText(alarmCycle.alarm)}. ${alarmCycle.alarm.recovery}`;
+      get("alarm-detail").textContent = `${alarmCycle.alarm.active ? "Activa" : "Causa retirada"}, ${alarmText(alarmCycle.alarm)}. ${alarmCycle.alarm.recovery}`;
       list(get("recovery-log"), alarmCycle.recovery_log.map(entry =>
-        `${actions[entry.action]} · ${new Date(entry.at).toLocaleString()}`), "Pendiente de reconocimiento");
+        `${actions[entry.action]}, ${new Date(entry.at).toLocaleString()}`), "Pendiente de reconocimiento");
       get("recovery").dataset.action = Object.keys(actions)[alarmCycle.recovery_log.length];
       get("recovery").textContent = actions[get("recovery").dataset.action];
     }
@@ -244,7 +244,7 @@
     const classification = inspection ? {review: "requiere revisión", reject: "rechazada", accept: "aceptada"}[inspection.decision]
       : event.category;
     const roundTarget = selected.recipe.vueltas;
-    const caption = `${location} · Clasificación: ${classification} · Vueltas: ${event.rounds}/${roundTarget}`;
+    const caption = `${location}, Clasificación: ${classification}, Vueltas: ${event.rounds}/${roundTarget}`;
     get("location").textContent = caption;
     get("stage").textContent = stages[event.stage] ?? event.stage;
     get("stage").dataset.severity = alarm?.severity ?? "";
@@ -260,17 +260,17 @@
       item.dataset.state = state;
       item.dataset.fault = node.dataset.fault;
       const label = document.createElement("strong");
-      label.textContent = `${key} · ${name}`;
+      label.textContent = `${key}, ${name}`;
       const reading = document.createElement("span");
       const value = event.sensors[key];
       if (value === undefined) {
         reading.textContent = key === "S1"
-          ? `${event.actuators[key] === "CERRADO" ? "Cerrada" : "Abierta"} · ${state === "on" ? "activa" : "inactiva"}`
+          ? `${event.actuators[key] === "CERRADO" ? "Cerrada" : "Abierta"}, ${state === "on" ? "activa" : "inactiva"}`
           : event.actuators[key] ?? "Sin lectura";
       } else {
-        reading.textContent = `${state === "on" ? "Activo" : "Inactivo"} · ${value} ADC`;
+        reading.textContent = `${state === "on" ? "Activo" : "Inactivo"}, ${value} ADC`;
       }
-      if (key === alarm?.component) reading.textContent += " · Alarma";
+      if (key === alarm?.component) reading.textContent += ", Alarma";
       item.append(label, reading);
       return item;
     });
@@ -308,7 +308,7 @@
       const right = plotX(transitions[index + 1]?.seconds ?? seconds);
       const phase = svg("rect", {x: left, y: 15, width: right - left, height: 20, rx: 2,
         class: `signal-phase phase-${index % 3}`});
-      phase.append(svg("title", {}, `${stages[event.stage] ?? event.stage} · ${event.seconds} s`));
+      phase.append(svg("title", {}, `${stages[event.stage] ?? event.stage}, ${event.seconds} s`));
       items.push(phase);
       if (right - left >= event.stage.length * 6 + 12) {
         items.push(svg("text", {x: (left + right) / 2, y: 29, "text-anchor": "middle",
@@ -352,11 +352,11 @@
     get("next").disabled = index === events.length - 1;
     if (index === frameIndex) return;
     frameIndex = index;
-    get("event").textContent = `Evento ${event.sequence} de ${selected.events.length} · ${formatSeconds.format(event.seconds)} s · ${stages[event.stage] ?? event.stage}`;
+    get("event").textContent = `Evento ${event.sequence} de ${selected.events.length}, ${formatSeconds.format(event.seconds)} s, ${stages[event.stage] ?? event.stage}`;
     renderMachine(event, index === events.length - 1 ? selected.alarm : null);
     const messages = event.stage_elapsed === undefined ? event.messages : [
       ...event.messages,
-      `Tiempo en etapa: ${event.stage_elapsed} s · Bloqueo: ${event.blocked || "ninguno"} · Paro: ${event.emergency ? "sí" : "no"}`,
+      `Tiempo en etapa: ${event.stage_elapsed} s, Bloqueo: ${event.blocked || "ninguno"}, Paro: ${event.emergency ? "sí" : "no"}`,
     ];
     list(get("messages"), messages, "Cambio de lecturas");
   }
@@ -405,17 +405,17 @@
     get("history").value = cycle.id ?? "";
     const title = custom ? "Vista previa sin guardar" : overview.scenarios[cycle.scenario];
     const outcome = outcomes[cycle.outcome] ?? `Secuencia agotada en ${cycle.outcome}`;
-    get("cycle").textContent = `${title} · ${outcome} · ${formatSeconds.format(cycle.seconds)} s simulados`;
+    get("cycle").textContent = `${title}, ${outcome}, ${formatSeconds.format(cycle.seconds)} s simulados`;
     if (custom) {
       const alarm = cycle.alarm;
       get("history-alarm").textContent = [
-        alarm ? `${alarm.code} · ${alarm.component} · ${alarm.stage} · ${alarm.condition}` : "Sin alarma",
+        alarm ? `${alarm.code}, ${alarm.component}, ${alarm.stage}, ${alarm.condition}` : "Sin alarma",
         cycle.ignored_samples ? `Muestras posteriores al estado terminal: ${cycle.ignored_samples}` : null,
-      ].filter(Boolean).join(" · ");
+      ].filter(Boolean).join(", ");
     } else get("history-alarm").textContent = cycle.alarm ? [
       alarmText(cycle.alarm), cycle.alarm.raised_at ? new Date(cycle.alarm.raised_at).toLocaleString() : null,
-      ...(cycle.recovery_log ?? []).map(entry => `${actions[entry.action]} · ${new Date(entry.at).toLocaleString()}`),
-    ].filter(Boolean).join(" · ") : "Sin alarma";
+      ...(cycle.recovery_log ?? []).map(entry => `${actions[entry.action]}, ${new Date(entry.at).toLocaleString()}`),
+    ].filter(Boolean).join(", ") : "Sin alarma";
 
     const firstEventTime = cycle.events[0].seconds;
     get("position").min = custom ? firstEventTime : Math.min(0, firstEventTime);

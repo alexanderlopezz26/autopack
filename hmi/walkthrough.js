@@ -24,7 +24,7 @@
       const code=document.createElement("strong"); code.textContent=key;
       const name=document.createElement("span"); name.textContent=label;
       const status=document.createElement("small");
-      if(sensor){const val=raw&&raw[key];status.textContent=(on?"Activo":"Inactivo")+(val&&val.valor!==undefined?" · "+val.valor+" ADC":"");}
+      if(sensor){const val=raw&&raw[key];status.textContent=(on?"Activo":"Inactivo")+(val&&val.valor!==undefined?", "+val.valor+" ADC":"");}
       else status.textContent=String(values[key]||"DETENIDO").toLowerCase().replaceAll("_"," ");
       li.append(code,name,status); return li;
     }));
@@ -49,7 +49,7 @@
       else if(stage==="FINALIZADO") x=865;
       else if(["FALLO","EMERGENCIA"].includes(stage)) x=steps[stageStep[previousStage]===undefined?2:stageStep[previousStage]].x;
     }
-    $("step-count").textContent=live?"Proceso · etapa "+(stepIndex+1)+" de 6":"Paso "+(index+1)+" de 6";
+    $("step-count").textContent=live?"Proceso, etapa "+(stepIndex+1)+" de 6":"Paso "+(index+1)+" de 6";
     $("progress-value").value=stepIndex+1; $("phase").textContent=live?"Estado del controlador":step.phase;
     $("title").textContent=live?(titles[stage]||stage):step.title;
     $("detail").textContent=live?"La estación refleja el estado actual del proceso. "+(state.modo==="csv"?"Las entradas proceden de la secuencia CSV.":"Las entradas se reciben desde el panel de sensores."):step.detail;

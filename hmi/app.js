@@ -277,7 +277,7 @@ function mostrar(datos) {
   $("#estado-camara").hidden = !datos.ia;
   $("#estado-camara").textContent = datos.camara?.error
     ? `Error: ${datos.camara.error}` : !datos.camara?.lista ? "Cargando modelo y abriendo webcam…"
-    : `Lectura: ${datos.camara.clase} · puntuación ${(datos.camara.puntuacion * 100).toFixed(0)}% · estable: ${datos.camara.estable}`;
+    : `Lectura: ${datos.camara.clase}, puntuación ${(datos.camara.puntuacion * 100).toFixed(0)}%, estable: ${datos.camara.estable}`;
   $("#total-cajas").textContent = datos.inventario.total;
   mostrarInventario(datos.inventario);
 
@@ -287,7 +287,7 @@ function mostrar(datos) {
   $("#modo").textContent = datos.modo === "csv" ? "CSV" : "Manual";
   $(".sensores > .ayuda").textContent = datos.modo === "csv"
     ? "Lecturas automáticas desde el CSV."
-    : "Mantén pulsado para detectar · IR7: 0.2 s entre pulsos.";
+    : "Mantén pulsado para detectar, IR7: 0.2 s entre pulsos.";
   $("#objetivo").textContent = datos.objetivo;
   $("#umbral-escala").textContent = datos.umbral;
   if (datos.modo === "csv" && datos.activo && !["ESPERA_VISION", "ESPERA_RETIRO"].includes(datos.etapa)) {
@@ -304,7 +304,7 @@ function mostrar(datos) {
   $("#vueltas").textContent = datos.vueltas;
   $("#tiempo").textContent = `${String(Math.floor(datos.tiempo / 60)).padStart(2,"0")}:${(datos.tiempo % 60).toFixed(1).padStart(4,"0")}`;
   document.querySelectorAll("#pasos li").forEach((elemento, i) => { elemento.classList.toggle("actual", i === paso); if (i === paso) elemento.setAttribute("aria-current", "step"); else elemento.removeAttribute("aria-current"); elemento.classList.toggle("completo", i < paso); });
-  aviso(["FALLO", "EMERGENCIA"].includes(datos.etapa) ? [datos.motivo, guia].filter(Boolean).join(" · ") : errorOrden);
+  aviso(["FALLO", "EMERGENCIA"].includes(datos.etapa) ? [datos.motivo, guia].filter(Boolean).join(", ") : errorOrden);
 
   for (const [id, sensor] of Object.entries(datos.sensores)) {
     const indicador = id === "SP" ? $("#indicador-sp") : $(`[data-sensor="${id}"] .indicador`);
@@ -420,7 +420,7 @@ for (const tab of pestanas) tab.addEventListener("click", () => {
   const [title, subtitle] = views[tab.id];
   const operations = tab.id === "pestana-operaciones";
   $("#titulo-vista").textContent = title;
-  document.title = `AutoPack · ${title}`;
+  document.title = `AutoPack | ${title}`;
   $("#subtitulo-vista").textContent = subtitle;
   document.body.classList.toggle("operations-active", operations);
   document.body.classList.toggle("diagnostics-active", tab.id === "diagnostics-tab");

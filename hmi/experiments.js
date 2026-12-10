@@ -41,7 +41,7 @@
       for (const [id, spec] of Object.entries(configuration.parameters)) {
         const label = document.createElement("label");
         label.htmlFor = `experiment-${id}`;
-        label.textContent = `${spec.label} · base ${number.format(spec.default)}`;
+        label.textContent = `${spec.label}, base ${number.format(spec.default)}`;
         const input = document.createElement("input");
         input.id = label.htmlFor;
         input.type = "number";
@@ -77,7 +77,7 @@
     bar.append(fill);
     const value = document.createElement("span");
     value.textContent = `${number.format(sample.mean_seconds)} s`;
-    if (sample.cycles !== undefined) value.textContent += ` · ${sample.completed}/${sample.cycles} completos`;
+    if (sample.cycles !== undefined) value.textContent += `, ${sample.completed}/${sample.cycles} completos`;
     row.append(title, bar, value);
     return row;
   }
@@ -113,7 +113,7 @@
       `${metrics.outcomes.FINALIZADO ?? 0}/${metrics.cycles} ciclos completos`,
       rate === null ? "Sin duración medible" : `${number.format(rate)} cajas/h simulada`,
       alarms.length ? `Alarmas: ${alarms.join(", ")}` : "Sin alarmas",
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join(", ");
     return [term, value];
   }
 

@@ -372,23 +372,23 @@ def main():
         return
     if args.command == "quality-demo":
         from autopack.demo_images import DEMO_LABELS, draw_box
-        from autopack.quality import inspect_label
+        from autopack.quality_vision import inspect_image
 
         order_id = str(uuid4())
         samples = [draw_box(label) for label in DEMO_LABELS.values()]
         samples.append(draw_box(box=False))
         store.create({"id": order_id, "colors": ["rojo"] * len(samples)})
-        result = store.run(order_id, {position: inspect_label(image) for position, image in enumerate(samples, 1)})
+        result = store.run(order_id, {position: inspect_image(image) for position, image in enumerate(samples, 1)})
     elif args.command == "recover":
         result = store.recover(args.order_id)
     else:
         inspections = {}
         if args.image:
             import cv2
-            from autopack.quality import inspect_label
+            from autopack.quality_vision import inspect_image
             for assignment in args.image:
                 position, path = assignment.split("=", 1)
-                inspections[int(position)] = inspect_label(cv2.imread(path))
+                inspections[int(position)] = inspect_image(cv2.imread(path))
         result = store.run(args.order_id, inspections, inspection_source=args.image_source)
     print(json.dumps(result, default=str))
 

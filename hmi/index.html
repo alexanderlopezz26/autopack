@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AutoPack · HMI alternativa</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/styles.css"></head>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AutoPack | HMI alternativa</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/styles.css"></head>
 <body>
 <aside class="navegacion" aria-label="Navegación principal">
   <div><div class="marca"><span class="marca-icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"/></svg></span>AutoPack</div><p class="submarca">Estación de emplayado</p></div>
   <div class="pestanas" role="tablist" aria-label="Vistas de AutoPack">
     <button type="button" id="pestana-proceso" role="tab" aria-selected="true" aria-controls="vista-proceso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>Proceso</button>
     <button type="button" id="pestana-operaciones" role="tab" aria-selected="false" aria-controls="vista-operations" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v15H4zM8 3v5m8-5v5M8 11h8M8 15h5"/></svg>Operaciones</button>
-    <button type="button" id="pestana-configuracion" role="tab" aria-selected="false" aria-controls="vista-configuracion" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM19 13.5l2 1.2-2 3.5-2.2-1.1a8 8 0 0 1-2 .9L14.5 20h-4l-.3-2a8 8 0 0 1-2-.9L6 18.2l-2-3.5 2-1.2a7 7 0 0 1 0-2l-2-1.2 2-3.5 2.2 1.1a8 8 0 0 1 2-.9l.3-2h4l.3 2a8 8 0 0 1 2 .9L19 5.8l2 3.5-2 1.2a7 7 0 0 1 0 3Z"/></svg>Configuración</button>
     <button type="button" id="pestana-inventario" role="tab" aria-selected="false" aria-controls="vista-inventario" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM3 3h18v3H3zM9 11h6"/></svg>Registro de envíos<span class="nav-conteo" id="conteo-nav">0</span></button>
     <button type="button" id="pestana-calibracion" role="tab" aria-selected="false" aria-controls="vista-calibracion" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2.2"/><circle cx="15" cy="12" r="2.2"/><circle cx="11" cy="18" r="2.2"/></svg>Calibración</button>
     <button type="button" id="diagnostics-tab" role="tab" aria-selected="false" aria-controls="diagnostics-view" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Diagnóstico</button>
+    <button type="button" id="pestana-configuracion" role="tab" aria-selected="false" aria-controls="vista-configuracion" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM19 13.5l2 1.2-2 3.5-2.2-1.1a8 8 0 0 1-2 .9L14.5 20h-4l-.3-2a8 8 0 0 1-2-.9L6 18.2l-2-3.5 2-1.2a7 7 0 0 1 0-2l-2-1.2 2-3.5 2.2 1.1a8 8 0 0 1 2-.9l.3-2h4l.3 2a8 8 0 0 1 2 .9L19 5.8l2 3.5-2 1.2a7 7 0 0 1 0 3Z"/></svg>Configuración</button>
   </div>
   <div class="nav-pie"><div class="conexion"><span id="led-conexion" class="led"></span><span id="conexion">Conectando…</span></div></div>
 </aside>
@@ -80,7 +80,7 @@
               <rect class="walkthrough-roller-pattern" x="54" y="155" width="852" height="26" rx="7" fill="url(#walkthrough-rollers)"/>
               <g data-walkthrough-key="MB" data-state="off" class="walkthrough-component">
                 <path class="walkthrough-hardware-line" d="M87 185v24m-7-8 7 8 7-8"/>
-                <text x="106" y="207">MB · Banda</text>
+                <text x="106" y="207">MB, Banda</text>
               </g>
               <g data-walkthrough-key="AL" data-state="off" class="walkthrough-component">
                 <rect class="walkthrough-hardware" x="450" y="190" width="55" height="19" rx="5"/>
@@ -148,7 +148,7 @@
     </details>
     <div class="paneles"><section class="panel sensores" aria-labelledby="titulo-sensores">
         <div class="panel-cabecera"><h2 id="titulo-sensores">Sensores</h2><span>Entradas</span></div>
-        <p class="ayuda">Mantén pulsado para detectar · IR7: 0.2 s entre pulsos.</p>
+        <p class="ayuda">Mantén pulsado para detectar, IR7: 0.2 s entre pulsos.</p>
         <div class="ir-lista" id="sensores-ir">
           <!-- Botones para simular las entradas de los sensores. -->
           <div class="sensor" data-sensor="IR1"><span class="codigo">IR1</span><div class="sensor-texto"><h3>Entrada de caja</h3><span class="lectura">ADC <b>3000</b></span></div><span class="indicador"><i class="led rojo"></i><span>Libre</span></span><button class="pulsador" data-ir="IR1" aria-label="Mantener IR1 pulsado" aria-pressed="false" disabled>Detectar <kbd>1</kbd></button></div>
@@ -160,13 +160,13 @@
           <div class="presion-titulo"><span class="codigo">SP</span><h3>Presión de sujeción</h3><span class="indicador" id="indicador-sp"><i class="led rojo"></i><span>Bajo umbral</span></span></div>
           <div class="ajuste-presion"><label for="presion" class="sr-only">Presión en ADC</label><input id="presion" type="range" min="0" max="4095" step="1" value="0" disabled><div class="valor-presion"><label for="presion-numero" class="sr-only">Valor numérico de presión</label><input id="presion-numero" type="number" min="0" max="4095" step="1" value="0" disabled><span>ADC</span></div></div>
           <div class="escala">Umbral <b id="umbral-escala">900</b> ADC</div>
-          <div class="ajustes-rapidos"><button data-presion="0" disabled>Liberar · 0</button><button data-presion="900" disabled>Umbral · 900</button><button data-presion="950" disabled>Sujetar · 950</button></div>
+          <div class="ajustes-rapidos"><button data-presion="0" disabled>Liberar, 0</button><button data-presion="900" disabled>Umbral, 900</button><button data-presion="950" disabled>Sujetar, 950</button></div>
         </div>
       </section> <section class="panel etiqueta-panel" aria-labelledby="titulo-inspeccion">
         <div class="panel-cabecera"><h2 id="titulo-inspeccion">Visión</h2><label class="interruptor"><input type="checkbox" role="switch" id="usar-ia" aria-label="Usar visión artificial con webcam" disabled> Webcam</label></div>
         <div class="camera-window"><div class="camera-placeholder" id="camera-placeholder"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="10" width="30" height="24" rx="5"/><path d="M13 10l3-5h8l3 5"/><circle cx="20" cy="22" r="7"/></svg><strong id="camera-titulo">Cámara desactivada</strong><p id="camera-ayuda">Activa la webcam o selecciona una etiqueta para la prueba manual.</p></div><img id="vista-camara" alt="Vista actual de la webcam" hidden></div>
         <p id="estado-camara" hidden></p>
-        <div id="etiqueta-manual"><label for="etiqueta">Etiqueta de prueba</label><select id="etiqueta" disabled><option value="rojo">Roja · Medicamentos en caja</option><option value="azul">Azul · Ampolletas</option><option value="verde">Verde · Soluciones</option><option value="sin_etiqueta">Caja sin etiqueta</option><option value="desconocido">Desconocida · Provocar rechazo</option></select></div>
+        <div id="etiqueta-manual"><label for="etiqueta">Etiqueta de prueba</label><select id="etiqueta" disabled><option value="rojo">Roja, Medicamentos en caja</option><option value="azul">Azul, Ampolletas</option><option value="verde">Verde, Soluciones</option><option value="sin_etiqueta">Caja sin etiqueta</option><option value="desconocido">Desconocida, Provocar rechazo</option></select></div>
         <div class="categoria">Clasificación <strong id="categoria">Pendiente</strong></div>
       </section> <section class="panel salidas-panel" aria-labelledby="titulo-actuadores">
         <div class="panel-cabecera"><h2 id="titulo-actuadores">Actuadores</h2><span>Salidas</span></div>
@@ -185,9 +185,47 @@
     <section class="panel eventos-panel"><div class="titulo-panel"><div><span class="sobrelinea">Historial de esta ejecución</span><h2>Registro de eventos</h2></div><span class="insignia" id="num-eventos">0 EVENTOS</span></div><ol id="eventos"><li class="vacio">Los cambios del proceso aparecerán aquí.</li></ol><span class="archivo" id="archivo">Se creará un registro CSV al iniciar.</span></section>
   </div>
 <section id="vista-calibracion" class="calibracion-panel" role="tabpanel" aria-labelledby="pestana-calibracion" tabindex="0" hidden>
-<div class="panel calibracion-intro"><h2>Ajustar la visión a un nuevo entorno</h2><p>Carga imágenes de todas las categorías que quieras conservar, incluido <strong>Nada / fondo vacío</strong>. Varía iluminación, posición y fondo. Al menos cinco imágenes por categoría; utiliza más ejemplos para una calibración útil.</p><p>Se reutiliza MobileNetV2 local y se entrena su clasificador. El modelo en uso permanece intacto hasta aplicar el candidato. Detén el ciclo antes de modificar la calibración.</p></div>
-<div class="calibracion-columnas"><section class="panel calibracion-form"><h2>1. Categorías e imágenes</h2><label for="cal-categoria">Categoría</label><select id="cal-categoria"></select><label for="cal-imagenes">Añadir imágenes a esta categoría</label><input id="cal-imagenes" type="file" accept="image/jpeg,image/png,image/webp" multiple><button class="boton secundario" id="cal-subir">Guardar imágenes</button><ul id="cal-conteos"></ul><details><summary>Añadir o renombrar categoría</summary><label for="cal-id">Identificador (ejemplo: caja_naranja)</label><input id="cal-id" maxlength="40" placeholder="caja_naranja"><label for="cal-nombre">Nombre del envío</label><input id="cal-nombre" maxlength="80" placeholder="Nueva categoría"><button class="boton secundario" id="cal-categoria-guardar">Guardar categoría</button></details></section>
-<section class="panel calibracion-form"><h2>2. Entrenamiento local</h2><p>Valores de referencia de Teachable Machine, editables. Se reserva el 20 % de cada categoría para validación.</p><label for="cal-epocas">Épocas</label><input id="cal-epocas" type="number" value="50" min="1" max="500" step="1"><label for="cal-lote">Tamaño de lote</label><input id="cal-lote" type="number" value="16" min="1" max="128" step="1"><label for="cal-tasa">Tasa de aprendizaje</label><input id="cal-tasa" type="number" value="0.001" min="0.000001" max="0.1" step="0.0001"><button id="cal-entrenar" class="boton inicio">Entrenar candidato</button><p id="cal-estado" role="status" aria-live="polite">Preparando…</p><p id="cal-metricas"></p><button id="cal-aplicar" class="boton secundario" disabled>Aplicar modelo candidato</button><p>Aplicar desactiva la webcam. Actívala de nuevo para usar el modelo. La validación orienta la revisión; no demuestra precisión en cualquier entorno.</p></section></div><p id="cal-error" role="alert"></p></section>
+  <header class="calibration-intro">
+    <div><span class="sobrelinea">Visión artificial</span><h2>Entrena las clases que necesita tu estación</h2></div>
+    <p>Separa la clasificación de cajas del control de calidad. Cada modelo mantiene sus propias imágenes y versión activa.</p>
+  </header>
+  <nav class="calibration-profiles" role="tablist" aria-label="Tipo de calibración">
+    <button type="button" class="calibration-profile" id="cal-profile-product" role="tab" aria-selected="true" aria-controls="calibration-workspace" data-profile="producto">Clasificación de cajas</button>
+    <button type="button" class="calibration-profile" id="cal-profile-quality" role="tab" aria-selected="false" aria-controls="calibration-workspace" data-profile="calidad" tabindex="-1">No conformidades</button>
+  </nav>
+  <p id="cal-profile-help" class="calibration-profile-help" role="status">Entrena los colores y la clase de fondo vacío que usa la webcam.</p>
+  <div id="cal-vision-runtime" class="calibration-runtime" role="status" hidden></div>
+  <div id="calibration-workspace" class="calibration-workspace" role="tabpanel" aria-labelledby="cal-profile-product" tabindex="0">
+    <section class="panel calibration-data" aria-labelledby="cal-data-title">
+      <header><div><span class="calibration-step">01</span><div><h3 id="cal-data-title">Clases e imágenes</h3><p id="cal-data-help">Elige una clase, selecciona varias imágenes y guárdalas juntas.</p></div></div></header>
+      <div class="calibration-class-picker"><label for="cal-categoria">Clase seleccionada</label><select id="cal-categoria"></select><span id="cal-image-count" class="calibration-count"></span></div>
+      <label class="calibration-upload" for="cal-imagenes"><span class="calibration-upload-icon" aria-hidden="true">＋</span><strong>Selecciona imágenes para esta clase</strong><span>JPEG, PNG o WebP. Hasta 6 MB cada una.</span><input id="cal-imagenes" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+      <button class="boton secundario" id="cal-subir" type="button">Guardar imágenes</button>
+      <p id="cal-upload-status" class="calibration-feedback" role="status" aria-live="polite"></p>
+      <div class="calibration-class-list"><h4>Clases y muestras</h4><ul id="cal-conteos"></ul></div>
+      <details class="calibration-add-class"><summary>Añadir una clase de defecto</summary>
+        <label for="cal-id">Identificador</label><input id="cal-id" maxlength="40" placeholder="cinta_abierta">
+        <label for="cal-nombre">Nombre visible</label><input id="cal-nombre" maxlength="80" placeholder="Cinta abierta">
+        <button class="boton secundario" id="cal-categoria-guardar" type="button">Añadir clase</button>
+      </details>
+    </section>
+    <section class="panel calibration-trainer" aria-labelledby="cal-trainer-title">
+      <header><div><span class="calibration-step">02</span><div><h3 id="cal-trainer-title">Entrenamiento y validación</h3><p id="cal-trainer-help">El sistema reserva imágenes para una primera comprobación. Usa fotos distintas, con variaciones de posición e iluminación.</p></div></div></header>
+      <div id="cal-model-state" class="calibration-model-state" data-state="inactive"><span class="calibration-model-dot" aria-hidden="true"></span><span id="cal-model-label">Sin modelo de defectos activo</span></div>
+      <p id="cal-estado" role="status" aria-live="polite">Prepara imágenes para cada clase.</p>
+      <dl id="cal-metricas" class="calibration-metrics" hidden></dl>
+      <details class="calibration-advanced"><summary>Parámetros de entrenamiento</summary>
+        <div><label for="cal-epocas">Épocas</label><input id="cal-epocas" type="number" value="50" min="1" max="500" step="1"></div>
+        <div><label for="cal-lote">Tamaño de lote</label><input id="cal-lote" type="number" value="16" min="1" max="128" step="1"></div>
+        <div><label for="cal-tasa">Tasa de aprendizaje</label><input id="cal-tasa" type="number" value="0.001" min="0.000001" max="0.1" step="0.0001"></div>
+      </details>
+      <button id="cal-entrenar" type="button" class="boton inicio">Entrenar candidato</button>
+      <button id="cal-aplicar" type="button" class="boton secundario" disabled>Activar modelo validado</button>
+      <p id="cal-safety-note" class="calibration-safety-note">En calidad, una predicción dudosa envía la caja a revisión. Solo se activa un candidato con al menos 80 % de acierto y ningún defecto clasificado como conforme en su conjunto de validación. La validación con fotos reales de otras sesiones sigue siendo necesaria.</p>
+      <p id="cal-error" role="alert"></p>
+    </section>
+  </div>
+</section>
   <section id="vista-operations" role="tabpanel" aria-labelledby="pestana-operaciones" tabindex="0" hidden>
     <div class="operations-db-status" role="status" aria-live="polite"><span>PostgreSQL</span><span id="operations-connection-state" class="connection-badge" data-state="disconnected">Sin conectar</span></div>
     <nav class="subnav" role="tablist" aria-label="Secciones de operaciones">
@@ -201,7 +239,7 @@
       <section id="operations-view-inspection" class="subview" role="tabpanel" aria-labelledby="operations-tab-inspection" tabindex="0">
     <section class="panel operations-panel quality-demo-panel" aria-labelledby="quality-demo-title">
       <header class="quality-demo-header">
-        <div><span class="sobrelinea">Visión artificial · pruebas controladas</span><h2 id="quality-demo-title">Diagnóstico visual de cajas</h2></div>
+        <div><span class="sobrelinea">Visión artificial, pruebas controladas</span><h2 id="quality-demo-title">Diagnóstico visual de cajas</h2></div>
         <span class="quality-demo-tag">Banco de cuatro casos</span>
       </header>
       <p class="operations-help">Comprueba una etiqueta correcta y tres defectos conocidos. La inspección se ejecuta automáticamente al abrir esta sección; no necesita webcam ni PostgreSQL.</p>
@@ -293,11 +331,16 @@
     </div>
   </section>
   <section id="vista-configuracion" role="tabpanel" aria-labelledby="pestana-configuracion" tabindex="0" hidden>
+    <header class="settings-intro"><div><span class="sobrelinea">Estado del sistema</span><h2>Conexiones activas</h2></div><p>Revisa los servicios ya configurados. Solo abre la conexión de PostgreSQL si necesitas cambiarla.</p></header>
+    <div class="settings-connection-grid" aria-label="Estado de conexiones">
+      <article class="settings-connection-card"><div><span class="settings-card-icon" aria-hidden="true">◉</span><div><h3>Controlador local</h3><p>HMI y simulador de estación</p></div></div><span id="settings-controller-state" class="connection-badge" data-state="checking">Comprobando</span></article>
+      <article class="settings-connection-card"><div><span class="settings-card-icon" aria-hidden="true">▤</span><div><h3>Base de datos PostgreSQL</h3><p id="settings-db-description">Comprobando conexión guardada…</p></div></div><span id="settings-db-state" class="connection-badge" data-state="checking">Comprobando</span></article>
+    </div>
     <section class="panel operations-connection" aria-labelledby="operations-connection-title">
-          <div class="operations-connection-heading"><div><p class="operations-eyebrow">Base de datos</p><h2 id="operations-connection-title">Conexión PostgreSQL</h2></div></div>
+          <div class="operations-connection-heading"><div><p class="operations-eyebrow">Configuración local</p><h2 id="operations-connection-title">Conexión PostgreSQL</h2></div></div>
           <p id="operations-connection-status" class="operations-help" role="status" aria-live="polite">Conecta una base preparada para consultar las cajas y órdenes pendientes. La HMI valida esta conexión automáticamente al iniciar. Puedes actualizarla o cambiarla aquí.</p>
-          <details id="operations-connection-details" open>
-            <summary>Configurar conexión</summary>
+          <details id="operations-connection-details">
+            <summary>Conectar o cambiar PostgreSQL</summary>
             <form id="operations-connection-form" class="connection-form">
               <div><label for="operations-db-host">Servidor</label><input id="operations-db-host" name="host" value="127.0.0.1" autocomplete="off" required maxlength="253"></div>
               <div><label for="operations-db-port">Puerto</label><input id="operations-db-port" name="port" type="number" value="5432" min="1" max="65535" inputmode="numeric" required></div>
@@ -418,7 +461,7 @@
       <section class="panel diagnostics-panel" id="diagnostics-replay" aria-labelledby="diagnostics-history-title" tabindex="-1">
         <header>
           <div><h2 id="diagnostics-history-title">Reproducción de eventos y señales</h2>
-          <p class="diagnostics-note">Reproduce debajo de la estación el recorrido de la caja, sensores, actuadores y alarmas · solo lectura</p></div>
+          <p class="diagnostics-note">Reproduce debajo de la estación el recorrido de la caja, sensores, actuadores y alarmas, solo lectura</p></div>
         </header>
         <p id="diagnostics-replay-empty" class="diagnostics-replay-empty">Ejecuta un escenario en el banco o selecciona un ciclo registrado. Aquí aparecerá su reproducción con el esquema de la estación, la gráfica de señales y el registro de eventos.</p>
         <div id="diagnostics-replay-controls" hidden>
@@ -460,7 +503,7 @@
       </section>
       <section id="diagnostics-view-lab" class="subview diagnostics-subview" role="tabpanel" aria-labelledby="diagnostics-tab-lab" tabindex="0" hidden>
     <section class="panel diagnostics-panel" id="experiment-lab" aria-labelledby="experiment-title">
-      <header><h2 id="experiment-title">Laboratorio de recetas</h2><p class="diagnostics-note">Ensayos simulados · aislados del proceso y del historial</p></header>
+      <header><h2 id="experiment-title">Laboratorio de recetas</h2><p class="diagnostics-note">Ensayos simulados, aislados del proceso y del historial</p></header>
       <form id="experiment-form">
         <div class="experiment-form-grid">
           <fieldset><legend>Escenarios por receta</legend><div id="experiment-scenarios"></div></fieldset>

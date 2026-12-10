@@ -3,7 +3,11 @@
   const select = document.getElementById("operations-order");
   const status = document.getElementById("operations-status");
   const connectionForm = document.getElementById("operations-connection-form");
+  const connectionDetails = document.getElementById("operations-connection-details");
   const settingsTab = document.getElementById("pestana-configuracion");
+  const settingsDbState = document.getElementById("settings-db-state");
+  const settingsDbDescription = document.getElementById("settings-db-description");
+  const settingsControllerState = document.getElementById("settings-controller-state");
   const connectionStatus = document.getElementById("operations-connection-status");
   const connectionState = document.getElementById("operations-connection-state");
   const databaseHost = document.getElementById("operations-db-host");
@@ -64,21 +68,21 @@
     if (!hold) return;
     const reason = hold.inspection?.reason;
     const source = hold.inspection_source === "synthetic_fixture" ? "muestra sintética" : "entrada de inspección";
-    holdSummary.textContent = `Orden ${hold.order_id} · caja ${hold.position} · ${reasons[reason] ?? reason ?? "sin motivo de inspección"} · ${source}`;
+    holdSummary.textContent = `Orden ${hold.order_id}, caja ${hold.position}. Motivo: ${reasons[reason] ?? reason ?? "sin motivo de inspección"}. Origen: ${source}.`;
   }
 
   function showQueue(rows, writable, message = "") {
     const selected = holdSelect.value;
     holds = rows;
     holdSelect.replaceChildren(...rows.map(row => new Option(
-      `Orden ${row.order_id.slice(0, 8)} · caja ${row.position} · ${outcomes[row.status]}`, row.cycle_id)));
+      `Orden ${row.order_id.slice(0, 8)}, caja ${row.position}, ${outcomes[row.status]}`, row.cycle_id)));
     if (rows.some(row => row.cycle_id === selected)) holdSelect.value = selected;
     holdDetails.hidden = !rows.length;
     qualityForm.hidden = !rows.length || !writable;
     holdSummary.textContent = "";
     showHold();
     holdsStatus.textContent = message || (rows.length
-      ? `${rows.length === 100 ? "Primeras 100 cajas" : `${rows.length} cajas`} pendientes${writable ? "." : " · consulta sin permisos de escritura."}`
+      ? `${rows.length === 100 ? "Primeras 100 cajas" : `${rows.length} cajas`} pendientes${writable ? "." : ". La bandeja está en modo de consulta."}`
       : "No hay cajas pendientes de decisión.");
   }
 
@@ -92,32 +96,34 @@
     const previous = reworkSelect.value;
     reworks = rows;
     reworkSelect.replaceChildren(...rows.map(row => new Option(
-      `Orden ${row.order_id.slice(0, 8)} · caja ${row.position} · etiqueta ${row.color}`, row.cycle_id)));
+      `Orden ${row.order_id.slice(0, 8)}, caja ${row.position}, etiqueta ${row.color}`, row.cycle_id)));
     if (rows.some(row => row.cycle_id === previous)) reworkSelect.value = previous;
     document.getElementById("rework-details").hidden = !rows.length;
     reworkForm.hidden = !rows.length || !writable;
     reworkStatus.textContent = message || (rows.length
-      ? `${rows.length === 100 ? "Primeros 100" : rows.length} pendientes de reinspección${writable ? "." : " · consulta sin permisos de escritura."}`
+      ? `${rows.length === 100 ? "Primeros 100" : rows.length} pendientes de reinspección${writable ? "." : ". La bandeja está en modo de consulta."}`
       : "No hay retrabajos pendientes de reinspección.");
   }
 
   function renderCycle(cycle) {
-    const row = item(`${cycle.position}. ${cycle.color} · ${outcomes[cycle.status]}`
-      + (cycle.inspection ? ` · ${reasons[cycle.inspection.reason] ?? cycle.inspection.reason}` : "")
-      + (cycle.disposition ? ` · ${decisions[cycle.disposition.action]} · ${cycle.disposition.operator} · ${cycle.disposition.reason} · ${cycle.disposition.decided_at}` : ""));
+    const defect = cycle.inspection?.reason?.startsWith("custom_defect:")
+      ? cycle.inspection.reason.slice("custom_defect:".length).replaceAll("_", " ") : null;
+    const row = item(`Caja ${cycle.position}, ${cycle.color}. Estado: ${outcomes[cycle.status]}`
+      + (cycle.inspection ? `. Inspección: ${defect ? `Defecto detectado: ${defect}` : reasons[cycle.inspection.reason] ?? cycle.inspection.reason}` : "")
+      + (cycle.disposition ? `. Decisión: ${decisions[cycle.disposition.action]}. Responsable: ${cycle.disposition.operator}. Motivo: ${cycle.disposition.reason}. Fecha: ${cycle.disposition.decided_at}` : ""));
     if (cycle.reinspections?.length) {
       const history = document.createElement("details");
       const summary = document.createElement("summary");
       summary.textContent = "Historial de reinspección";
       const attempts = document.createElement("ol");
       attempts.replaceChildren(...cycle.reinspections.map(attempt => item(
-        `${inspections[attempt.decision]} · ${reasons[attempt.inspection.reason] ?? attempt.inspection.reason} · ${attempt.operator} · ${attempt.checked_at} · SHA-256 ${attempt.image_sha256}`)));
+        `${inspections[attempt.decision]}. Motivo: ${attempt.inspection.reason.startsWith("custom_defect:") ? attempt.inspection.reason.slice("custom_defect:".length).replaceAll("_", " ") : reasons[attempt.inspection.reason] ?? attempt.inspection.reason}. Responsable: ${attempt.operator}. Fecha: ${attempt.checked_at}. SHA-256: ${attempt.image_sha256}`)));
       history.append(summary, attempts);
       row.append(history);
     }
     if (cycle.release) {
       const release = document.createElement("p");
-      release.textContent = `Liberación aprobada · ${cycle.release.approver} · ${cycle.release.reason} · ${cycle.release.released_at} · reinspección ${cycle.release.reinspection_id}`;
+      release.textContent = `Liberación aprobada por ${cycle.release.approver}. Motivo: ${cycle.release.reason}. Fecha: ${cycle.release.released_at}. Reinspección: ${cycle.release.reinspection_id}.`;
       row.append(release);
     }
     return row;
@@ -127,12 +133,12 @@
     const previous = releaseSelect.value;
     releases = rows;
     releaseSelect.replaceChildren(...rows.map(row => new Option(
-      `Orden ${row.order_id.slice(0, 8)} · caja ${row.position} · etiqueta ${row.color}`, row.cycle_id)));
+      `Orden ${row.order_id.slice(0, 8)}, caja ${row.position}, etiqueta ${row.color}`, row.cycle_id)));
     if (rows.some(row => row.cycle_id === previous)) releaseSelect.value = previous;
     document.getElementById("release-details").hidden = !rows.length;
     releaseForm.hidden = !rows.length || !writable;
     releaseStatus.textContent = message || (rows.length
-      ? `${rows.length === 100 ? "Primeras 100 cajas" : `${rows.length} cajas`} pendientes de liberación${writable ? "." : " · consulta sin permisos de aprobación."}`
+      ? `${rows.length === 100 ? "Primeras 100 cajas" : `${rows.length} cajas`} pendientes de liberación${writable ? "." : ". La bandeja está en modo de consulta."}`
       : "No hay cajas pendientes de liberación.");
   }
 
@@ -142,10 +148,15 @@
     try {
       const runtime = await read("/api/estado");
       if (sequence !== request) return;
+      settingsControllerState.textContent = "Conectado";
+      settingsControllerState.dataset.state = "connected";
       operationsConnected = Boolean(runtime.operations_configured);
       if (!runtime.operations_configured) {
         connectionState.textContent = "Sin conectar";
         connectionState.dataset.state = "disconnected";
+        settingsDbState.textContent = "Sin conexión";
+        settingsDbState.dataset.state = "disconnected";
+        settingsDbDescription.textContent = "Configura PostgreSQL para consultar las cajas pendientes.";
         showQueue([], false, "Conecta PostgreSQL para consultar las cajas pendientes.");
         showReworks([], false, "Conecta PostgreSQL para reinspeccionar retrabajos.");
         showReleases([], false, "Conecta PostgreSQL para consultar liberaciones.");
@@ -157,6 +168,9 @@
       if (sequence !== request) return;
       connectionState.textContent = "Conectado";
       connectionState.dataset.state = "connected";
+      settingsDbState.textContent = "Conectada";
+      settingsDbState.dataset.state = "connected";
+      settingsDbDescription.textContent = "PostgreSQL listo para las consultas de calidad y órdenes.";
       connectionStatus.textContent = "PostgreSQL está disponible para las bandejas de operaciones.";
       const [{orders}, benchHistory, queue, reworkQueue, releaseQueue] = await Promise.all([
         read("/api/orders"), read("/api/bench"), read("/api/quality/holds"), read("/api/quality/reworks"),
@@ -167,10 +181,10 @@
       showReworks(reworkQueue.reworks, runtime.quality_writes_enabled);
       showReleases(releaseQueue.releases, runtime.release_writes_enabled);
       bench.replaceChildren(...benchHistory.events.map(event => item(
-        `${event.device} · ${event.boot}:${event.sequence} · ${event.recorded_at}`)));
+        `${event.device}, arranque ${event.boot}, evento ${event.sequence}, ${event.recorded_at}`)));
       benchStatus.textContent = benchHistory.events.length ? "" : "Todavía no hay eventos registrados.";
       select.replaceChildren(...orders.map(order => new Option(
-        `${String(order.created_at).slice(0, 16)} UTC · ${order.id.slice(0, 8)} · ${outcomes[order.status]}`, order.id)));
+        `${String(order.created_at).slice(0, 16)} UTC, orden ${order.id.slice(0, 8)}, ${outcomes[order.status]}`, order.id)));
       if (selected) {
         if (!orders.some(order => order.id === selected)) {
           select.append(new Option(`Orden ${selected.slice(0, 8)}`, selected));
@@ -188,14 +202,13 @@
       const [order, history] = await Promise.all([read(path), read(`${path}/events`)]);
       if (sequence !== request) return;
       const rate = order.completed_per_simulated_hour;
-      status.textContent = `${order.completed} completadas · ${order.rejected} rechazadas · ${order.aborted} abortadas · ${order.review} en revisión · ${order.simulated_seconds.toFixed(1)} s simulados`
-        + ` · ${order.quality_pending} pendientes de decisión`
-        + ` · ${order.rework_pending} pendientes de reinspección`
-        + ` · ${order.release_pending} pendientes de liberación · ${order.released} liberaciones aprobadas`
-        + (rate === null ? "" : ` · ${rate.toFixed(1)} cajas/h simulada`);
+      status.textContent = `${order.completed} completadas, ${order.rejected} rechazadas, ${order.aborted} abortadas y ${order.review} en revisión. Tiempo simulado: ${order.simulated_seconds.toFixed(1)} s. `
+        + `Decisiones pendientes: ${order.quality_pending}. Reinspecciones pendientes: ${order.rework_pending}. `
+        + `Liberaciones pendientes: ${order.release_pending}; aprobadas: ${order.released}.`
+        + (rate === null ? "" : ` Ritmo simulado: ${rate.toFixed(1)} cajas/h.`);
       cycles.replaceChildren(...order.cycles.map(renderCycle));
       events.replaceChildren(...history.events.map(event => item(
-        `Caja ${event.position} · ${event.state} · ${event.detail}`)));
+        `Caja ${event.position}, ${event.state}. ${event.detail}`)));
     } catch (error) {
       if (sequence !== request) return;
       showQueue([], false, "No se pudo cargar la bandeja de calidad.");
@@ -211,6 +224,10 @@
       connectionState.textContent = "Sin conectar";
       connectionState.dataset.state = "disconnected";
       connectionStatus.textContent = error instanceof TypeError ? "No hay conexión con AutoPack." : error.message;
+      settingsDbState.textContent = "Sin conexión";
+      settingsDbState.dataset.state = "disconnected";
+      settingsDbDescription.textContent = "Revisa que PostgreSQL esté iniciado y que la configuración siga vigente.";
+      connectionDetails.open = true;
     }
   }
 
@@ -231,11 +248,15 @@
       connectionForm.reset();
       connectionForm.elements.host.value = "127.0.0.1";
       connectionForm.elements.port.value = "5432";
+      connectionDetails.open = false;
       connectionStatus.textContent = result.remembered
         ? "Conexión verificada y guardada cifrada. Se validará automáticamente al iniciar la HMI."
         : "Conexión verificada. Solo estará activa hasta cerrar la HMI.";
       connectionState.textContent = "Conectado";
       connectionState.dataset.state = "connected";
+      settingsDbState.textContent = "Conectada";
+      settingsDbState.dataset.state = "connected";
+      settingsDbDescription.textContent = "PostgreSQL listo para las consultas de calidad y órdenes.";
       await refresh();
     } catch (error) {
       connectionState.textContent = operationsConnected ? "Conectado" : "Sin conectar";
@@ -293,7 +314,7 @@
           operator: document.getElementById("rework-operator").value, image: await encodeImage(image)}),
       });
       reworkForm.reset();
-      reworkResult.textContent = `Caja ${entry.position} · ${inspections[saved.decision]}. `
+      reworkResult.textContent = `Caja ${entry.position}. ${inspections[saved.decision]}. `
         + (saved.decision === "accept" ? "Verificación registrada. La caja está pendiente de liberación."
           : "El retrabajo sigue pendiente.");
       await refresh(entry.order_id);
@@ -321,7 +342,7 @@
           reason: document.getElementById("release-reason").value}),
       });
       releaseForm.reset();
-      releaseResult.textContent = `Caja ${entry.position} · Liberación aprobada.`;
+      releaseResult.textContent = `Caja ${entry.position}. Liberación aprobada.`;
       await refresh(entry.order_id);
     } catch (error) {
       releaseResult.textContent = error instanceof TypeError ? "No hay conexión con AutoPack." : error.message;
@@ -348,7 +369,7 @@
           reason: document.getElementById("quality-reason").value}),
       });
       qualityForm.reset();
-      saveStatus.textContent = `Caja ${hold.position} · ${decisions[saved.action]}.`;
+      saveStatus.textContent = `Caja ${hold.position}. ${decisions[saved.action]}.`;
       await refresh(hold.order_id);
     } catch (error) {
       saveStatus.textContent = error instanceof TypeError ? "No hay conexión con AutoPack." : error.message;
@@ -463,10 +484,18 @@
       const config = await read("/api/operations/config");
       const remember = document.getElementById("operations-db-remember");
       remember.closest("label").hidden = !config.remember_supported;
+      connectionDetails.open = !config.configured;
+      settingsControllerState.textContent = "Conectado";
+      settingsControllerState.dataset.state = "connected";
+      if (config.remembered && config.configured) {
+        connectionStatus.textContent = "Conexión guardada cifrada y validada automáticamente al iniciar.";
+      }
       if (config.remembered) connectionStatus.textContent = "Conexión guardada cifrada en este equipo. Se valida automáticamente al iniciar.";
       await refresh();
     } catch (error) {
       connectionStatus.textContent = error.message;
+      settingsControllerState.textContent = "Sin conexión";
+      settingsControllerState.dataset.state = "disconnected";
     }
   });
   if(tab.getAttribute("aria-selected")==="true"){refresh();loadQualityDemo();}

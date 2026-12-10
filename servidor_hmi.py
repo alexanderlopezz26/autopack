@@ -28,14 +28,14 @@ def inspection_demo():
     import cv2
     from autopack.demo_images import DEMO_LABELS, draw_box
     from autopack.operations import simulate
-    from autopack.quality import inspect_label
+    from autopack.quality_vision import inspect_image
     from autopack.simulacion import leer_configuracion
 
     recipe = leer_configuracion(BASE / "datos/simulacion_hmi.csv")
     samples = []
     for name, label in DEMO_LABELS.items():
         image = draw_box(label)
-        inspection = inspect_label(image)
+        inspection = inspect_image(image)
         outcome, seconds, _ = simulate(recipe, "rojo", inspection)
         encoded, png = cv2.imencode(".png", image)
         if not encoded:
@@ -48,11 +48,12 @@ def inspection_demo():
 def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, order_token=None,
                    quality_token=None, release_token=None,
                    config_path=BASE / "datos/simulacion_hmi.csv",
-                   boxes_path=BASE / "datos/cajas_simulacion.csv"):
+                   boxes_path=BASE / "datos/cajas_simulacion.csv", calibration_base=BASE):
     sistema = SistemaHMI(carpeta_registros or BASE / "registros")
     diagnostics = Diagnostics(sistema.carpeta, config_path)
     experiment_slot = threading.Lock()
-    calibracion = Calibracion(BASE)
+    calibracion = Calibracion(calibration_base)
+    calibracion_calidad = Calibracion(calibration_base, perfil="calidad")
     # El reloj y los botones comparten este bloqueo.
     cerrojo = threading.Lock()
     release_enabled = bool(release_token) and release_token not in (quality_token, order_token)
@@ -325,8 +326,11 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     snapshot = runtime_snapshot(sistema)
                 self.responder(200, snapshot)
                 return
-            if ruta == "/api/calibracion":
-                self.responder(200, calibracion.estado())
+            if ruta in ("/api/calibracion", "/api/calibracion/calidad"):
+                estado = calibracion_calidad.estado() if ruta.endswith("/calidad") else calibracion.estado()
+                import importlib.util
+                estado["vision_disponible"] = importlib.util.find_spec("tensorflow") is not None
+                self.responder(200, estado)
                 return
             if ruta == "/api/camara.jpg":
                 with cerrojo:
@@ -392,16 +396,21 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     if self.path.startswith("/api/calibracion/"):
                         if sistema.activo:
                             raise ValueError("Detén el ciclo antes de calibrar")
-                        acciones = {"categoria": calibracion.categoria, "imagen": calibracion.imagen, "entrenar": calibracion.iniciar}
+                        es_calidad = self.path.startswith("/api/calibracion/calidad/")
+                        destino = calibracion_calidad if es_calidad else calibracion
+                        acciones = {"categoria": destino.categoria, "imagen": destino.imagen,
+                                    "entrenar": destino.iniciar}
+                        if es_calidad:
+                            acciones["eliminar_categoria"] = destino.eliminar_categoria
                         accion = self.path.rsplit("/", 1)[-1]
                         if accion == "aplicar":
                             sistema.configurar_ia(False)
-                            calibracion.aplicar()
+                            destino.aplicar()
                         elif accion in acciones:
                             acciones[accion](datos)
                         else:
                             raise ValueError("Acción de calibración desconocida")
-                        estado = calibracion.estado()
+                        estado = destino.estado()
                     else:
                         estado = None
                     if estado is not None:

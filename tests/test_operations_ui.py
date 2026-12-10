@@ -23,6 +23,11 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
             assert 'id="operations-connection-form"' not in html[html.index('id="vista-operations"'):html.index('id="vista-configuracion"')]
             assert 'id="operations-connection-form"' in html
             assert 'id="operations-db-password"' in html
+            assert 'id="settings-controller-state"' in html
+            assert 'id="settings-db-state"' in html
+            assert '<details id="operations-connection-details">' in html
+            assert 'id="cal-profile-quality"' in html
+            assert 'id="calibration-workspace"' in html
             assert "Preparar PostgreSQL paso a paso" in html
         with urlopen(f"{base}/api/estado", timeout=3) as response:
             assert not json.load(response)["operations_configured"]
@@ -50,6 +55,9 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
         assert all(sample["png"].startswith("iVBORw0KGgo") for sample in demo["samples"])
         assert system.inventario.resumen()["total"] == 0
         assert not system.activo
+        operations_js = (BASE / "hmi/operations.js").read_text(encoding="utf-8")
+        assert "·" not in operations_js
+        assert "AutoPack |" in (BASE / "hmi/app.js").read_text(encoding="utf-8")
     finally:
         server.shutdown()
         stop.set()

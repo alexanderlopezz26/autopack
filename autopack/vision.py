@@ -71,7 +71,7 @@ class CamaraIA:
         self.cerrojo = threading.Lock()
         self.generation = 0
         self.datos = {"lista": False, "clase": "pendiente", "estable": "pendiente",
-                      "puntuacion": 0, "error": "", "instante": time.monotonic()}
+                      "puntuacion": 0, "inspection": None, "error": "", "instante": time.monotonic()}
         self.jpeg = None
         # La cámara corre en otro hilo para no bloquear la HMI.
         self.hilo = threading.Thread(target=self.ejecutar, daemon=True)
@@ -95,12 +95,15 @@ class CamaraIA:
         try:
             import cv2
             modelo = ModeloCajas(self.carpeta)
+            from autopack.quality_vision import load_active_quality_model
+            quality_model = load_active_quality_model(self.carpeta.parent / "calidad")
             if self.detener.is_set():
                 return
             captura = cv2.VideoCapture(self.indice)
             if not captura.isOpened():
                 raise RuntimeError(f"No se pudo abrir la webcam {self.indice}")
             anterior, repeticiones, last_generation = None, 0, -1
+            inspeccion_anterior, inspecciones_repetidas, inspeccion_estable = None, 0, None
             while not self.detener.is_set():
                 with self.cerrojo:
                     generation = self.generation
@@ -109,6 +112,21 @@ class CamaraIA:
                     raise RuntimeError("La webcam dejó de entregar imágenes")
                 clase, puntuacion = modelo.predecir(cv2.cvtColor(cuadro, cv2.COLOR_BGR2RGB))
                 candidata = clase if puntuacion >= 0.80 else "pendiente"
+                if quality_model is not None and candidata in CATEGORIAS:
+                    inspection = quality_model.inspect(cuadro)
+                    current_inspection = (inspection.decision, inspection.reason, inspection.version, inspection.color)
+                    if current_inspection == inspeccion_anterior:
+                        inspecciones_repetidas += 1
+                    else:
+                        inspeccion_anterior, inspecciones_repetidas = current_inspection, 1
+                    inspeccion_estable = current_inspection if inspecciones_repetidas >= 3 else None
+                    inspection_data = {"decision": inspection.decision if inspeccion_estable else "review",
+                                       "reason": inspection.reason if inspeccion_estable else "quality_unstable",
+                                       "color": inspection.color,
+                                       "version": inspection.version}
+                else:
+                    inspection_data = None
+                    inspeccion_anterior, inspecciones_repetidas, inspeccion_estable = None, 0, None
                 ok, jpeg = cv2.imencode(".jpg", cuadro, [cv2.IMWRITE_JPEG_QUALITY, 75])
                 with self.cerrojo:
                     if generation != self.generation:
@@ -118,7 +136,8 @@ class CamaraIA:
                     anterior, last_generation = candidata, generation
                     estable = candidata if repeticiones >= 3 else "pendiente"
                     self.datos = {"lista": True, "clase": clase, "estable": estable,
-                                  "puntuacion": puntuacion, "error": "", "instante": time.monotonic()}
+                                  "puntuacion": puntuacion, "inspection": inspection_data,
+                                  "error": "", "instante": time.monotonic()}
                     self.jpeg = jpeg.tobytes() if ok else None
                 self.detener.wait(0.15)
         except Exception as error:
