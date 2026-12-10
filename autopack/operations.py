@@ -60,6 +60,12 @@ def simulate(parameters, color, inspection):
     return OUTCOMES[control.estado], control.tiempo, trace.events
 
 
+class SchemaNotReady(Exception):
+    def __init__(self, missing):
+        self.missing = tuple(missing)
+        super().__init__(", ".join(self.missing))
+
+
 class Operations:
     database_error = psycopg.Error
 
@@ -69,6 +75,17 @@ class Operations:
     def connect(self):
         return psycopg.connect(self.dsn, row_factory=dict_row, connect_timeout=3,
                                options="-c timezone=UTC -c statement_timeout=5000")
+
+    def check_schema(self):
+        required = ("recipes", "orders", "cycles", "cycle_events", "bench_events",
+                    "quality_dispositions", "quality_reinspections", "quality_releases")
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT name, to_regclass(name) IS NOT NULL AS present "
+                "FROM unnest(%s::text[]) AS required(name)", (list(required),)).fetchall()
+        missing = [row["name"] for row in rows if not row["present"]]
+        if missing:
+            raise SchemaNotReady(missing)
 
     def migrate(self):
         with self.connect() as db:

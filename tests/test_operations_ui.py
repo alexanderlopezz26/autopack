@@ -15,9 +15,18 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
     base = f"http://127.0.0.1:{server.server_port}"
     try:
         with urlopen(base, timeout=3) as response:
-            assert 'aria-controls="vista-operations"' in response.read().decode()
+            html = response.read().decode()
+            assert 'aria-controls="vista-operations"' in html
+            assert 'id="operations-connection-form"' in html
+            assert 'id="operations-db-password"' in html
+            assert "Preparar PostgreSQL paso a paso" in html
         with urlopen(f"{base}/api/estado", timeout=3) as response:
             assert not json.load(response)["operations_configured"]
+        with pytest.raises(HTTPError) as error:
+            urlopen(f"{base}/api/operations/status", timeout=3)
+        with error.value as response:
+            assert response.status == 503
+            assert json.load(response)["code"] == "not_configured"
         with urlopen(f"{base}/api/quality/demo", timeout=5) as response:
             demo = json.load(response)
         assert demo["source"] == "synthetic_fixture"
@@ -107,6 +116,107 @@ def test_hmi_secondary_navigation_assets_are_served(tmp_path):
         assert html.index('class="diagnostics-workspace"') < html.index('id="diagnostics-replay"') < html.index('id="diagnostics-view-metrics"')
         assert "autopack:subviewchange" in navigation
         assert ".subnav-button[aria-selected=\"true\"]" in styles
+    finally:
+        server.shutdown()
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_postgresql_connection_activates_operations_only_after_schema_check(tmp_path, monkeypatch):
+    import autopack.operations as operations_module
+
+    created = []
+
+    scenario = {"value": "schema"}
+
+    class FakeOperations:
+        def __init__(self, dsn):
+            created.append(dsn)
+
+        def check_schema(self):
+            return None
+
+    monkeypatch.setattr(operations_module, "Operations", FakeOperations)
+    server, system, stop, lock = crear_servidor(0, tmp_path)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    payload = {"host": "127.0.0.1", "port": "5432", "database": "autopack",
+               "user": "operator", "password": "never-return-this", "sslmode": "disable"}
+    request = Request(f"{base}/api/operations/connect", data=json.dumps(payload).encode(),
+                      headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(request, timeout=3) as response:
+            result = json.load(response)
+            assert response.status == 200
+        assert result == {"connected": True}
+        assert "never-return-this" not in json.dumps(result)
+        assert len(created) == 1
+        with urlopen(f"{base}/api/operations/status", timeout=3) as response:
+            assert json.load(response) == {"connected": True}
+        with urlopen(f"{base}/api/estado", timeout=3) as response:
+            assert json.load(response)["operations_configured"]
+    finally:
+        server.shutdown()
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_postgresql_connection_rejects_remote_plaintext_and_missing_schema(tmp_path, monkeypatch):
+    import autopack.operations as operations_module
+
+    scenario = {"value": "schema"}
+
+    class FakeOperations:
+        def __init__(self, dsn):
+            self.dsn = dsn
+
+        def check_schema(self):
+            if scenario["value"] == "schema":
+                raise operations_module.SchemaNotReady(("orders",))
+            raise operations_module.psycopg.OperationalError("password private-value was rejected")
+
+    monkeypatch.setattr(operations_module, "Operations", FakeOperations)
+    server, system, stop, lock = crear_servidor(0, tmp_path)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    payload = {"host": "db.example", "port": "5432", "database": "autopack",
+               "user": "operator", "password": "private-value", "sslmode": "disable"}
+    request = Request(f"{base}/api/operations/connect", data=json.dumps(payload).encode(),
+                      headers={"Content-Type": "application/json"})
+    try:
+        with pytest.raises(HTTPError) as error:
+            urlopen(request, timeout=3)
+        with error.value as response:
+            assert response.status == 400
+            assert "solo se puede desactivar" in json.load(response)["error"]
+        payload.update(host="127.0.0.1", sslmode="disable")
+        request = Request(f"{base}/api/operations/connect", data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json"})
+        with pytest.raises(HTTPError) as error:
+            urlopen(request, timeout=3)
+        with error.value as response:
+            result = json.load(response)
+            assert response.status == 409
+            assert result["code"] == "schema_missing"
+            assert "private-value" not in json.dumps(result)
+        scenario["value"] = "connection"
+        with pytest.raises(HTTPError) as error:
+            urlopen(request, timeout=3)
+        with error.value as response:
+            result = json.load(response)
+            assert response.status == 503
+            assert result["code"] == "connection_failed"
+            assert "private-value" not in json.dumps(result)
+        with urlopen(f"{base}/api/estado", timeout=3) as response:
+            assert not json.load(response)["operations_configured"]
     finally:
         server.shutdown()
         stop.set()

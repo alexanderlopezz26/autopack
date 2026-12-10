@@ -2,6 +2,12 @@
   const tab = document.getElementById("pestana-operaciones");
   const select = document.getElementById("operations-order");
   const status = document.getElementById("operations-status");
+  const connectionForm = document.getElementById("operations-connection-form");
+  const connectionDetails = document.getElementById("operations-connection-details");
+  const connectionStatus = document.getElementById("operations-connection-status");
+  const connectionState = document.getElementById("operations-connection-state");
+  const databaseHost = document.getElementById("operations-db-host");
+  const databaseSsl = document.getElementById("operations-db-ssl");
   const cycles = document.getElementById("operations-cycles");
   const events = document.getElementById("operations-events");
   const bench = document.getElementById("operations-bench");
@@ -19,9 +25,14 @@
     rejected: "rechazada", aborted: "abortada", review: "revisión"
   };
   let request = 0;
+  let operationsConnected = false;
   let holds = [];
   let reworks = [];
   let releases = [];
+  databaseHost.addEventListener("change", () => {
+    databaseSsl.value = ["localhost", "127.0.0.1", "::1"].includes(databaseHost.value.trim().toLowerCase())
+      ? "disable" : "require";
+  });
   const reworkStatus = document.getElementById("rework-status");
   const reworkSelect = document.getElementById("rework-case");
   const reworkForm = document.getElementById("rework-form");
@@ -131,7 +142,11 @@
     try {
       const runtime = await read("/api/estado");
       if (sequence !== request) return;
+      operationsConnected = Boolean(runtime.operations_configured);
       if (!runtime.operations_configured) {
+        connectionState.textContent = "Sin conectar";
+        connectionState.dataset.state = "disconnected";
+        connectionDetails.open = true;
         showQueue([], false, "Conecta PostgreSQL para consultar las cajas pendientes.");
         showReworks([], false, "Conecta PostgreSQL para reinspeccionar retrabajos.");
         showReleases([], false, "Conecta PostgreSQL para consultar liberaciones.");
@@ -139,6 +154,12 @@
         benchStatus.textContent = "Los eventos MQTT del banco aparecen aquí cuando el gateway los guarda en PostgreSQL.";
         return;
       }
+      await read("/api/operations/status");
+      if (sequence !== request) return;
+      connectionState.textContent = "Conectado";
+      connectionState.dataset.state = "connected";
+      connectionStatus.textContent = "PostgreSQL está disponible para las bandejas de operaciones.";
+      connectionDetails.open = false;
       const [{orders}, benchHistory, queue, reworkQueue, releaseQueue] = await Promise.all([
         read("/api/orders"), read("/api/bench"), read("/api/quality/holds"), read("/api/quality/reworks"),
         read("/api/quality/releases"),
@@ -188,8 +209,46 @@
       bench.replaceChildren();
       status.textContent = "Registro de operaciones no disponible.";
       benchStatus.textContent = "Los eventos MQTT del banco aparecen aquí cuando el gateway los guarda en PostgreSQL.";
+      operationsConnected = false;
+      connectionState.textContent = "Sin conectar";
+      connectionState.dataset.state = "disconnected";
+      connectionStatus.textContent = error instanceof TypeError ? "No hay conexión con AutoPack." : error.message;
+      connectionDetails.open = true;
     }
   }
+
+  connectionForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const submit = connectionForm.querySelector("[type=submit]");
+    const form = new FormData(connectionForm);
+    const payload = Object.fromEntries(form.entries());
+    submit.disabled = true;
+    connectionStatus.textContent = "Probando servidor y esquema de AutoPack…";
+    connectionState.textContent = "Comprobando";
+    connectionState.dataset.state = "checking";
+    try {
+      await read("/api/operations/connect", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
+      });
+      connectionForm.reset();
+      connectionForm.elements.host.value = "127.0.0.1";
+      connectionForm.elements.port.value = "5432";
+      connectionDetails.open = false;
+      connectionStatus.textContent = "Conexión verificada. Las bandejas están listas para consultar.";
+      connectionState.textContent = "Conectado";
+      connectionState.dataset.state = "connected";
+      await refresh();
+    } catch (error) {
+      connectionState.textContent = operationsConnected ? "Conectado" : "Sin conectar";
+      connectionState.dataset.state = operationsConnected ? "connected" : "disconnected";
+      connectionStatus.textContent = (error instanceof TypeError ? "No hay conexión con AutoPack." : error.message)
+        + (operationsConnected ? " La conexión activa anterior se conserva." : "");
+      connectionDetails.open = true;
+    } finally {
+      document.getElementById("operations-db-password").value = "";
+      submit.disabled = false;
+    }
+  });
 
   const demoButton = document.getElementById("quality-demo-run");
   const demoStatus = document.getElementById("quality-demo-status");

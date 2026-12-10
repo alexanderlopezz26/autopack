@@ -21,6 +21,7 @@ def test_order_closes_once_and_recovers_interrupted_cycle():
 
     store = Operations(os.environ["AUTOPACK_TEST_DSN"])
     store.migrate()
+    store.check_schema()
     first = str(uuid4())
     data = {"id": first, "colors": ["azul", "azul", "rojo"]}
     store.create(data)

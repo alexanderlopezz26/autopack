@@ -89,7 +89,37 @@ See the [diagnostic architecture map](docs/diagnostics-architecture.html) for th
 
 ## Run a PostgreSQL order
 
-Provision a dedicated PostgreSQL database and application role. Set `AUTOPACK_DSN`, `PGPASSWORD` or your local libpq credential file, and `AUTOPACK_ORDER_TOKEN` in your local shell. The token is required for order creation. The loopback HMI can read results from that database.
+Use an existing PostgreSQL server. In pgAdmin, connect to the server, open **Query Tool** on the `postgres` database, and create a dedicated application role and database. Replace the sample password locally. Run `CREATE DATABASE` as its own statement, outside a transaction.
+
+```sql
+CREATE ROLE autopack_app LOGIN PASSWORD 'replace-with-a-local-password';
+CREATE DATABASE autopack OWNER autopack_app;
+```
+
+In PowerShell at the project root, apply the schema using the dedicated role. The password is read as a secure prompt, held only in the current shell, and is not part of the DSN:
+
+```powershell
+$env:PGHOST = '127.0.0.1'
+$env:PGPORT = '5432'
+$env:PGDATABASE = 'autopack'
+$env:PGUSER = 'autopack_app'
+$secure = Read-Host 'PostgreSQL password' -AsSecureString
+$env:PGPASSWORD = [pscredential]::new('autopack_app', $secure).GetNetworkCredential().Password
+$env:AUTOPACK_DSN = "host=$env:PGHOST port=$env:PGPORT dbname=$env:PGDATABASE user=$env:PGUSER sslmode=disable"
+& .\.venv-core\Scripts\python.exe -m autopack.operations migrate
+```
+
+To connect in the HMI, clear the migration credentials from that shell before starting it, then open **Operaciones → Conexión PostgreSQL**. Enter the same host, port, database, and role and type the password into the form. Select **Sin TLS** only for loopback connections; use **Exigir TLS** for remote databases. **Probar y conectar** checks the database and all AutoPack tables before enabling the pending-box, rework, release, and order queries. The form clears the password after the attempt. The HMI never creates the database or applies migrations automatically. Connections entered in the form exist only in server memory and need to be entered again after a restart.
+
+```powershell
+Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+Remove-Item Env:AUTOPACK_DSN -ErrorAction SilentlyContinue
+.\iniciar_hmi.bat
+```
+
+If a migration is missing, close the HMI, set the database environment again, run `migrate`, and restart the HMI. The optional `quality-demo` command inserts synthetic records; use it only with a dedicated demo database. The order-creation token remains required for the order API. For the command-line order tools below, configure `AUTOPACK_DSN` and `PGPASSWORD` (or a local libpq credential file) in that shell.
+
+If the connection fails, confirm the PostgreSQL service is running and check its port with `pg_isready -h 127.0.0.1 -p 5432`. If Windows reports the service stopped, find its installed name with `Get-Service *postgres*` and start that service from an administrator PowerShell with `Start-Service <service-name>`. Use the actual port shown by your server settings in both the migration environment and the HMI form.
 
 ```powershell
 $python = '.\.venv-core\Scripts\python.exe'

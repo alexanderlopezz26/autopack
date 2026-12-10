@@ -91,6 +91,50 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             actual = self.headers.get("Authorization", "").encode("utf-8")
             return bool(token) and hmac.compare_digest(actual, f"Bearer {token}".encode("utf-8"))
 
+        def connect_operations(self, data):
+            nonlocal operations
+            fields = {"host", "port", "database", "user", "password", "sslmode"}
+            if set(data) != fields or any(not isinstance(data[key], str) for key in fields):
+                self.responder(400, {"error": "Completa los datos de conexión solicitados."})
+                return
+            host, database, username = (data[key].strip() for key in ("host", "database", "user"))
+            port_text = data["port"].strip()
+            if (not host or len(host) > 253 or not database or len(database) > 63
+                    or not username or len(username) > 63 or len(data["password"]) > 1024
+                    or not port_text.isascii() or not port_text.isdecimal()
+                    or not 1 <= int(port_text) <= 65535):
+                self.responder(400, {"error": "Revisa host, puerto, base de datos y usuario."})
+                return
+            sslmode = data["sslmode"]
+            if sslmode not in ("require", "disable"):
+                self.responder(400, {"error": "Selecciona un modo SSL válido."})
+                return
+            if sslmode == "disable" and host.lower() not in ("localhost", "127.0.0.1", "::1"):
+                self.responder(400, {"error": "SSL solo se puede desactivar para conexiones locales."})
+                return
+            try:
+                from psycopg.conninfo import make_conninfo
+                from autopack.operations import Operations, SchemaNotReady
+                dsn = make_conninfo("", host=host, port=int(port_text), dbname=database,
+                                    user=username, password=data["password"], sslmode=sslmode,
+                                    connect_timeout=3)
+                candidate = Operations(dsn)
+                candidate.check_schema()
+            except SchemaNotReady as error:
+                self.responder(409, {"code": "schema_missing", "missing": error.missing,
+                                     "error": "PostgreSQL responde, pero falta el esquema de AutoPack. "
+                                              "Cierra la HMI y aplica las migraciones indicadas en la guía de conexión."})
+                return
+            except Exception as error:
+                from psycopg import Error as DatabaseError
+                if isinstance(error, DatabaseError):
+                    self.responder(503, {"code": "connection_failed",
+                                         "error": "No se pudo conectar. Comprueba el servidor, puerto, base, usuario, contraseña y acceso de red."})
+                    return
+                raise
+            operations = candidate
+            self.responder(200, {"connected": True})
+
         def order_request(self, path, data=None):
             if operations is None:
                 self.responder(503, {"error": "Operations database is not configured"})
@@ -228,6 +272,24 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if ruta in ("/api/quality/holds", "/api/quality/reworks", "/api/quality/releases"):
                 self.quality_request(ruta)
                 return
+            if ruta == "/api/operations/status":
+                if operations is None:
+                    self.responder(503, {"code": "not_configured", "error": "Conecta PostgreSQL para habilitar las consultas."})
+                    return
+                try:
+                    operations.check_schema()
+                    self.responder(200, {"connected": True})
+                except Exception as error:
+                    from autopack.operations import SchemaNotReady
+                    if isinstance(error, SchemaNotReady):
+                        self.responder(409, {"code": "schema_missing", "missing": error.missing,
+                                             "error": "Falta el esquema de AutoPack. Cierra la HMI y aplica las migraciones indicadas en la guía."})
+                    elif isinstance(error, operations.database_error):
+                        self.responder(503, {"code": "database_unavailable",
+                                             "error": "PostgreSQL no responde. Comprueba que el servidor esté disponible."})
+                    else:
+                        raise
+                return
             if ruta == "/api/quality/demo":
                 try:
                     self.responder(200, inspection_demo())
@@ -297,6 +359,9 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     raise ValueError("Se requiere un objeto JSON")
                 if self.path.startswith("/api/diagnostics/"):
                     self.diagnostic_request(self.path, datos)
+                    return
+                if self.path == "/api/operations/connect":
+                    self.connect_operations(datos)
                     return
                 if self.path == "/api/orders":
                     self.order_request(self.path, datos)
