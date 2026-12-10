@@ -17,6 +17,12 @@
   };
   const holding = new Set(["BRAZO_AVANCE", "ESPERA_FILM", "SOLTAR", "BRAZO_RETORNO", "ESPERA_GIRO",
                           "GIRO", "SUJETAR_FILM", "CORTE", "ESPERA_BAJADA"]);
+  const stationForStage = {
+    ESPERA: 0, CENTRADO: 1, CLASIFICAR: 1, REVISION: 1, RECHAZADO: 1,
+    PRESION: 2, BRAZO_AVANCE: 3, ESPERA_FILM: 3, SOLTAR: 3, BRAZO_RETORNO: 3,
+    ESPERA_GIRO: 4, GIRO: 4, SUJETAR_FILM: 4, CORTE: 4,
+    ESPERA_BAJADA: 4, BAJADA: 5, ESPERA_SALIDA: 5, SALIDA: 5, FINALIZADO: 5,
+  };
   const signalNames = {
     IR1: "Entrada", IR2: "Centro", IR6: "Salida", IR7: "Pulso de giro", SP: "Presión",
     MB: "Banda", AL: "Elevador", ME: "Giro", ST: "Brazo", S1: "Pinza", HN: "Corte",
@@ -191,35 +197,50 @@
     return !["DETENIDO", "RETENIDO"].includes(event.actuators[key]);
   }
 
+  function segmentProgress(event, stage) {
+    const events = selected.events;
+    const index = events.indexOf(event);
+    let first = index;
+    let last = index;
+    while (first > 0 && events[first - 1].stage === stage) first--;
+    while (last + 1 < events.length && events[last + 1].stage === stage) last++;
+    const start = events[first - 1]?.seconds ?? events[first].seconds;
+    const end = events[last + 1]?.seconds ?? events[last].seconds;
+    return end > start ? Math.max(0, Math.min(1, (event.seconds - start) / (end - start))) : 1;
+  }
+
   function boxLocation(event) {
     const observedStage = event.stage;
     const stage = observedStage === "FALLO" && selected.alarm?.stage ? selected.alarm.stage : observedStage;
-    if (stage === "FINALIZADO" && signalActive(event, "IR6")) return [649, 214, "Salida confirmada por IR6"];
+    if (stage === "FINALIZADO" && signalActive(event, "IR6")) return [865, 151, "Salida confirmada por IR6"];
     if (stage === "ESPERA") {
       return signalActive(event, "IR1")
-        ? [113, 214, "Entrada confirmada por IR1"]
+        ? [110, 151, "Entrada confirmada por IR1"]
         : [null, null, "Esperando detección de entrada"];
     }
     if (stage === "CENTRADO") {
-      if (signalActive(event, "IR2")) return [297, 214, "Centro confirmado por IR2"];
-      if (signalActive(event, "IR1")) return [205, 214, "Traslado de entrada hacia el centro"];
-      return [250, 214, "Banda en movimiento hacia el centro"];
+      const progress = segmentProgress(event, "CENTRADO");
+      return [110 + 250 * progress, 151, signalActive(event, "IR2")
+        ? "Centro confirmado por IR2" : "Traslado de entrada hacia el centro"];
     }
-    if (["CLASIFICAR", "PRESION", "REVISION", "RECHAZADO"].includes(stage)) {
-      return [380, 214, stage === "CLASIFICAR" ? "Caja centrada para inspección" : "Caja en posición de emplayado"];
+    if (["CLASIFICAR", "REVISION", "RECHAZADO"].includes(stage)) {
+      return [360, 151, stage === "CLASIFICAR" ? "Caja centrada para inspección" : "Inspección pendiente en el centro"];
+    }
+    if (stage === "BAJADA") {
+      return [477, 135 + 16 * segmentProgress(event, "BAJADA"), "Descenso de caja"];
     }
     if (holding.has(stage) && signalActive(event, "SP")) {
-      return [380, 196, "Caja elevada y sujeta por presión SP"];
+      return [477, 135, "Caja elevada y sujeta por presión SP"];
     }
-    if (["ESPERA_BAJADA", "BAJADA", "ESPERA_SALIDA"].includes(stage)) {
-      return [380, 214, stage === "BAJADA" ? "Descenso hacia la banda" : "Caja preparada para la salida"];
+    if (["PRESION", "ESPERA_BAJADA", "ESPERA_SALIDA"].includes(stage)) {
+      return [477, 151, stage === "PRESION" ? "Elevación y sujeción" : "Caja preparada para la salida"];
     }
     if (stage === "SALIDA") {
-      return signalActive(event, "IR6")
-        ? [649, 214, "Salida detectada por IR6"]
-        : [540, 214, "Traslado hacia la salida"];
+      const progress = segmentProgress(event, "SALIDA");
+      return [477 + 388 * progress, 151, signalActive(event, "IR6")
+        ? "Salida detectada por IR6" : "Traslado hacia la salida"];
     }
-    return [null, null, "Ubicación sin confirmar"];
+    return [477, 151, "Ubicación sin confirmar"];
   }
 
   function renderMachine(event, alarm) {
@@ -232,15 +253,19 @@
     const travel = get("travel");
     const conveyor = event.actuators.MB === "ENCENDIDO";
     travel.setAttribute("visibility", conveyor ? "visible" : "hidden");
-    travel.setAttribute("transform", event.stage === "SALIDA" ? "translate(272 0)" : "");
+    travel.setAttribute("transform", "");
     const lift = get("lift");
     lift.setAttribute("visibility", ["EXTENDIENDO", "RETRAYENDO"].includes(event.actuators.AL) ? "visible" : "hidden");
-    lift.setAttribute("transform", event.actuators.AL === "RETRAYENDO" ? "rotate(180 448 166)" : "");
+    lift.setAttribute("transform", event.actuators.AL === "RETRAYENDO" ? "rotate(180 477 180)" : "");
     lift.dataset.moving = String(["EXTENDIENDO","RETRAYENDO"].includes(event.actuators.AL));
     get("turn").setAttribute("visibility", event.actuators.ME === "ENCENDIDO" ? "visible" : "hidden");
     get("turn").dataset.running = String(event.actuators.ME === "ENCENDIDO");
 
     const inspection = event.inspection;
+    window.AutoPackStationDiagram?.updateLabel(get("machine"), event.label ?? event.category);
+    const station = stationForStage[event.stage === "FALLO" && selected.alarm?.stage
+      ? selected.alarm.stage : event.stage] ?? 0;
+    window.AutoPackStationDiagram?.updateStage(get("machine"), station);
     const classification = inspection ? {review: "requiere revisión", reject: "rechazada", accept: "aceptada"}[inspection.decision]
       : event.category;
     const roundTarget = selected.recipe.vueltas;
@@ -277,7 +302,9 @@
     for (const key of ["vision", "input_link"]) {
       const node = get("machine").querySelector(`[data-machine="${key}"]`);
       node.dataset.fault = String(key === alarm?.component);
-      node.dataset.state = String(key === "vision" && Boolean(event.inspection || event.category !== "pendiente"));
+      node.dataset.state = String(key === "vision"
+        ? Boolean(event.inspection || event.category !== "pendiente")
+        : key === "input_link" && alarm?.component !== "input_link");
     }
     get("signals").replaceChildren(...signals);
   }
@@ -389,6 +416,8 @@
       get("messages").replaceChildren();
       get("signals").replaceChildren();
       get("traces").replaceChildren();
+      window.AutoPackStationDiagram?.updateLabel(get("machine"), "pendiente");
+      window.AutoPackStationDiagram?.updateStage(get("machine"), 0);
       for (const group of get("machine").querySelectorAll("[data-machine]")) {
         for (const key of ["state", "fault", "command"]) delete group.dataset[key];
       }

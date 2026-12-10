@@ -5,12 +5,12 @@ let calibrationStates = {};
 let calibrationLoading = false;
 let uploadingImages = false;
 
-function calibrationBase() {
-  return calibrationProfile === "calidad" ? "/api/calibracion/calidad" : "/api/calibracion";
+function calibrationBase(profile = calibrationProfile) {
+  return profile === "calidad" ? "/api/calibracion/calidad" : "/api/calibracion";
 }
 
-async function calibrationAPI(action = "", data) {
-  const endpoint = calibrationBase() + (action ? `/${action}` : "");
+async function calibrationAPI(action = "", data, profile = calibrationProfile) {
+  const endpoint = calibrationBase(profile) + (action ? `/${action}` : "");
   const response = await fetch(endpoint, data ? {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
   } : {});
@@ -112,14 +112,19 @@ function updateCalibrationCopy(state) {
 
 async function updateCalibration() {
   if (calibrationLoading) return;
+  const profile = calibrationProfile;
   calibrationLoading = true;
   try {
-    const state = await calibrationAPI();
-    const previous = calibrationStates[calibrationProfile];
+    const state = await calibrationAPI("", undefined, profile);
+    const previous = calibrationStates[profile];
+    if (profile !== calibrationProfile) {
+      calibrationStates[profile] = state;
+      return;
+    }
     if (!previous || JSON.stringify(previous.categorias) !== JSON.stringify(state.categorias)) renderCalibrationClasses(state);
-    calibrationStates[calibrationProfile] = state;
+    calibrationStates[profile] = state;
     updateCalibrationCopy(state);
-    const quality = calibrationProfile === "calidad";
+    const quality = profile === "calidad";
     if (state.version_activa) {
       $cal("#cal-model-state").dataset.state = "active";
       $cal("#cal-model-label").textContent = quality
@@ -138,9 +143,10 @@ async function updateCalibration() {
     const safeToApply = !quality || (validation?.accuracy >= 0.8 && validation?.tasa_falsa_conformidad === 0);
     $cal("#cal-aplicar").disabled = locked || state.fase !== "terminado" || !safeToApply;
   } catch (error) {
-    $cal("#cal-error").textContent = error.message;
+    if (profile === calibrationProfile) $cal("#cal-error").textContent = error.message;
   } finally {
     calibrationLoading = false;
+    if (profile !== calibrationProfile) updateCalibration();
   }
 }
 
@@ -158,7 +164,14 @@ function selectCalibrationProfile(profile, focus = false) {
     button.tabIndex = selected ? 0 : -1;
   }
   $cal("#calibration-workspace").setAttribute("aria-labelledby", profile === "calidad" ? "cal-profile-quality" : "cal-profile-product");
-  updateCalibrationCopy(calibrationStates[profile]);
+  const state = calibrationStates[profile];
+  if (state) renderCalibrationClasses(state);
+  else {
+    $cal("#cal-categoria").replaceChildren();
+    $cal("#cal-conteos").replaceChildren();
+    $cal("#cal-image-count").textContent = "";
+  }
+  updateCalibrationCopy(state);
   if (focus) calibrationProfiles.find(button => button.dataset.profile === profile)?.focus();
   updateCalibration();
 }
@@ -175,14 +188,20 @@ calibrationProfiles.forEach((button, index) => {
 });
 
 $cal("#cal-categoria").addEventListener("change", updateSelectedImageCount);
-$cal("#cal-categoria-guardar").addEventListener("click", () => calibrationAction(() => calibrationAPI("categoria", {
-  id: $cal("#cal-id").value, nombre: $cal("#cal-nombre").value,
-})));
+$cal("#cal-categoria-guardar").addEventListener("click", () => calibrationAction(async () => {
+  const id = $cal("#cal-id").value.trim().toLowerCase();
+  await calibrationAPI("categoria", {id, nombre: $cal("#cal-nombre").value});
+  $cal("#cal-categoria").value = id;
+  $cal("#cal-id").value = "";
+  $cal("#cal-nombre").value = "";
+}));
 $cal("#cal-subir").addEventListener("click", () => calibrationAction(async () => {
   const files = [...$cal("#cal-imagenes").files];
+  const profile = calibrationProfile;
   const category = $cal("#cal-categoria").value;
   if (!files.length) throw new Error("Selecciona al menos una imagen");
   uploadingImages = true;
+  calibrationProfiles.forEach(button => button.disabled = true);
   try {
     for (let index = 0; index < files.length; index++) {
       if (files[index].size > 6 * 1024 * 1024) throw new Error("Cada imagen debe pesar como máximo 6 MB");
@@ -193,11 +212,14 @@ $cal("#cal-subir").addEventListener("click", () => calibrationAction(async () =>
         reader.onerror = () => reject(new Error("No se pudo leer el archivo"));
         reader.readAsDataURL(files[index]);
       });
-      await calibrationAPI("imagen", {categoria: category, imagen: encoded});
+      await calibrationAPI("imagen", {categoria: category, imagen: encoded}, profile);
     }
     $cal("#cal-imagenes").value = "";
     $cal("#cal-upload-status").textContent = `${files.length} ${files.length === 1 ? "imagen guardada" : "imágenes guardadas"}`;
-  } finally { uploadingImages = false; }
+  } finally {
+    uploadingImages = false;
+    calibrationProfiles.forEach(button => button.disabled = false);
+  }
 }));
 $cal("#cal-entrenar").addEventListener("click", () => calibrationAction(async () => {
   const quality = calibrationProfile === "calidad";

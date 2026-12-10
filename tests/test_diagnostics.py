@@ -34,6 +34,7 @@ def test_scenario_evidence(scenario, outcome, code, component, seconds):
     assert events[-1]["seconds"] == seconds
     assert [event["sequence"] for event in events] == list(range(1, len(events) + 1))
     assert [event["seconds"] for event in events] == sorted(event["seconds"] for event in events)
+    assert all(event["label"] == "rojo" for event in events)
     assert set(events[-1]["actuators"].values()) == {"DETENIDO", "RETENIDO"}
     assert events == run_scenario(recipe, scenario)["events"]
     if code:

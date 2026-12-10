@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AutoPack | HMI alternativa</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/styles.css"></head>
 <body>
 <aside class="navegacion" aria-label="Navegación principal">
-  <div><div class="marca"><span class="marca-icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"/></svg></span>AutoPack</div><p class="submarca">Estación de emplayado</p></div>
+  <div><div class="marca"><span class="marca-icono"><img src="/autopack-logo.png" alt="" width="36" height="36"></span>AutoPack</div><p class="submarca">Estación de emplayado</p></div>
   <div class="pestanas" role="tablist" aria-label="Vistas de AutoPack">
     <button type="button" id="pestana-proceso" role="tab" aria-selected="true" aria-controls="vista-proceso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>Proceso</button>
     <button type="button" id="pestana-operaciones" role="tab" aria-selected="false" aria-controls="vista-operations" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v15H4zM8 3v5m8-5v5M8 11h8M8 15h5"/></svg>Operaciones</button>
@@ -39,90 +39,94 @@
         </div>
         <div class="walkthrough-layout">
           <div class="walkthrough-visual" role="region" aria-label="Esquema animado de la estación de emplayado">
-            <svg viewBox="0 0 960 250" role="img" aria-labelledby="walkthrough-svg-title walkthrough-svg-desc">
-              <title id="walkthrough-svg-title">Caja recorriendo la estación de emplayado</title>
-              <desc id="walkthrough-svg-desc">La caja avanza por la banda, se centra, se sujeta, recibe film, se emplaya y se dirige a la salida. Los indicadores reflejan las señales y actuadores del proceso.</desc>
+            <svg id="walkthrough-machine" viewBox="0 0 960 250" role="img" aria-labelledby="walkthrough-machine-title walkthrough-machine-desc">
+              <title id="walkthrough-machine-title">Caja recorriendo la estación de emplayado</title>
+              <desc id="walkthrough-machine-desc">La caja avanza por la banda, se centra, se sujeta, recibe film, se emplaya y se dirige a la salida. Los indicadores reflejan las señales y actuadores del proceso.</desc>
               <defs>
                 <pattern id="walkthrough-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none"/></pattern>
                 <pattern id="walkthrough-rollers" width="27" height="26" patternUnits="userSpaceOnUse"><path d="M13.5 4v18"/></pattern>
                 <linearGradient id="walkthrough-box-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8b47f"/><stop offset="1" stop-color="#a97843"/></linearGradient>
               </defs>
               <rect width="960" height="250" rx="10" class="walkthrough-background" fill="url(#walkthrough-grid)"/>
+              <g class="station-label-pill" aria-hidden="true"><rect x="16" y="8" width="300" height="32" rx="8"/><circle id="walkthrough-tag-swatch" data-part="tag-swatch" cx="31" cy="24" r="5"/><text x="44" y="28">Etiqueta: <tspan id="walkthrough-tag-name" data-part="tag-name">Medicamentos en caja</tspan></text></g>
               <path class="walkthrough-floor" d="M26 214H934"/>
               <path class="walkthrough-machine-frame" d="M378 151V50h198v101m-180-2V67h162v82"/>
               <path class="walkthrough-machine-rail" d="M390 54h174"/>
-              <g data-walkthrough-key="vision" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="vision" data-machine="vision" data-state="off" class="walkthrough-component">
                 <rect class="walkthrough-hardware" x="250" y="61" width="43" height="27" rx="6"/>
                 <path class="walkthrough-hardware-line" d="M293 68l15-7v27l-15-7"/>
                 <circle class="walkthrough-sensor-dot" cx="275" cy="74" r="4"/>
                 <text x="274" y="48" text-anchor="middle">Visión</text>
               </g>
-              <g data-walkthrough-key="SP" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="input_link" data-machine="input_link" data-state="off" class="walkthrough-component">
+                <path class="walkthrough-hardware-line" d="M875 61h35m-28-8h21m-14-8h7"/><text x="892" y="82" text-anchor="middle">Enlace</text>
+              </g>
+              <g data-walkthrough-key="SP" data-machine="SP" data-state="off" class="walkthrough-component">
                 <circle class="walkthrough-sensor-dot" cx="477" cy="75" r="12"/>
                 <text x="496" y="80">SP</text>
                 <text class="walkthrough-state-label" x="477" y="101" text-anchor="middle">PRESIÓN</text>
               </g>
-              <g data-walkthrough-key="ST" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="ST" data-machine="ST" data-state="off" class="walkthrough-component">
                 <path class="walkthrough-hardware-line" d="M575 91h83v38m-10 0h20"/>
                 <circle class="walkthrough-sensor-dot" cx="575" cy="91" r="4"/>
                 <text x="675" y="133">ST</text>
               </g>
-              <g data-walkthrough-key="S1" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="S1" data-machine="S1" data-state="off" class="walkthrough-component">
                 <path class="walkthrough-hardware-line" d="M443 91v17h24m69-17v17h-24"/>
                 <text x="477" y="43" text-anchor="middle">S1</text>
               </g>
-              <g data-walkthrough-key="HN" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="HN" data-machine="HN" data-state="off" class="walkthrough-component">
                 <path class="walkthrough-hardware-line" d="M596 156h25l8-11 9 11h24"/>
                 <text x="675" y="160">HN</text>
               </g>
               <path class="walkthrough-conveyor-line" d="M42 153H918"/>
               <rect class="walkthrough-conveyor" x="42" y="151" width="876" height="34" rx="10"/>
               <rect class="walkthrough-roller-pattern" x="54" y="155" width="852" height="26" rx="7" fill="url(#walkthrough-rollers)"/>
-              <g data-walkthrough-key="MB" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="MB" data-machine="MB" data-state="off" class="walkthrough-component">
                 <path class="walkthrough-hardware-line" d="M87 185v24m-7-8 7 8 7-8"/>
                 <text x="106" y="207">MB, Banda</text>
               </g>
-              <g data-walkthrough-key="AL" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="AL" data-machine="AL" data-state="off" class="walkthrough-component">
                 <rect class="walkthrough-hardware" x="450" y="190" width="55" height="19" rx="5"/>
-                <path class="walkthrough-hardware-line" d="M477 190v-17m-7 7 7-7 7 7"/>
+                <path id="walkthrough-lift" class="walkthrough-hardware-line station-lift" d="M477 190v-17m-7 7 7-7 7 7" visibility="hidden"/>
                 <text x="514" y="205">AL</text>
               </g>
-              <g data-walkthrough-key="ME" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="ME" data-machine="ME" data-state="off" class="walkthrough-component">
                 <ellipse class="walkthrough-hardware-line" cx="477" cy="151" rx="76" ry="12"/>
-                <path class="walkthrough-hardware-line" d="M417 145a65 25 0 0 1 105 0m-9-6 9 6-10 4"/>
+                <path id="walkthrough-turn" class="walkthrough-hardware-line station-orbit" d="M417 145a65 25 0 0 1 105 0m-9-6 9 6-10 4" visibility="hidden"/>
               </g>
-              <g data-walkthrough-key="IR1" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="IR1" data-machine="IR1" data-state="off" class="walkthrough-component">
                 <circle class="walkthrough-sensor-dot" cx="110" cy="145" r="8"/>
                 <text x="87" y="128">IR1</text>
               </g>
-              <g data-walkthrough-key="IR2" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="IR2" data-machine="IR2" data-state="off" class="walkthrough-component">
                 <circle class="walkthrough-sensor-dot" cx="360" cy="145" r="8"/>
                 <text x="337" y="128">IR2</text>
               </g>
-              <g data-walkthrough-key="IR7" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="IR7" data-machine="IR7" data-state="off" class="walkthrough-component">
                 <circle class="walkthrough-sensor-dot" cx="588" cy="179" r="8"/>
                 <text x="600" y="205">IR7</text>
               </g>
-              <g data-walkthrough-key="IR6" data-state="off" class="walkthrough-component">
+              <g data-walkthrough-key="IR6" data-machine="IR6" data-state="off" class="walkthrough-component">
                 <circle class="walkthrough-sensor-dot" cx="865" cy="145" r="8"/>
                 <text x="844" y="128">IR6</text>
               </g>
               <g class="walkthrough-stations" aria-hidden="true">
-                <g data-walkthrough-marker="0"><circle cx="110" cy="225" r="5"/><text x="110" y="241">Entrada</text></g>
-                <g data-walkthrough-marker="1"><circle cx="360" cy="225" r="5"/><text x="360" y="241">Centrado</text></g>
-                <g data-walkthrough-marker="2"><circle cx="477" cy="225" r="5"/><text x="477" y="241">Sujeción</text></g>
-                <g data-walkthrough-marker="3"><circle cx="575" cy="225" r="5"/><text x="575" y="241">Film</text></g>
-                <g data-walkthrough-marker="4"><circle cx="705" cy="225" r="5"/><text x="705" y="241">Emplayado</text></g>
-                <g data-walkthrough-marker="5"><circle cx="865" cy="225" r="5"/><text x="865" y="241">Salida</text></g>
+                <g data-walkthrough-marker="0" data-station-index="0"><circle cx="110" cy="225" r="5"/><text x="110" y="241">Entrada</text></g>
+                <g data-walkthrough-marker="1" data-station-index="1"><circle cx="360" cy="225" r="5"/><text x="360" y="241">Centrado</text></g>
+                <g data-walkthrough-marker="2" data-station-index="2"><circle cx="477" cy="225" r="5"/><text x="477" y="241">Sujeción</text></g>
+                <g data-walkthrough-marker="3" data-station-index="3"><circle cx="575" cy="225" r="5"/><text x="575" y="241">Film</text></g>
+                <g data-walkthrough-marker="4" data-station-index="4"><circle cx="705" cy="225" r="5"/><text x="705" y="241">Emplayado</text></g>
+                <g data-walkthrough-marker="5" data-station-index="5"><circle cx="865" cy="225" r="5"/><text x="865" y="241">Salida</text></g>
               </g>
-              <g id="walkthrough-box" class="walkthrough-box" transform="translate(80 151)" data-wrapped="false" aria-hidden="true">
+              <g id="walkthrough-box" data-part="box" class="walkthrough-box" transform="translate(80 151)" data-wrapped="false" aria-hidden="true">
                 <path class="walkthrough-box-top" d="M-29-38l12-10h46l-12 10z"/>
                 <rect x="-29" y="-38" width="58" height="38" rx="3"/>
                 <path class="walkthrough-box-label" d="M-15-29h30v20h-30z"/>
                 <path class="walkthrough-box-seam" d="M0-37v-10"/>
                 <path class="walkthrough-box-film" d="M-27-34h54v30h-54z"/>
               </g>
-              <path class="walkthrough-direction" d="M64 193H894m-12-8 12 8-12 8"/>
+              <path id="walkthrough-travel" class="walkthrough-direction" d="M64 193H894m-12-8 12 8-12 8"/>
               <text class="walkthrough-direction-label" x="480" y="18" text-anchor="middle">SECUENCIA DE TRANSPORTE Y EMPLAYADO</text>
             </svg>
           </div>
@@ -380,7 +384,7 @@
           </details>
         </section>
   </section>
-  <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
+  <footer><span>Sin conexión al prototipo físico</span><details id="process-operating-help"><summary>Ayuda del proceso</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
   <section id="diagnostics-view" role="tabpanel" aria-labelledby="diagnostics-tab" tabindex="0" hidden>
     <nav class="subnav" role="tablist" aria-label="Secciones de diagnóstico">
       <button type="button" id="diagnostics-tab-bench" class="subnav-button" role="tab" aria-selected="true" aria-controls="diagnostics-view-bench" data-subview-group="diagnostics" data-subview-target="diagnostics-view-bench">Banco</button>
@@ -421,37 +425,8 @@
           <div><h2 id="diagnostics-station-title">Estación de emplayado</h2><p id="diagnostics-cycle">Selecciona o ejecuta un ciclo.</p></div>
           <strong id="diagnostics-stage">Sin ciclo</strong>
         </header>
-        <svg id="diagnostics-machine" viewBox="0 0 760 340" role="img" aria-labelledby="diagnostics-machine-title diagnostics-machine-desc">
-          <title id="diagnostics-machine-title">Esquema de la estación de emplayado</title>
-          <desc id="diagnostics-machine-desc">Estación sin ciclo seleccionado.</desc>
-          <defs>
-            <pattern id="station-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20"/></pattern>
-            <pattern id="station-rollers" width="26" height="27" patternUnits="userSpaceOnUse"><path d="M13 5v17"/></pattern>
-          </defs>
-          <rect width="760" height="340" fill="url(#station-grid)"/>
-          <path class="station-floor" d="M35 300H725"/>
-          <path class="station-frame" d="M280 215V59h200v156M300 69v144m160-144v144M100 246v51m560-51v51"/>
-          <path class="station-track" d="M69 144H691"/>
-          <path id="diagnostics-travel" class="station-travel" d="M100 154H345m-11-8 11 8-11 8" visibility="hidden"/>
-          <g data-machine="MB"><rect class="station-part" x="55" y="214" width="650" height="34" rx="11"/><rect x="67" y="217" width="626" height="28" rx="8" fill="url(#station-rollers)"/><circle class="station-part" cx="96" cy="268" r="13"/><text x="118" y="274">MB</text></g>
-          <g data-machine="AL"><rect class="station-part" x="355" y="253" width="50" height="35" rx="5"/><path class="station-part" d="M380 253v-30m-27 0h54"/><text x="415" y="280">AL</text></g>
-          <g data-machine="ME"><ellipse class="station-part" cx="380" cy="201" rx="62" ry="12"/><text x="452" y="206">ME</text></g>
-          <g data-machine="ST"><path class="station-part" d="M480 99h70v40m-10 0h20"/><text x="569" y="132">ST</text></g>
-          <g data-machine="S1"><path class="station-part clamp-open" d="M337 99v16h21m86-16v16h-21"/><path class="station-part clamp-closed" d="M337 99v16h38m69-16v16h-38"/><path class="station-part clamp-neutral" d="M337 99v16m86-16v16"/><text x="375" y="54">S1</text></g>
-          <g data-machine="HN"><path class="station-part" d="M486 172h28l8-13 8 13h24"/><text x="569" y="178">HN</text></g>
-          <g data-machine="vision"><rect class="station-part" x="187" y="86" width="44" height="27" rx="6"/><path class="station-part" d="M231 93l13-6v25l-13-6"/><text x="186" y="70">Visión</text></g>
-          <g data-machine="SP"><circle class="station-part" cx="380" cy="84" r="10"/><text x="397" y="90">SP</text></g>
-          <g data-machine="IR1"><circle class="station-part" cx="113" cy="203" r="9"/><text x="85" y="186">IR1</text></g>
-          <g data-machine="IR2"><circle class="station-part" cx="297" cy="203" r="9"/><text x="268" y="186">IR2</text></g>
-          <g data-machine="IR7"><circle class="station-part" cx="488" cy="217" r="9"/><text x="501" y="239">IR7</text></g>
-          <g data-machine="IR6"><circle class="station-part" cx="649" cy="203" r="9"/><text x="638" y="186">IR6</text></g>
-          <g data-machine="input_link"><path class="station-part" d="M635 80h43m-31-10h19m-13-10h7"/><text x="624" y="106">Enlace</text></g>
-          <g id="diagnostics-box" visibility="hidden"><path d="M-35-45l15-11h63l-8 11z"/><rect x="-35" y="-45" width="70" height="44" rx="3"/><path class="station-film" d="M-33-31h66v19h-66z"/><path class="station-seam" d="M0-44v12"/></g>
-          <path id="diagnostics-lift" class="station-motion" d="M448 194v-56m-7 8 7-8 7 8" visibility="hidden"/>
-          <path id="diagnostics-turn" class="station-motion" d="M323 176c-30 27 102 34 117 4m-13 4 13-4-2 11" visibility="hidden"/>
-          <text class="station-zone" x="113" y="324">Entrada</text><text class="station-zone" x="380" y="324">Emplayado</text><text class="station-zone" x="649" y="324">Salida</text>
-        </svg>
-        <p class="diagnostics-note">Esquema sin escala. La caja aparece en hitos del control y el film se indica después de una vuelta registrada. Las flechas señalan órdenes de movimiento.</p>
+        <div id="diagnostics-machine-host" class="diagnostics-machine-host"></div>
+        <p class="diagnostics-note">La misma vista animada sigue el ciclo registrado: ubicación y etiqueta de caja, señales activas, actuadores, film y vueltas.</p>
         <div id="diagnostics-frame" hidden>
           <p id="diagnostics-location"></p>
           <ul id="diagnostics-signals" aria-label="Señales y actuadores del evento"></ul>
@@ -535,4 +510,4 @@
       </section>
     </div>
   </section>
-</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script><script src="/walkthrough.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/station-diagram.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script><script src="/walkthrough.js"></script></body></html>

@@ -97,6 +97,12 @@ def test_quality_category_api_returns_the_quality_profile_state(tmp_path):
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
+        with urlopen(f"http://127.0.0.1:{server.server_port}/api/calibracion", timeout=3) as response:
+            box_state = json.load(response)
+        assert box_state["perfil"] == "producto"
+        assert {category["id"] for category in box_state["categorias"]} == {
+            "rojo", "azul", "verde", "sin_etiqueta", "nada",
+        }
         request = Request(
             f"http://127.0.0.1:{server.server_port}/api/calibracion/calidad/categoria",
             data=json.dumps({"id": "caja_humeda", "nombre": "Caja húmeda"}).encode(),
@@ -108,6 +114,11 @@ def test_quality_category_api_returns_the_quality_profile_state(tmp_path):
         assert state["perfil"] == "calidad"
         assert {category["id"] for category in state["categorias"]} == {
             "conforme", "caja_danada", "sellado_defectuoso", "caja_humeda",
+        }
+        with urlopen(f"http://127.0.0.1:{server.server_port}/api/calibracion", timeout=3) as response:
+            box_state = json.load(response)
+        assert {category["id"] for category in box_state["categorias"]} == {
+            "rojo", "azul", "verde", "sin_etiqueta", "nada",
         }
     finally:
         server.shutdown()

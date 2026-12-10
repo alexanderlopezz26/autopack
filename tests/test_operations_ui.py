@@ -28,7 +28,18 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
             assert '<details id="operations-connection-details">' in html
             assert 'id="cal-profile-quality"' in html
             assert 'id="calibration-workspace"' in html
+            assert 'id="walkthrough-machine"' in html
+            assert 'id="diagnostics-machine-host"' in html
+            assert 'id="diagnostics-machine" viewBox=' not in html
+            assert html.count('id="walkthrough-machine"') == 1
+            assert 'id="process-operating-help"' in html
+            assert 'src="/autopack-logo.png"' in html
             assert "Preparar PostgreSQL paso a paso" in html
+        with urlopen(f"{base}/station-diagram.js", timeout=3) as response:
+            assert response.status == 200
+            assert "cloneNode(true)" in response.read().decode()
+        with urlopen(f"{base}/autopack-logo.png", timeout=3) as response:
+            assert response.read().startswith(b"\x89PNG\r\n\x1a\n")
         with urlopen(f"{base}/api/estado", timeout=3) as response:
             assert not json.load(response)["operations_configured"]
         with urlopen(f"{base}/api/operations/config", timeout=3) as response:

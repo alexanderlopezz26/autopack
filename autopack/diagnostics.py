@@ -66,6 +66,7 @@ class DiagnosticTrace:
             "actuators": {key: actuator.estado for key, actuator in control.actuadores.items()},
             "rounds": control.vueltas,
             "category": control.categoria,
+            "label": sample.get("etiqueta_demo", "pendiente"),
             "inspection": asdict(control.inspection) if control.inspection else None,
         }
         if self.capture_samples:

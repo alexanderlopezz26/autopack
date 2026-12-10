@@ -2,6 +2,7 @@
   const root = document.getElementById("walkthrough");
   if (!root) return;
   const $ = id => document.getElementById("walkthrough-" + id);
+  const scene = window.AutoPackStationDiagram?.guide ?? root.querySelector("svg");
   const sensors = {IR1:"Entrada",IR2:"Centro",IR7:"Pulso de giro",IR6:"Salida",SP:"Presión",vision:"Visión"};
   const actuators = {MB:"Banda transportadora",AL:"Elevador",ME:"Motor de emplaye",ST:"Brazo portapelícula",S1:"Pinza",HN:"Hilo de corte"};
   const steps = [
@@ -41,14 +42,17 @@
       if(stage!==lastStage){lastStage=stage;stageStart=performance.now();}
       s=Object.fromEntries(Object.entries(state.sensores||{}).map(([k,v])=>[k,Boolean(v.detecta)]));
       s.vision=Boolean(state.inspection||(state.ia&&state.camara&&state.camara.lista)||["CLASIFICAR","PRESION"].includes(stage));
+      s.input_link=!state.emergencia&&stage!=="FALLO";
       a=Object.fromEntries(Object.entries(state.actuadores||{}).map(([k,v])=>[k,v.estado]));
-      if(["ESPERA","APAGADO","ESPERA_VISION","ESPERA_RETIRO"].includes(stage)) x=s.IR1?110:80;
+      if(["ESPERA","ESPERA_VISION","ESPERA_RETIRO"].includes(stage)) x=s.IR1?110:80;
       else if(stage==="CENTRADO") x=110+250*Math.min(1,(performance.now()-stageStart)/850);
-      else if(["CLASIFICAR","PRESION","BRAZO_AVANCE","ESPERA_FILM","SOLTAR","BRAZO_RETORNO","ESPERA_GIRO","GIRO","SUJETAR_FILM","CORTE","ESPERA_BAJADA","BAJADA","ESPERA_SALIDA"].includes(stage)){x=477;if(["BRAZO_AVANCE","ESPERA_FILM","SOLTAR","BRAZO_RETORNO","GIRO","CORTE"].includes(stage)) y=135;}
+      else if(stage==="CLASIFICAR") x=360;
+      else if(["PRESION","BRAZO_AVANCE","ESPERA_FILM","SOLTAR","BRAZO_RETORNO","ESPERA_GIRO","GIRO","SUJETAR_FILM","CORTE","ESPERA_BAJADA","BAJADA","ESPERA_SALIDA"].includes(stage)){x=477;if(["BRAZO_AVANCE","ESPERA_FILM","SOLTAR","BRAZO_RETORNO","GIRO","SUJETAR_FILM","CORTE"].includes(stage)) y=135;if(stage==="BAJADA") y=135+16*Math.min(1,(performance.now()-stageStart)/500);}
       else if(stage==="SALIDA") x=477+388*Math.min(1,(performance.now()-stageStart)/950);
       else if(stage==="FINALIZADO") x=865;
       else if(["FALLO","EMERGENCIA"].includes(stage)) x=steps[stageStep[previousStage]===undefined?2:stageStep[previousStage]].x;
     }
+    if(!live) s.input_link=true;
     $("step-count").textContent=live?"Proceso, etapa "+(stepIndex+1)+" de 6":"Paso "+(index+1)+" de 6";
     $("progress-value").value=stepIndex+1; $("phase").textContent=live?"Estado del controlador":step.phase;
     $("title").textContent=live?(titles[stage]||stage):step.title;
@@ -56,9 +60,14 @@
     $("mode").textContent=live?"Proceso en vivo":"Vista guiada"; $("mode").dataset.live=String(live);
     const box=$("box"); box.setAttribute("transform","translate("+x+" "+y+")"); box.dataset.wrapped=String(live?Number(state.vueltas||0)>0:stepIndex>=4);
     box.dataset.moving=String(live&&["CENTRADO","SALIDA"].includes(stage));
-    for(const [key,value] of Object.entries(s)){const node=root.querySelector('[data-walkthrough-key="'+key+'"]');if(node)node.dataset.state=value?"on":"off";}
-    for(const [key,value] of Object.entries(a)){const node=root.querySelector('[data-walkthrough-key="'+key+'"]');if(node)node.dataset.state=active(value)?"on":"off";}
-    root.querySelectorAll("[data-walkthrough-marker]").forEach(marker=>{const n=Number(marker.dataset.walkthroughMarker);marker.dataset.state=n===stepIndex?"current":n<stepIndex?"done":"upcoming";});
+    const etiqueta = live ? (state.etiqueta || state.categoria || "rojo") : "rojo";
+    window.AutoPackStationDiagram?.updateLabel(scene, etiqueta);
+    window.AutoPackStationDiagram?.updateStage(scene, stepIndex);
+    for(const [key,value] of Object.entries(s)){const node=scene.querySelector('[data-machine="'+key+'"]');if(node)node.dataset.state=value?"on":"off";}
+    for(const [key,value] of Object.entries(a)){const node=scene.querySelector('[data-machine="'+key+'"]');if(node)node.dataset.state=active(value)?"on":"off";}
+    $("lift").setAttribute("visibility", active(a.AL) ? "visible" : "hidden");
+    $("turn").setAttribute("visibility", active(a.ME) ? "visible" : "hidden");
+    $("travel").setAttribute("visibility", active(a.MB) ? "visible" : "hidden");
     list($("sensors"),sensors,s,live?state.sensores:null,true); list($("actuators"),actuators,a,null,false);
     $("status").textContent=live?"Proceso activo: "+(titles[stage]||stage)+". Sensores y actuadores sincronizados con la HMI.":step.title+". Vista de referencia sin órdenes al controlador.";
     $("previous").disabled=live||index===0; $("next").disabled=live||index===5; $("reset").disabled=live; $("play").disabled=live||reduced;

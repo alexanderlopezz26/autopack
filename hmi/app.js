@@ -124,6 +124,12 @@ function liberar(enviar = true) {
 }
 
 const pestanas = [...document.querySelectorAll(".pestanas [role=tab]")];
+const ayudaProceso = document.getElementById("process-operating-help");
+function actualizarAyudaProceso(pestana) {
+  if (!ayudaProceso) return;
+  ayudaProceso.hidden = pestana?.id !== "pestana-proceso";
+  if (ayudaProceso.hidden) ayudaProceso.open = false;
+}
 pestanas.forEach((pestana, indice) => {
   pestana.addEventListener("click", () => {
     if (pestana.getAttribute("aria-selected") === "true") return;
@@ -134,6 +140,7 @@ pestanas.forEach((pestana, indice) => {
       otra.tabIndex = seleccionada ? 0 : -1;
       document.getElementById(otra.getAttribute("aria-controls")).hidden = !seleccionada;
     }
+    actualizarAyudaProceso(pestana);
     window.scrollTo(0, 0);
   });
   pestana.addEventListener("keydown", evento => {
@@ -150,6 +157,7 @@ pestanas.forEach((pestana, indice) => {
     destino.focus({preventScroll: true});
   });
 });
+actualizarAyudaProceso(pestanas.find(pestana => pestana.getAttribute("aria-selected") === "true"));
 
 document.querySelectorAll("[data-ir]").forEach(boton => {
   // Detecto cuando se suelta, incluso fuera del botón.
