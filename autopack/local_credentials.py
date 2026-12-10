@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
+from uuid import uuid4
 from ctypes import wintypes
 from pathlib import Path
 
@@ -37,9 +39,25 @@ def _blob(data: bytes):
     return _DataBlob(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte))), buffer
 
 
-def save_dsn(dsn: str, path: Path = CONFIG_PATH) -> None:
+def _read_protected(path: Path) -> bytes | None:
+    if not path.exists():
+        return None
     crypt, kernel = _windows_api()
-    source, source_buffer = _blob(dsn.encode("utf-8"))
+    source, source_buffer = _blob(path.read_bytes())
+    plain = _DataBlob()
+    if not crypt.CryptUnprotectData(ctypes.byref(source), None, None, None, None, 0,
+                                    ctypes.byref(plain)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return ctypes.string_at(plain.pbData, plain.cbData)
+    finally:
+        kernel.LocalFree(plain.pbData)
+        del source_buffer
+
+
+def _write_protected(payload: bytes, path: Path) -> None:
+    crypt, kernel = _windows_api()
+    source, source_buffer = _blob(payload)
     protected = _DataBlob()
     if not crypt.CryptProtectData(ctypes.byref(source), "AutoPack PostgreSQL", None, None, None,
                                   0x1, ctypes.byref(protected)):
@@ -54,21 +72,69 @@ def save_dsn(dsn: str, path: Path = CONFIG_PATH) -> None:
         del source_buffer
 
 
-def load_dsn(path: Path = CONFIG_PATH) -> str | None:
-    if not path.exists():
-        return None
-    crypt, kernel = _windows_api()
-    source, source_buffer = _blob(path.read_bytes())
-    plain = _DataBlob()
-    if not crypt.CryptUnprotectData(ctypes.byref(source), None, None, None, None, 0,
-                                    ctypes.byref(plain)):
-        raise ctypes.WinError(ctypes.get_last_error())
+def _connection_metadata(dsn: str) -> dict[str, str]:
+    from psycopg.conninfo import conninfo_to_dict
+
+    values = conninfo_to_dict(dsn)
+    host = values.get("host") or "localhost"
+    port = values.get("port") or "5432"
+    database = values.get("dbname") or "postgres"
+    user = values.get("user") or ""
+    return {"host": host, "port": port, "database": database, "user": user,
+            "label": f"{database} — {user}@{host}:{port}"}
+
+
+def _decode_connections(payload: bytes | None) -> list[dict[str, str]]:
+    if not payload:
+        return []
     try:
-        return ctypes.string_at(plain.pbData, plain.cbData).decode("utf-8")
-    finally:
-        kernel.LocalFree(plain.pbData)
-        del source_buffer
+        saved = json.loads(payload)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        # Migrate the previous encrypted single-DSN format on the next save.
+        dsn = payload.decode("utf-8")
+        return [{"id": "saved-1", "dsn": dsn, **_connection_metadata(dsn)}]
+    if not isinstance(saved, dict) or saved.get("version") != 1 or not isinstance(saved.get("connections"), list):
+        raise ValueError("El archivo local de conexiones no tiene un formato válido.")
+    return [item for item in saved["connections"]
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+            and isinstance(item.get("dsn"), str)]
 
 
-def forget_dsn(path: Path = CONFIG_PATH) -> None:
-    path.unlink(missing_ok=True)
+def save_dsn(dsn: str, path: Path = CONFIG_PATH) -> None:
+    connections = _decode_connections(_read_protected(path))
+    previous = next((item for item in connections if item["dsn"] == dsn), None)
+    record = {"id": previous["id"] if previous else uuid4().hex,
+              "dsn": dsn, **_connection_metadata(dsn)}
+    connections = [record, *(item for item in connections if item["dsn"] != dsn)][:5]
+    payload = json.dumps({"version": 1, "connections": connections}, ensure_ascii=False,
+                         separators=(",", ":")).encode("utf-8")
+    _write_protected(payload, path)
+
+
+def load_dsn(path: Path = CONFIG_PATH) -> str | None:
+    connections = _decode_connections(_read_protected(path))
+    return connections[0]["dsn"] if connections else None
+
+
+def list_connections(path: Path = CONFIG_PATH) -> list[dict[str, str]]:
+    return [{key: value for key, value in item.items() if key != "dsn"}
+            for item in _decode_connections(_read_protected(path))]
+
+
+def load_connection(connection_id: str, path: Path = CONFIG_PATH) -> str | None:
+    return next((item["dsn"] for item in _decode_connections(_read_protected(path))
+                 if item["id"] == connection_id), None)
+
+
+def forget_dsn(path: Path = CONFIG_PATH, connection_id: str | None = None) -> None:
+    if connection_id is None:
+        path.unlink(missing_ok=True)
+        return
+    connections = [item for item in _decode_connections(_read_protected(path))
+                   if item["id"] != connection_id]
+    if not connections:
+        path.unlink(missing_ok=True)
+        return
+    payload = json.dumps({"version": 1, "connections": connections}, ensure_ascii=False,
+                         separators=(",", ":")).encode("utf-8")
+    _write_protected(payload, path)

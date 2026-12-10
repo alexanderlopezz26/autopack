@@ -4,6 +4,7 @@
   if (!guide || !host) return;
 
   const replay = guide.cloneNode(true);
+  replay.classList.add("diagnostics-station");
   const ids = new Map();
   [replay, ...replay.querySelectorAll("[id]")].filter(element => element.id).forEach(element => {
     const previous = element.id;

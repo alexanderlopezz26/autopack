@@ -10,6 +10,10 @@
   const settingsControllerState = document.getElementById("settings-controller-state");
   const connectionStatus = document.getElementById("operations-connection-status");
   const connectionState = document.getElementById("operations-connection-state");
+  const savedConnections = document.getElementById("operations-saved-connections");
+  const savedConnectionSelect = document.getElementById("operations-saved-connection");
+  const reconnectButton = document.getElementById("operations-reconnect");
+  const forgetConnectionButton = document.getElementById("operations-forget-connection");
   const databaseHost = document.getElementById("operations-db-host");
   const databaseSsl = document.getElementById("operations-db-ssl");
   const cycles = document.getElementById("operations-cycles");
@@ -30,6 +34,10 @@
   };
   let request = 0;
   let operationsConnected = false;
+  let operationsConfigured = false;
+  let savedProfiles = [];
+  let reconnectTimer = null;
+  let reconnecting = false;
   let holds = [];
   let reworks = [];
   let releases = [];
@@ -61,6 +69,80 @@
     }
     if (!response.ok) throw new Error(data.error || `Servicio no disponible (HTTP ${response.status}).`);
     return data;
+  }
+
+  async function loadSavedConnections(selectNewest = false) {
+    const config = await read("/api/operations/config");
+    const selected = savedConnectionSelect.value;
+    savedProfiles = Array.isArray(config.connections) ? config.connections : [];
+    savedConnectionSelect.replaceChildren(...savedProfiles.map(profile => new Option(profile.label, profile.id)));
+    if (selectNewest && savedProfiles.length) savedConnectionSelect.selectedIndex = 0;
+    else if (savedProfiles.some(profile => profile.id === selected)) savedConnectionSelect.value = selected;
+    savedConnections.hidden = !savedProfiles.length;
+    reconnectButton.disabled = !savedConnectionSelect.value || reconnecting;
+    forgetConnectionButton.disabled = !savedConnectionSelect.value || reconnecting;
+    const remember = document.getElementById("operations-db-remember");
+    remember.closest("label").hidden = !config.remember_supported;
+    return config;
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    if ((!savedProfiles.length && !operationsConfigured) || operationsConnected || reconnecting) return;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (savedProfiles.length) reconnectSaved(true);
+      else refresh();
+    }, 15000);
+  }
+
+  async function reconnectSaved(silent = false) {
+    if (reconnecting) return false;
+    const profileId = savedConnectionSelect.value || savedProfiles[0]?.id;
+    if (!profileId) {
+      if (!silent) {
+        connectionStatus.textContent = "Guarda primero una conexión para poder reconectar sin volver a escribir la contraseña.";
+        connectionDetails.open = true;
+      }
+      return false;
+    }
+    reconnecting = true;
+    reconnectButton.disabled = true;
+    forgetConnectionButton.disabled = true;
+    connectionState.textContent = "Reconectando";
+    connectionState.dataset.state = "checking";
+    settingsDbState.textContent = "Reconectando";
+    settingsDbState.dataset.state = "checking";
+    if (!silent) connectionStatus.textContent = "Probando la conexión cifrada guardada…";
+    try {
+      const result = await read("/api/operations/reconnect", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({profile_id: profileId}),
+      });
+      operationsConnected = true;
+      operationsConfigured = true;
+      await loadSavedConnections();
+      const profile = savedProfiles.find(item => item.id === result.profile_id);
+      connectionStatus.textContent = `Conectado a ${profile?.label ?? "la base guardada"}.`;
+      connectionDetails.open = false;
+      await refresh();
+      return true;
+    } catch (error) {
+      operationsConnected = false;
+      connectionState.textContent = "Sin conexión";
+      connectionState.dataset.state = "disconnected";
+      settingsDbState.textContent = "Sin conexión";
+      settingsDbState.dataset.state = "disconnected";
+      settingsDbDescription.textContent = "Se reintentará la conexión guardada automáticamente.";
+      if (!silent) connectionStatus.textContent = error.message;
+      return false;
+    } finally {
+      reconnecting = false;
+      reconnectButton.disabled = !savedConnectionSelect.value;
+      forgetConnectionButton.disabled = !savedConnectionSelect.value;
+      if (!operationsConnected) scheduleReconnect();
+    }
   }
 
   function showHold() {
@@ -151,6 +233,7 @@
       settingsControllerState.textContent = "Conectado";
       settingsControllerState.dataset.state = "connected";
       operationsConnected = Boolean(runtime.operations_configured);
+      operationsConfigured = operationsConnected;
       if (!runtime.operations_configured) {
         connectionState.textContent = "Sin conectar";
         connectionState.dataset.state = "disconnected";
@@ -162,12 +245,15 @@
         showReleases([], false, "Conecta PostgreSQL para consultar liberaciones.");
         status.textContent = "Inicia la HMI con PostgreSQL para consultar órdenes.";
         benchStatus.textContent = "Los eventos MQTT del banco aparecen aquí cuando el gateway los guarda en PostgreSQL.";
+        scheduleReconnect();
         return;
       }
       await read("/api/operations/status");
       if (sequence !== request) return;
       connectionState.textContent = "Conectado";
       connectionState.dataset.state = "connected";
+      if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+      reconnectTimer = null;
       settingsDbState.textContent = "Conectada";
       settingsDbState.dataset.state = "connected";
       settingsDbDescription.textContent = "PostgreSQL listo para las consultas de calidad y órdenes.";
@@ -227,7 +313,8 @@
       settingsDbState.textContent = "Sin conexión";
       settingsDbState.dataset.state = "disconnected";
       settingsDbDescription.textContent = "Revisa que PostgreSQL esté iniciado y que la configuración siga vigente.";
-      connectionDetails.open = true;
+      connectionDetails.open = !savedProfiles.length;
+      scheduleReconnect();
     }
   }
 
@@ -245,9 +332,11 @@
       const result = await read("/api/operations/connect", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
       });
+      operationsConfigured = true;
       connectionForm.reset();
       connectionForm.elements.host.value = "127.0.0.1";
       connectionForm.elements.port.value = "5432";
+      if (result.remembered) await loadSavedConnections(true);
       connectionDetails.open = false;
       connectionStatus.textContent = result.remembered
         ? "Conexión verificada y guardada cifrada. Se validará automáticamente al iniciar la HMI."
@@ -478,13 +567,31 @@
   document.getElementById("quality-refresh").addEventListener("click", refresh);
   holdSelect.addEventListener("change", showHold);
   select.addEventListener("change", refresh);
+  savedConnectionSelect.addEventListener("change", () => {
+    reconnectButton.disabled = !savedConnectionSelect.value || reconnecting;
+    forgetConnectionButton.disabled = !savedConnectionSelect.value || reconnecting;
+  });
+  reconnectButton.addEventListener("click", () => reconnectSaved(false));
+  forgetConnectionButton.addEventListener("click", async () => {
+    const profileId = savedConnectionSelect.value;
+    if (!profileId) return;
+    forgetConnectionButton.disabled = true;
+    try {
+      await read("/api/operations/forget", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({profile_id: profileId})});
+      await loadSavedConnections();
+      connectionStatus.textContent = "Se quitó la conexión guardada de este equipo.";
+    } catch (error) {
+      connectionStatus.textContent = error.message;
+    } finally {
+      forgetConnectionButton.disabled = !savedConnectionSelect.value;
+    }
+  });
   tab.addEventListener("click",()=>{refresh();loadQualityDemo();});
   settingsTab.addEventListener("click", async () => {
     try {
-      const config = await read("/api/operations/config");
-      const remember = document.getElementById("operations-db-remember");
-      remember.closest("label").hidden = !config.remember_supported;
-      connectionDetails.open = !config.configured;
+      const config = await loadSavedConnections();
+      connectionDetails.open = !config.configured && !savedProfiles.length;
       settingsControllerState.textContent = "Conectado";
       settingsControllerState.dataset.state = "connected";
       if (config.remembered && config.configured) {
@@ -498,5 +605,16 @@
       settingsControllerState.dataset.state = "disconnected";
     }
   });
-  if(tab.getAttribute("aria-selected")==="true"){refresh();loadQualityDemo();}
+  async function initializeConnections() {
+    try {
+      await loadSavedConnections();
+      await refresh();
+      if (!operationsConnected && savedProfiles.length) await reconnectSaved(true);
+    } catch (error) {
+      connectionStatus.textContent = error.message;
+      scheduleReconnect();
+    }
+  }
+  initializeConnections();
+  if(tab.getAttribute("aria-selected")==="true") loadQualityDemo();
 })();

@@ -143,11 +143,61 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     self.responder(501, {"code": "secure_storage_unavailable",
                                          "error": str(error) if os.name != "nt" else "No se pudo guardar la conexión cifrada en este equipo."})
                     return
-            elif "remember" in data:
-                from autopack.local_credentials import forget_dsn
-                forget_dsn()
             operations = candidate
             self.responder(200, {"connected": True, "remembered": remembered})
+
+        def reconnect_operations(self, data):
+            nonlocal operations
+            if set(data) != {"profile_id"} or not isinstance(data["profile_id"], str):
+                self.responder(400, {"error": "Selecciona una conexión guardada."})
+                return
+            try:
+                from autopack.local_credentials import load_connection, save_dsn
+                from autopack.operations import Operations, SchemaNotReady
+                dsn = load_connection(data["profile_id"])
+                if dsn is None:
+                    self.responder(404, {"error": "La conexión guardada ya no está disponible."})
+                    return
+                candidate = Operations(dsn)
+                candidate.check_schema()
+                save_dsn(dsn)
+            except SchemaNotReady as error:
+                self.responder(409, {"code": "schema_missing", "missing": error.missing,
+                                     "error": "PostgreSQL responde, pero falta el esquema de AutoPack."})
+                return
+            except Exception as error:
+                from psycopg import Error as DatabaseError
+                if isinstance(error, DatabaseError):
+                    self.responder(503, {"code": "connection_failed",
+                                         "error": "No se pudo reconectar. Comprueba que el servidor PostgreSQL esté iniciado."})
+                    return
+                if isinstance(error, (OSError, ValueError)):
+                    self.responder(503, {"code": "secure_storage_unavailable",
+                                         "error": "No se pudo recuperar de forma segura la conexión guardada."})
+                    return
+                raise
+            operations = candidate
+            self.responder(200, {"connected": True, "profile_id": data["profile_id"]})
+
+        def forget_saved_connection(self, data):
+            if set(data) != {"profile_id"} or not isinstance(data["profile_id"], str):
+                self.responder(400, {"error": "Selecciona una conexión guardada."})
+                return
+            from autopack.local_credentials import forget_dsn, list_connections
+            try:
+                known = any(profile["id"] == data["profile_id"] for profile in list_connections())
+            except (OSError, ValueError):
+                self.responder(503, {"error": "No se pudo leer la configuración cifrada de PostgreSQL."})
+                return
+            if not known:
+                self.responder(404, {"error": "La conexión guardada ya no está disponible."})
+                return
+            try:
+                forget_dsn(connection_id=data["profile_id"])
+            except (OSError, ValueError):
+                self.responder(503, {"error": "No se pudo actualizar la lista cifrada de conexiones."})
+                return
+            self.responder(200, {"removed": True})
 
         def order_request(self, path, data=None):
             if operations is None:
@@ -305,10 +355,16 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         raise
                 return
             if ruta == "/api/operations/config":
-                from autopack.local_credentials import CONFIG_PATH
+                from autopack.local_credentials import list_connections
+                try:
+                    profiles = list_connections()
+                except (OSError, ValueError):
+                    self.responder(503, {"error": "No se pudo leer la configuración cifrada de PostgreSQL."})
+                    return
                 self.responder(200, {"configured": operations is not None,
-                                     "remembered": CONFIG_PATH.is_file(),
-                                     "remember_supported": os.name == "nt"})
+                                     "remembered": bool(profiles),
+                                     "remember_supported": os.name == "nt",
+                                     "connections": profiles})
                 return
             if ruta == "/api/quality/demo":
                 try:
@@ -388,6 +444,12 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     return
                 if self.path == "/api/operations/connect":
                     self.connect_operations(datos)
+                    return
+                if self.path == "/api/operations/reconnect":
+                    self.reconnect_operations(datos)
+                    return
+                if self.path == "/api/operations/forget":
+                    self.forget_saved_connection(datos)
                     return
                 if self.path == "/api/orders":
                     self.order_request(self.path, datos)

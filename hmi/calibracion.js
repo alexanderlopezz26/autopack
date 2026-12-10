@@ -95,6 +95,9 @@ function updateCalibrationCopy(state) {
   $cal("#cal-data-help").textContent = quality
     ? "Incluye fotos de cajas conformes y varios ejemplos de cada defecto. Puedes quitar las clases que no use tu proceso."
     : "Elige una clase, selecciona varias imágenes y guárdalas juntas.";
+  $cal("#cal-add-class-title").textContent = quality ? "Añadir una clase de defecto" : "Añadir un tipo de caja";
+  $cal("#cal-id").placeholder = quality ? "cinta_abierta" : "etiqueta_nueva";
+  $cal("#cal-nombre").placeholder = quality ? "Cinta abierta" : "Etiqueta nueva";
   $cal("#cal-trainer-title").textContent = quality ? "Detección y validación de defectos" : "Entrenamiento y validación";
   $cal("#cal-trainer-help").textContent = quality
     ? "Se reserva una parte de cada clase para validación. Usa al menos cinco imágenes por clase; se recomiendan diez o más, variadas y de distintas sesiones."

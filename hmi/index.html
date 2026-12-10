@@ -75,16 +75,16 @@
                 <path class="walkthrough-hardware-line" d="M443 91v17h24m69-17v17h-24"/>
                 <text x="477" y="43" text-anchor="middle">S1</text>
               </g>
-              <g data-walkthrough-key="HN" data-machine="HN" data-state="off" class="walkthrough-component">
-                <path class="walkthrough-hardware-line" d="M596 156h25l8-11 9 11h24"/>
-                <text x="675" y="160">HN</text>
+              <g data-walkthrough-key="HN" data-machine="HN" data-state="off" class="walkthrough-component walkthrough-hilo-corte">
+                <path class="walkthrough-hardware-line" d="M640 101v10l-7 6 14 7-14 7 7 5v9"/>
+                <text x="640" y="95" text-anchor="middle">HN</text>
               </g>
               <path class="walkthrough-conveyor-line" d="M42 153H918"/>
               <rect class="walkthrough-conveyor" x="42" y="151" width="876" height="34" rx="10"/>
               <rect class="walkthrough-roller-pattern" x="54" y="155" width="852" height="26" rx="7" fill="url(#walkthrough-rollers)"/>
               <g data-walkthrough-key="MB" data-machine="MB" data-state="off" class="walkthrough-component">
                 <path class="walkthrough-hardware-line" d="M87 185v24m-7-8 7 8 7-8"/>
-                <text x="106" y="207">MB, Banda</text>
+                <text x="77" y="214">MB</text>
               </g>
               <g data-walkthrough-key="AL" data-machine="AL" data-state="off" class="walkthrough-component">
                 <rect class="walkthrough-hardware" x="450" y="190" width="55" height="19" rx="5"/>
@@ -97,11 +97,11 @@
               </g>
               <g data-walkthrough-key="IR1" data-machine="IR1" data-state="off" class="walkthrough-component">
                 <circle class="walkthrough-sensor-dot" cx="110" cy="145" r="8"/>
-                <text x="87" y="128">IR1</text>
+                <text x="110" y="204" text-anchor="middle">IR1</text>
               </g>
               <g data-walkthrough-key="IR2" data-machine="IR2" data-state="off" class="walkthrough-component">
                 <circle class="walkthrough-sensor-dot" cx="360" cy="145" r="8"/>
-                <text x="337" y="128">IR2</text>
+                <text x="360" y="204" text-anchor="middle">IR2</text>
               </g>
               <g data-walkthrough-key="IR7" data-machine="IR7" data-state="off" class="walkthrough-component">
                 <circle class="walkthrough-sensor-dot" cx="588" cy="179" r="8"/>
@@ -109,7 +109,7 @@
               </g>
               <g data-walkthrough-key="IR6" data-machine="IR6" data-state="off" class="walkthrough-component">
                 <circle class="walkthrough-sensor-dot" cx="865" cy="145" r="8"/>
-                <text x="844" y="128">IR6</text>
+                <text x="865" y="204" text-anchor="middle">IR6</text>
               </g>
               <g class="walkthrough-stations" aria-hidden="true">
                 <g data-walkthrough-marker="0" data-station-index="0"><circle cx="110" cy="225" r="5"/><text x="110" y="241">Entrada</text></g>
@@ -207,9 +207,9 @@
       <button class="boton secundario" id="cal-subir" type="button">Guardar imágenes</button>
       <p id="cal-upload-status" class="calibration-feedback" role="status" aria-live="polite"></p>
       <div class="calibration-class-list"><h4>Clases y muestras</h4><ul id="cal-conteos"></ul></div>
-      <details class="calibration-add-class"><summary>Añadir una clase de defecto</summary>
-        <label for="cal-id">Identificador</label><input id="cal-id" maxlength="40" placeholder="cinta_abierta">
-        <label for="cal-nombre">Nombre visible</label><input id="cal-nombre" maxlength="80" placeholder="Cinta abierta">
+      <details class="calibration-add-class"><summary id="cal-add-class-title">Añadir un tipo de caja</summary>
+        <label for="cal-id">Identificador</label><input id="cal-id" maxlength="40" placeholder="etiqueta_nueva">
+        <label for="cal-nombre">Nombre visible</label><input id="cal-nombre" maxlength="80" placeholder="Etiqueta nueva">
         <button class="boton secundario" id="cal-categoria-guardar" type="button">Añadir clase</button>
       </details>
     </section>
@@ -343,6 +343,11 @@
     <section class="panel operations-connection" aria-labelledby="operations-connection-title">
           <div class="operations-connection-heading"><div><p class="operations-eyebrow">Configuración local</p><h2 id="operations-connection-title">Conexión PostgreSQL</h2></div></div>
           <p id="operations-connection-status" class="operations-help" role="status" aria-live="polite">Conecta una base preparada para consultar las cajas y órdenes pendientes. La HMI valida esta conexión automáticamente al iniciar. Puedes actualizarla o cambiarla aquí.</p>
+          <div id="operations-saved-connections" class="saved-connection-controls" hidden>
+            <div><label for="operations-saved-connection">Conexiones probadas y guardadas</label><select id="operations-saved-connection"></select></div>
+            <button type="button" class="boton secundario" id="operations-reconnect">Reconectar</button>
+            <button type="button" class="boton secundario" id="operations-forget-connection">Quitar guardada</button>
+          </div>
           <details id="operations-connection-details">
             <summary>Conectar o cambiar PostgreSQL</summary>
             <form id="operations-connection-form" class="connection-form">

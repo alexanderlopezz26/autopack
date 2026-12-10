@@ -26,9 +26,17 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
             assert 'id="settings-controller-state"' in html
             assert 'id="settings-db-state"' in html
             assert '<details id="operations-connection-details">' in html
+            assert 'id="operations-saved-connection"' in html
+            assert 'id="operations-reconnect"' in html
+            assert 'id="operations-forget-connection"' in html
             assert 'id="cal-profile-quality"' in html
             assert 'id="calibration-workspace"' in html
+            assert 'id="cal-add-class-title">Añadir un tipo de caja' in html
             assert 'id="walkthrough-machine"' in html
+            assert 'class="walkthrough-component walkthrough-hilo-corte"' in html
+            assert 'x="110" y="204" text-anchor="middle">IR1' in html
+            assert 'x="360" y="204" text-anchor="middle">IR2' in html
+            assert 'x="865" y="204" text-anchor="middle">IR6' in html
             assert 'id="diagnostics-machine-host"' in html
             assert 'id="diagnostics-machine" viewBox=' not in html
             assert html.count('id="walkthrough-machine"') == 1
@@ -37,7 +45,9 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
             assert "Preparar PostgreSQL paso a paso" in html
         with urlopen(f"{base}/station-diagram.js", timeout=3) as response:
             assert response.status == 200
-            assert "cloneNode(true)" in response.read().decode()
+            station_script = response.read().decode()
+            assert "cloneNode(true)" in station_script
+            assert 'classList.add("diagnostics-station")' in station_script
         with urlopen(f"{base}/autopack-logo.png", timeout=3) as response:
             assert response.read().startswith(b"\x89PNG\r\n\x1a\n")
         with urlopen(f"{base}/api/estado", timeout=3) as response:
@@ -68,6 +78,8 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
         assert not system.activo
         operations_js = (BASE / "hmi/operations.js").read_text(encoding="utf-8")
         assert "·" not in operations_js
+        assert "reconnectSaved(true)" in operations_js
+        assert "15000" in operations_js
         assert "AutoPack |" in (BASE / "hmi/app.js").read_text(encoding="utf-8")
     finally:
         server.shutdown()
@@ -305,3 +317,92 @@ def test_windows_credential_store_protects_and_restores_dsn(tmp_path):
     save_dsn(secret_dsn, path)
     assert path.read_bytes() != secret_dsn.encode()
     assert load_dsn(path) == secret_dsn
+
+
+def test_saved_connection_profiles_are_limited_sanitized_and_reconnectable(monkeypatch):
+    import autopack.local_credentials as credential_store
+
+    storage = {"payload": None}
+    monkeypatch.setattr(credential_store, "_read_protected", lambda path: storage["payload"])
+    monkeypatch.setattr(credential_store, "_write_protected",
+                        lambda payload, path: storage.__setitem__("payload", payload))
+    for index in range(6):
+        credential_store.save_dsn(
+            f"host=127.0.0.1 port={5432 + index} dbname=pack_{index} user=operator password=private-{index}")
+
+    profiles = credential_store.list_connections()
+    assert len(profiles) == 5
+    assert profiles[0]["database"] == "pack_5"
+    assert "dsn" not in profiles[0]
+    assert "password" not in json.dumps(profiles)
+    assert credential_store.load_connection(profiles[0]["id"]).endswith("password=private-5")
+
+    removed = profiles[2]["id"]
+    credential_store.forget_dsn(connection_id=removed)
+    assert all(profile["id"] != removed for profile in credential_store.list_connections())
+
+
+def test_legacy_single_connection_is_read_and_migrated_to_profile_list(monkeypatch):
+    import autopack.local_credentials as credential_store
+
+    storage = {"payload": b"host=127.0.0.1 port=55432 dbname=autopack user=operator password=old-secret"}
+    monkeypatch.setattr(credential_store, "_read_protected", lambda path: storage["payload"])
+    monkeypatch.setattr(credential_store, "_write_protected",
+                        lambda payload, path: storage.__setitem__("payload", payload))
+
+    profile = credential_store.list_connections()[0]
+    assert profile["id"] == "saved-1"
+    assert profile["database"] == "autopack"
+    assert "old-secret" not in json.dumps(profile)
+    credential_store.save_dsn("host=127.0.0.1 port=55433 dbname=autopack_lab user=operator password=new-secret")
+    assert credential_store.load_dsn().endswith("password=new-secret")
+    assert len(credential_store.list_connections()) == 2
+
+
+def test_saved_connection_api_reconnects_without_returning_dsn(tmp_path, monkeypatch):
+    import autopack.operations as operations_module
+    import autopack.local_credentials as credential_store
+
+    profile = {"id": "safe-profile-id", "label": "autopack — operator@127.0.0.1:55432",
+               "host": "127.0.0.1", "port": "55432", "database": "autopack", "user": "operator"}
+    secret_dsn = "host=127.0.0.1 port=55432 dbname=autopack user=operator password=private-value"
+    saved = []
+
+    class FakeOperations:
+        def __init__(self, dsn):
+            assert dsn == secret_dsn
+
+        def check_schema(self):
+            return None
+
+    monkeypatch.setattr(operations_module, "Operations", FakeOperations)
+    monkeypatch.setattr(credential_store, "list_connections", lambda: [profile])
+    monkeypatch.setattr(credential_store, "load_connection", lambda profile_id: secret_dsn
+                        if profile_id == profile["id"] else None)
+    monkeypatch.setattr(credential_store, "save_dsn", saved.append)
+    server, system, stop, lock = crear_servidor(0, tmp_path)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        with urlopen(f"{base}/api/operations/config", timeout=3) as response:
+            config = json.load(response)
+        assert config["connections"] == [profile]
+        assert "private-value" not in json.dumps(config)
+
+        request = Request(f"{base}/api/operations/reconnect", data=json.dumps(
+            {"profile_id": profile["id"]}).encode(), headers={"Content-Type": "application/json"})
+        with urlopen(request, timeout=3) as response:
+            result = json.load(response)
+        assert result == {"connected": True, "profile_id": profile["id"]}
+        assert "private-value" not in json.dumps(result)
+        assert saved == [secret_dsn]
+        with urlopen(f"{base}/api/operations/status", timeout=3) as response:
+            assert json.load(response) == {"connected": True}
+    finally:
+        server.shutdown()
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()
+        thread.join(timeout=3)
