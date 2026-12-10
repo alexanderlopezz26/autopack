@@ -6,6 +6,7 @@
   <div class="pestanas" role="tablist" aria-label="Vistas de AutoPack">
     <button type="button" id="pestana-proceso" role="tab" aria-selected="true" aria-controls="vista-proceso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>Proceso</button>
     <button type="button" id="pestana-operaciones" role="tab" aria-selected="false" aria-controls="vista-operations" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v15H4zM8 3v5m8-5v5M8 11h8M8 15h5"/></svg>Operaciones</button>
+    <button type="button" id="pestana-configuracion" role="tab" aria-selected="false" aria-controls="vista-configuracion" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM19 13.5l2 1.2-2 3.5-2.2-1.1a8 8 0 0 1-2 .9L14.5 20h-4l-.3-2a8 8 0 0 1-2-.9L6 18.2l-2-3.5 2-1.2a7 7 0 0 1 0-2l-2-1.2 2-3.5 2.2 1.1a8 8 0 0 1 2-.9l.3-2h4l.3 2a8 8 0 0 1 2 .9L19 5.8l2 3.5-2 1.2a7 7 0 0 1 0 3Z"/></svg>Configuración</button>
     <button type="button" id="pestana-inventario" role="tab" aria-selected="false" aria-controls="vista-inventario" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM3 3h18v3H3zM9 11h6"/></svg>Registro de envíos<span class="nav-conteo" id="conteo-nav">0</span></button>
     <button type="button" id="pestana-calibracion" role="tab" aria-selected="false" aria-controls="vista-calibracion" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2.2"/><circle cx="15" cy="12" r="2.2"/><circle cx="11" cy="18" r="2.2"/></svg>Calibración</button>
     <button type="button" id="diagnostics-tab" role="tab" aria-selected="false" aria-controls="diagnostics-view" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Diagnóstico</button>
@@ -188,52 +189,7 @@
 <div class="calibracion-columnas"><section class="panel calibracion-form"><h2>1. Categorías e imágenes</h2><label for="cal-categoria">Categoría</label><select id="cal-categoria"></select><label for="cal-imagenes">Añadir imágenes a esta categoría</label><input id="cal-imagenes" type="file" accept="image/jpeg,image/png,image/webp" multiple><button class="boton secundario" id="cal-subir">Guardar imágenes</button><ul id="cal-conteos"></ul><details><summary>Añadir o renombrar categoría</summary><label for="cal-id">Identificador (ejemplo: caja_naranja)</label><input id="cal-id" maxlength="40" placeholder="caja_naranja"><label for="cal-nombre">Nombre del envío</label><input id="cal-nombre" maxlength="80" placeholder="Nueva categoría"><button class="boton secundario" id="cal-categoria-guardar">Guardar categoría</button></details></section>
 <section class="panel calibracion-form"><h2>2. Entrenamiento local</h2><p>Valores de referencia de Teachable Machine, editables. Se reserva el 20 % de cada categoría para validación.</p><label for="cal-epocas">Épocas</label><input id="cal-epocas" type="number" value="50" min="1" max="500" step="1"><label for="cal-lote">Tamaño de lote</label><input id="cal-lote" type="number" value="16" min="1" max="128" step="1"><label for="cal-tasa">Tasa de aprendizaje</label><input id="cal-tasa" type="number" value="0.001" min="0.000001" max="0.1" step="0.0001"><button id="cal-entrenar" class="boton inicio">Entrenar candidato</button><p id="cal-estado" role="status" aria-live="polite">Preparando…</p><p id="cal-metricas"></p><button id="cal-aplicar" class="boton secundario" disabled>Aplicar modelo candidato</button><p>Aplicar desactiva la webcam. Actívala de nuevo para usar el modelo. La validación orienta la revisión; no demuestra precisión en cualquier entorno.</p></section></div><p id="cal-error" role="alert"></p></section>
   <section id="vista-operations" role="tabpanel" aria-labelledby="pestana-operaciones" tabindex="0" hidden>
-    <section class="panel operations-connection" aria-labelledby="operations-connection-title">
-      <div class="operations-connection-heading">
-        <div><p class="operations-eyebrow">Base de datos</p><h2 id="operations-connection-title">Conexión PostgreSQL</h2></div>
-        <span id="operations-connection-state" class="connection-badge" data-state="disconnected">Sin conectar</span>
-      </div>
-      <p id="operations-connection-status" class="operations-help" role="status" aria-live="polite">Conecta una base preparada para consultar las cajas y órdenes pendientes. Los datos de acceso solo se conservan en memoria mientras la HMI está abierta.</p>
-      <details id="operations-connection-details" open>
-        <summary>Configurar conexión</summary>
-        <form id="operations-connection-form" class="connection-form">
-          <div><label for="operations-db-host">Servidor</label><input id="operations-db-host" name="host" value="127.0.0.1" autocomplete="off" required maxlength="253"></div>
-          <div><label for="operations-db-port">Puerto</label><input id="operations-db-port" name="port" type="number" value="5432" min="1" max="65535" inputmode="numeric" required></div>
-          <div><label for="operations-db-name">Base de datos</label><input id="operations-db-name" name="database" autocomplete="off" required maxlength="63"></div>
-          <div><label for="operations-db-user">Usuario</label><input id="operations-db-user" name="user" autocomplete="username" required maxlength="63"></div>
-          <div><label for="operations-db-password">Contraseña</label><input id="operations-db-password" name="password" type="password" autocomplete="current-password" maxlength="1024"></div>
-          <div><label for="operations-db-ssl">Seguridad TLS</label><select id="operations-db-ssl" name="sslmode"><option value="disable" selected>Sin TLS (solo servidor local)</option><option value="require">Exigir TLS</option></select></div>
-          <button type="submit" class="boton inicio">Probar y conectar</button>
-        </form>
-      </details>
-      <p class="operations-help">La HMI comprueba la conexión y el esquema antes de activar las bandejas. No guarda la contraseña ni ejecuta migraciones.</p>
-      <details class="connection-guide">
-        <summary>Preparar PostgreSQL paso a paso</summary>
-        <ol>
-          <li>Inicia el servidor PostgreSQL que ya tienes. En pgAdmin abre <strong>Query Tool</strong> sobre la base <code>postgres</code>. Crea una base dedicada y un usuario de aplicación. Sustituye el ejemplo por una contraseña propia y no la guardes en el repositorio. Ejecuta <code>CREATE DATABASE</code> como sentencia independiente, fuera de una transacción.<pre><code>CREATE ROLE autopack_app LOGIN PASSWORD 'tu-contraseña-local';
-CREATE DATABASE autopack OWNER autopack_app;</code></pre></li>
-          <li>Si ya existen el usuario o la base, no los vuelvas a crear. Para cambiar la contraseña del usuario dedicado, ejecuta <code>ALTER ROLE autopack_app WITH LOGIN PASSWORD 'tu-contraseña-local';</code>.</li>
-          <li>Abre una terminal en la carpeta del proyecto y prepara el esquema con el usuario dedicado. En PowerShell, introduce la contraseña cuando se solicite; solo se mantiene en esa sesión:
-            <pre><code>$env:PGHOST = "127.0.0.1"
-$env:PGPORT = "5432"
-$env:PGDATABASE = "autopack"
-$env:PGUSER = "autopack_app"
-$secure = Read-Host "Contraseña de PostgreSQL" -AsSecureString
-$env:PGPASSWORD = [pscredential]::new("autopack_app", $secure).GetNetworkCredential().Password
-$env:AUTOPACK_DSN = "host=$env:PGHOST port=$env:PGPORT dbname=$env:PGDATABASE user=$env:PGUSER sslmode=disable"
-.\.venv-core\Scripts\python.exe -m autopack.operations migrate</code></pre>
-          </li>
-          <li>Antes de iniciar la HMI para probar el formulario, quita la contraseña y la conexión heredadas de la terminal:
-            <pre><code>Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
-Remove-Item Env:AUTOPACK_DSN -ErrorAction SilentlyContinue
-.\iniciar_hmi.bat</code></pre>
-          </li>
-          <li>En el formulario, introduce los mismos servidor, puerto, base y usuario. Pulsa <strong>Probar y conectar</strong>. Para un PostgreSQL remoto, usa <strong>Exigir TLS</strong> y permite el acceso de red al servidor.</li>
-          <li>Abre <strong>No conformidades</strong>, <strong>Retrabajos</strong>, <strong>Liberaciones</strong> u <strong>Órdenes y banco</strong> para consultar pendientes e historial. Los registros demo se crean solo si ejecutas explícitamente <code>python -m autopack.operations quality-demo</code> en una base de demostración.</li>
-        </ol>
-        <p class="operations-help">La conexión configurada en la interfaz dura hasta cerrar la HMI. Al reiniciarla, vuelve a conectar. También puedes definir <code>AUTOPACK_DSN</code> en el entorno antes de abrir la HMI para conectarte durante el inicio. Las migraciones se ejecutan manualmente y no se aplican al conectar.</p>
-      </details>
-    </section>
+    <div class="operations-db-status" role="status" aria-live="polite"><span>PostgreSQL</span><span id="operations-connection-state" class="connection-badge" data-state="disconnected">Sin conectar</span></div>
     <nav class="subnav" role="tablist" aria-label="Secciones de operaciones">
       <button type="button" id="operations-tab-inspection" class="subnav-button" role="tab" aria-selected="true" aria-controls="operations-view-inspection" data-subview-group="operations" data-subview-target="operations-view-inspection">Inspección</button>
       <button type="button" id="operations-tab-quality" class="subnav-button" role="tab" aria-selected="false" aria-controls="operations-view-quality" data-subview-group="operations" data-subview-target="operations-view-quality" tabindex="-1">No conformidades</button>
@@ -335,6 +291,51 @@ Remove-Item Env:AUTOPACK_DSN -ErrorAction SilentlyContinue
     </div>
       </section>
     </div>
+  </section>
+  <section id="vista-configuracion" role="tabpanel" aria-labelledby="pestana-configuracion" tabindex="0" hidden>
+    <section class="panel operations-connection" aria-labelledby="operations-connection-title">
+          <div class="operations-connection-heading"><div><p class="operations-eyebrow">Base de datos</p><h2 id="operations-connection-title">Conexión PostgreSQL</h2></div></div>
+          <p id="operations-connection-status" class="operations-help" role="status" aria-live="polite">Conecta una base preparada para consultar las cajas y órdenes pendientes. La HMI valida esta conexión automáticamente al iniciar. Puedes actualizarla o cambiarla aquí.</p>
+          <details id="operations-connection-details" open>
+            <summary>Configurar conexión</summary>
+            <form id="operations-connection-form" class="connection-form">
+              <div><label for="operations-db-host">Servidor</label><input id="operations-db-host" name="host" value="127.0.0.1" autocomplete="off" required maxlength="253"></div>
+              <div><label for="operations-db-port">Puerto</label><input id="operations-db-port" name="port" type="number" value="5432" min="1" max="65535" inputmode="numeric" required></div>
+              <div><label for="operations-db-name">Base de datos</label><input id="operations-db-name" name="database" autocomplete="off" required maxlength="63"></div>
+              <div><label for="operations-db-user">Usuario</label><input id="operations-db-user" name="user" autocomplete="username" required maxlength="63"></div>
+              <div><label for="operations-db-password">Contraseña</label><input id="operations-db-password" name="password" type="password" autocomplete="current-password" maxlength="1024"></div>
+              <div><label for="operations-db-ssl">Seguridad TLS</label><select id="operations-db-ssl" name="sslmode"><option value="disable" selected>Sin TLS (solo servidor local)</option><option value="require">Exigir TLS</option></select></div>
+              <label class="connection-remember"><input id="operations-db-remember" type="checkbox" checked> Recordar conexión cifrada en este equipo (Windows)</label><button type="submit" class="boton inicio">Probar y conectar</button>
+            </form>
+          </details>
+          <p class="operations-help">La contraseña se protege con DPAPI de Windows y solo puede recuperarla el mismo usuario de Windows. La HMI comprueba el esquema y nunca ejecuta migraciones automáticamente. Desmarca “Recordar” para usar la conexión solo hasta cerrar la HMI.</p>
+          <details class="connection-guide">
+            <summary>Preparar PostgreSQL paso a paso</summary>
+            <ol>
+              <li>Inicia el servidor PostgreSQL que ya tienes. En pgAdmin abre <strong>Query Tool</strong> sobre la base <code>postgres</code>. Crea una base dedicada y un usuario de aplicación. Sustituye el ejemplo por una contraseña propia y no la guardes en el repositorio. Ejecuta <code>CREATE DATABASE</code> como sentencia independiente, fuera de una transacción.<pre><code>CREATE ROLE autopack_app LOGIN PASSWORD 'tu-contraseña-local';
+    CREATE DATABASE autopack OWNER autopack_app;</code></pre></li>
+              <li>Si ya existen el usuario o la base, no los vuelvas a crear. Para cambiar la contraseña del usuario dedicado, ejecuta <code>ALTER ROLE autopack_app WITH LOGIN PASSWORD 'tu-contraseña-local';</code>.</li>
+              <li>Abre una terminal en la carpeta del proyecto y prepara el esquema con el usuario dedicado. En PowerShell, introduce la contraseña cuando se solicite; solo se mantiene en esa sesión:
+                <pre><code>$env:PGHOST = "127.0.0.1"
+    $env:PGPORT = "5432"
+    $env:PGDATABASE = "autopack"
+    $env:PGUSER = "autopack_app"
+    $secure = Read-Host "Contraseña de PostgreSQL" -AsSecureString
+    $env:PGPASSWORD = [pscredential]::new("autopack_app", $secure).GetNetworkCredential().Password
+    $env:AUTOPACK_DSN = "host=$env:PGHOST port=$env:PGPORT dbname=$env:PGDATABASE user=$env:PGUSER sslmode=disable"
+    .\.venv-core\Scripts\python.exe -m autopack.operations migrate</code></pre>
+              </li>
+              <li>Antes de iniciar la HMI para probar el formulario, quita la contraseña y la conexión heredadas de la terminal:
+                <pre><code>Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:AUTOPACK_DSN -ErrorAction SilentlyContinue
+    .\iniciar_hmi.bat</code></pre>
+              </li>
+              <li>En <strong>Configuración → Conexión PostgreSQL</strong>, introduce el servidor, puerto, base y usuario. Deja marcada la opción para recordar la conexión cifrada y pulsa <strong>Probar y conectar</strong>. Para un PostgreSQL remoto, usa <strong>Exigir TLS</strong> y permite el acceso de red al servidor.</li>
+              <li>Abre <strong>No conformidades</strong>, <strong>Retrabajos</strong>, <strong>Liberaciones</strong> u <strong>Órdenes y banco</strong> para consultar pendientes e historial. Los registros demo se crean solo si ejecutas explícitamente <code>python -m autopack.operations quality-demo</code> en una base de demostración.</li>
+            </ol>
+            <p class="operations-help">Al guardar la conexión, la HMI la vuelve a validar automáticamente cada vez que inicia. También puedes definir <code>AUTOPACK_DSN</code> en el entorno para administrar la conexión desde el servidor. Las migraciones se ejecutan manualmente y no se aplican al conectar.</p>
+          </details>
+        </section>
   </section>
   <footer><span>Sin conexión al prototipo físico</span><details><summary>Cómo operar</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
   <section id="diagnostics-view" role="tabpanel" aria-labelledby="diagnostics-tab" tabindex="0" hidden>

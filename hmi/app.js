@@ -68,7 +68,7 @@ async function solicitar(ruta, datos) {
       $("#conexion").textContent = "Sin conexión";
       $("#led-conexion").className = "led rojo";
       document.querySelectorAll("button:not([role=tab]), input, select").forEach(elemento => {
-        if (!elemento.closest("#vista-operations, #diagnostics-view")) elemento.disabled = true;
+        if (!elemento.closest("#vista-operations, #vista-configuracion, #diagnostics-view")) elemento.disabled = true;
       });
       // Oculto las lecturas si se pierde la conexión.
       $("#estado").textContent = "Sin comunicación";
@@ -412,6 +412,7 @@ for (const tab of pestanas) tab.addEventListener("click", () => {
   const views = {
     "pestana-proceso": ["Proceso", "Supervisión del ciclo de emplayado"],
     "pestana-operaciones": ["Operaciones", "Inspección visual, órdenes y eventos del banco"],
+    "pestana-configuracion": ["Configuración", "Conexión de PostgreSQL y preferencias locales"],
     "pestana-inventario": ["Registro de envíos", "Cajas completadas y registro del ciclo"],
     "pestana-calibracion": ["Calibración", "Categorías, imágenes y entrenamiento local"],
     "diagnostics-tab": ["Diagnóstico", "Simulación aislada, alarmas y revisión de ciclos"],

@@ -94,7 +94,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
         def connect_operations(self, data):
             nonlocal operations
             fields = {"host", "port", "database", "user", "password", "sslmode"}
-            if set(data) != fields or any(not isinstance(data[key], str) for key in fields):
+            if not fields.issubset(data) or set(data) - fields - {"remember"} or any(not isinstance(data[key], str) for key in fields) or not isinstance(data.get("remember", False), bool):
                 self.responder(400, {"error": "Completa los datos de conexión solicitados."})
                 return
             host, database, username = (data[key].strip() for key in ("host", "database", "user"))
@@ -132,8 +132,21 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                                          "error": "No se pudo conectar. Comprueba el servidor, puerto, base, usuario, contraseña y acceso de red."})
                     return
                 raise
+            remembered = False
+            if data.get("remember", False):
+                try:
+                    from autopack.local_credentials import save_dsn
+                    save_dsn(dsn)
+                    remembered = True
+                except OSError as error:
+                    self.responder(501, {"code": "secure_storage_unavailable",
+                                         "error": str(error) if os.name != "nt" else "No se pudo guardar la conexión cifrada en este equipo."})
+                    return
+            elif "remember" in data:
+                from autopack.local_credentials import forget_dsn
+                forget_dsn()
             operations = candidate
-            self.responder(200, {"connected": True})
+            self.responder(200, {"connected": True, "remembered": remembered})
 
         def order_request(self, path, data=None):
             if operations is None:
@@ -290,6 +303,12 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     else:
                         raise
                 return
+            if ruta == "/api/operations/config":
+                from autopack.local_credentials import CONFIG_PATH
+                self.responder(200, {"configured": operations is not None,
+                                     "remembered": CONFIG_PATH.is_file(),
+                                     "remember_supported": os.name == "nt"})
+                return
             if ruta == "/api/quality/demo":
                 try:
                     self.responder(200, inspection_demo())
@@ -439,9 +458,21 @@ def main():
                         help="Lote de colores para Simular CSV sin webcam")
     args = parser.parse_args()
     operations = None
-    if os.getenv("AUTOPACK_DSN"):
+    dsn = os.getenv("AUTOPACK_DSN")
+    if not dsn:
+        try:
+            from autopack.local_credentials import load_dsn
+            dsn = load_dsn()
+        except OSError:
+            print("No se pudo recuperar la conexión PostgreSQL cifrada para este usuario de Windows.", flush=True)
+    if dsn:
         from autopack.operations import Operations
-        operations = Operations(os.environ["AUTOPACK_DSN"])
+        operations = Operations(dsn)
+        try:
+            operations.check_schema()
+        except Exception:
+            # Keep the HMI available so Settings can repair an unavailable DB or schema.
+            pass
     try:
         servidor, sistema, detener, cerrojo = crear_servidor(
             args.puerto, args.registros, operations=operations, order_token=os.getenv("AUTOPACK_ORDER_TOKEN"),
