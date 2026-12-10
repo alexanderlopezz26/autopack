@@ -3,7 +3,7 @@
   const select = document.getElementById("operations-order");
   const status = document.getElementById("operations-status");
   const connectionForm = document.getElementById("operations-connection-form");
-  const connectionDetails = document.getElementById("operations-connection-details");
+  const settingsTab = document.getElementById("pestana-configuracion");
   const connectionStatus = document.getElementById("operations-connection-status");
   const connectionState = document.getElementById("operations-connection-state");
   const databaseHost = document.getElementById("operations-db-host");
@@ -146,7 +146,6 @@
       if (!runtime.operations_configured) {
         connectionState.textContent = "Sin conectar";
         connectionState.dataset.state = "disconnected";
-        connectionDetails.open = true;
         showQueue([], false, "Conecta PostgreSQL para consultar las cajas pendientes.");
         showReworks([], false, "Conecta PostgreSQL para reinspeccionar retrabajos.");
         showReleases([], false, "Conecta PostgreSQL para consultar liberaciones.");
@@ -159,7 +158,6 @@
       connectionState.textContent = "Conectado";
       connectionState.dataset.state = "connected";
       connectionStatus.textContent = "PostgreSQL está disponible para las bandejas de operaciones.";
-      connectionDetails.open = false;
       const [{orders}, benchHistory, queue, reworkQueue, releaseQueue] = await Promise.all([
         read("/api/orders"), read("/api/bench"), read("/api/quality/holds"), read("/api/quality/reworks"),
         read("/api/quality/releases"),
@@ -213,7 +211,6 @@
       connectionState.textContent = "Sin conectar";
       connectionState.dataset.state = "disconnected";
       connectionStatus.textContent = error instanceof TypeError ? "No hay conexión con AutoPack." : error.message;
-      connectionDetails.open = true;
     }
   }
 
@@ -222,19 +219,21 @@
     const submit = connectionForm.querySelector("[type=submit]");
     const form = new FormData(connectionForm);
     const payload = Object.fromEntries(form.entries());
+    payload.remember = document.getElementById("operations-db-remember").checked;
     submit.disabled = true;
     connectionStatus.textContent = "Probando servidor y esquema de AutoPack…";
     connectionState.textContent = "Comprobando";
     connectionState.dataset.state = "checking";
     try {
-      await read("/api/operations/connect", {
+      const result = await read("/api/operations/connect", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
       });
       connectionForm.reset();
       connectionForm.elements.host.value = "127.0.0.1";
       connectionForm.elements.port.value = "5432";
-      connectionDetails.open = false;
-      connectionStatus.textContent = "Conexión verificada. Las bandejas están listas para consultar.";
+      connectionStatus.textContent = result.remembered
+        ? "Conexión verificada y guardada cifrada. Se validará automáticamente al iniciar la HMI."
+        : "Conexión verificada. Solo estará activa hasta cerrar la HMI.";
       connectionState.textContent = "Conectado";
       connectionState.dataset.state = "connected";
       await refresh();
@@ -243,7 +242,6 @@
       connectionState.dataset.state = operationsConnected ? "connected" : "disconnected";
       connectionStatus.textContent = (error instanceof TypeError ? "No hay conexión con AutoPack." : error.message)
         + (operationsConnected ? " La conexión activa anterior se conserva." : "");
-      connectionDetails.open = true;
     } finally {
       document.getElementById("operations-db-password").value = "";
       submit.disabled = false;
@@ -460,5 +458,16 @@
   holdSelect.addEventListener("change", showHold);
   select.addEventListener("change", refresh);
   tab.addEventListener("click",()=>{refresh();loadQualityDemo();});
+  settingsTab.addEventListener("click", async () => {
+    try {
+      const config = await read("/api/operations/config");
+      const remember = document.getElementById("operations-db-remember");
+      remember.closest("label").hidden = !config.remember_supported;
+      if (config.remembered) connectionStatus.textContent = "Conexión guardada cifrada en este equipo. Se valida automáticamente al iniciar.";
+      await refresh();
+    } catch (error) {
+      connectionStatus.textContent = error.message;
+    }
+  });
   if(tab.getAttribute("aria-selected")==="true"){refresh();loadQualityDemo();}
 })();

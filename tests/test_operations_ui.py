@@ -1,4 +1,5 @@
 import json
+import os
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -17,11 +18,18 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
         with urlopen(base, timeout=3) as response:
             html = response.read().decode()
             assert 'aria-controls="vista-operations"' in html
+            assert 'aria-controls="vista-configuracion"' in html
+            assert html.index('id="vista-configuracion"') > html.index('id="vista-operations"')
+            assert 'id="operations-connection-form"' not in html[html.index('id="vista-operations"'):html.index('id="vista-configuracion"')]
             assert 'id="operations-connection-form"' in html
             assert 'id="operations-db-password"' in html
             assert "Preparar PostgreSQL paso a paso" in html
         with urlopen(f"{base}/api/estado", timeout=3) as response:
             assert not json.load(response)["operations_configured"]
+        with urlopen(f"{base}/api/operations/config", timeout=3) as response:
+            config = json.load(response)
+            assert config["configured"] is False
+            assert config["remember_supported"] == (os.name == "nt")
         with pytest.raises(HTTPError) as error:
             urlopen(f"{base}/api/operations/status", timeout=3)
         with error.value as response:
@@ -152,7 +160,7 @@ def test_postgresql_connection_activates_operations_only_after_schema_check(tmp_
         with urlopen(request, timeout=3) as response:
             result = json.load(response)
             assert response.status == 200
-        assert result == {"connected": True}
+        assert result == {"connected": True, "remembered": False}
         assert "never-return-this" not in json.dumps(result)
         assert len(created) == 1
         with urlopen(f"{base}/api/operations/status", timeout=3) as response:
@@ -224,3 +232,57 @@ def test_postgresql_connection_rejects_remote_plaintext_and_missing_schema(tmp_p
             system.cerrar()
         server.server_close()
         thread.join(timeout=3)
+
+
+def test_postgresql_connection_can_be_remembered_without_returning_credentials(tmp_path, monkeypatch):
+    import autopack.operations as operations_module
+    import autopack.local_credentials as credential_store
+
+    saved = []
+
+    class FakeOperations:
+        def __init__(self, dsn):
+            self.dsn = dsn
+
+        def check_schema(self):
+            return None
+
+    monkeypatch.setattr(operations_module, "Operations", FakeOperations)
+    monkeypatch.setattr(credential_store, "save_dsn", saved.append)
+    server, system, stop, lock = crear_servidor(0, tmp_path)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    payload = {"host": "127.0.0.1", "port": "55432", "database": "autopack",
+               "user": "operator", "password": "never-return-this", "sslmode": "disable",
+               "remember": True}
+    request = Request(f"{base}/api/operations/connect", data=json.dumps(payload).encode(),
+                      headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(request, timeout=3) as response:
+            result = json.load(response)
+        assert result == {"connected": True, "remembered": True}
+        assert len(saved) == 1
+        assert "never-return-this" in saved[0]
+        assert "never-return-this" not in json.dumps(result)
+    finally:
+        server.shutdown()
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_windows_credential_store_protects_and_restores_dsn(tmp_path):
+    import os
+
+    from autopack.local_credentials import load_dsn, save_dsn
+
+    if os.name != "nt":
+        pytest.skip("Windows DPAPI is available only on Windows")
+    path = tmp_path / "connection.dpapi"
+    secret_dsn = "host=127.0.0.1 port=55432 dbname=autopack user=autopack_app password=private-test-value"
+    save_dsn(secret_dsn, path)
+    assert path.read_bytes() != secret_dsn.encode()
+    assert load_dsn(path) == secret_dsn
