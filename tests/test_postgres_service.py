@@ -135,3 +135,29 @@ def test_failed_service_start_is_reported_without_attempting_another_instance(mo
         "host=127.0.0.1 port=5432 dbname=autopack user=operator")
     assert result.status == "start_failed"
     assert "no solicitó elevación" in result.message
+
+
+def test_service_transition_revalidates_engine_state_immediately_before_windows_actions(monkeypatch):
+    candidate = instance(port=5432, state="Running")
+    captured = {}
+
+    def run_script(script, variables, timeout):
+        captured["script"] = script
+        captured["variables"] = variables
+        captured["timeout"] = timeout
+        return "started"
+
+    monkeypatch.setattr(service, "_powershell", run_script)
+    assert service._change_service(candidate, recover=True) is True
+    script = captured["script"]
+    assert "& $pgCtl status -D $dataDir" in script
+    assert "$LASTEXITCODE -ne 3" in script
+    assert "Get-CimInstance -ClassName Win32_Process" in script
+    assert "IndexOf($dataDir" in script
+    assert "Stop-Service -Name $name" in script
+    assert "Start-Service -Name $name" in script
+    assert captured["variables"]["AUTOPACK_PG_SERVICE"] == candidate.name
+    assert captured["variables"]["AUTOPACK_PG_ACTION"] == "recover"
+    assert captured["variables"]["AUTOPACK_PG_CTL"] == str(candidate.pg_ctl)
+    assert captured["variables"]["AUTOPACK_PG_DATA_DIR"] == str(candidate.data_dir)
+    assert captured["timeout"] == 42.0
