@@ -149,10 +149,13 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw ("JavaScript inválido: {0}" -f $_.Name) }
           }
 
-          # Keep test fixtures in the checkout but import the installed application.
+          # Keep test fixtures in the checkout but run from the installed app root.
+          # This ensures the installed package wins over similarly named workspace folders.
           $env:PYTHONPATH = $install
-          Push-Location $env:RUNNER_TEMP
+          Push-Location $install
           try {
+            & $python -c "import autopack; import autopack.diagnostics, autopack.hmi, autopack.postgres_service; from pathlib import Path; expected=Path.cwd() / 'autopack' / '__init__.py'; assert Path(autopack.__file__).resolve() == expected.resolve(), (autopack.__file__, expected); print('Installed package:', autopack.__file__)"
+            if ($LASTEXITCODE -ne 0) { throw "El paquete instalado no está completo o no se resuelve desde la instalación." }
             & $python -m pytest -q --import-mode=importlib (Join-Path $env:GITHUB_WORKSPACE "tests")
             if ($LASTEXITCODE -ne 0) { throw "La suite de pruebas falló con el runtime instalado." }
           } finally {
