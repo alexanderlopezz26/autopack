@@ -47,8 +47,8 @@ def test_nsis_installer_is_offline_and_preserves_user_data():
     assert "HELPER_PATH=" in script
     assert "silent_error_helper_missing" in script
     assert "silent_error_requirements_missing" in script
-    assert "silent_error_wheelhouse_missing" in script
-    assert 'IfFileExists "$PLUGINSDIR\\wheelhouse\\*.whl" wheelhouse_exists 0' in script
+    assert 'IfFileExists "$PLUGINSDIR\\wheelhouse\\*.whl"' not in script
+    assert "WHEELHOUSE_EMPTY" in helper
     assert "pip_failure_log_loop:" in script
     assert 'SetOutPath "$PLUGINSDIR"\n  File "${STAGING_ROOT}\\install_dependencies.py"' in script
     assert "pip_failure_log_missing:" in script

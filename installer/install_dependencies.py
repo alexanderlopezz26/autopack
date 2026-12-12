@@ -48,6 +48,10 @@ def main() -> int:
     if not wheelhouse.is_dir():
         write_summary(summary_path, f"WHEELHOUSE_MISSING: {wheelhouse}")
         return 2
+    wheels = sorted(wheelhouse.glob("*.whl"))
+    if not wheels:
+        write_summary(summary_path, f"WHEELHOUSE_EMPTY: {wheelhouse}")
+        return 2
 
     command = [
         sys.executable,
