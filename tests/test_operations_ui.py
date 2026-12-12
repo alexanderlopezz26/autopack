@@ -99,6 +99,7 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
         assert "reconnectSaved(true)" in operations_js
         assert "15000" in operations_js
         assert "reconnect-local-instance" in operations_js
+        assert "Se detectó una instancia local en otro puerto; espera la confirmación para probarla." in operations_js
         styles = (BASE / "hmi/styles.css").read_text(encoding="utf-8")
         assert ".presion-titulo .indicador" in styles
         assert 'grid-template: "station console" auto / minmax(0, 2fr) minmax(295px, .8fr)' in styles
