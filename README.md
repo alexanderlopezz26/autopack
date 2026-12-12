@@ -38,7 +38,7 @@ The package does not bundle a PostgreSQL server or Python itself. It does not cr
 
 ### HMI appearance
 
-The HMI offers **Sistema**, **Claro**, and **Oscuro** in the top-right header. Sistema follows the operating-system prefers-color-scheme setting and responds when it changes. Manual choices persist in the local browser across HMI restarts, including when the launcher selects a different local port. The original dark appearance remains the default when no preference has been saved.
+The HMI offers **Sistema**, **Claro**, and **Oscuro** in the top-right header. Sistema follows the operating-system prefers-color-scheme setting and responds when it changes. Manual choices persist in the local browser across HMI restarts, including when the launcher selects a different local port. When no preference has been saved, the HMI follows the operating-system appearance (System).
 
 ### Run your own batch in the HMI
 
