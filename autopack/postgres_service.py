@@ -44,7 +44,7 @@ def _connection_target(dsn: str) -> tuple[str, int] | None:
     from psycopg.conninfo import conninfo_to_dict
 
     values = conninfo_to_dict(dsn)
-    host = (values.get("host") or "localhost").strip()
+    host = (values.get("host") or "localhost").strip().lower()
     hostaddr = (values.get("hostaddr") or "").strip()
     port_text = (values.get("port") or "5432").strip()
     if host not in {"localhost", "127.0.0.1", "::1"} or "," in host or "," in port_text:
@@ -80,16 +80,17 @@ def _port_is_open(host: str, port: int) -> bool:
     return False
 
 
-def _powershell(script: str, variables: dict[str, str] | None = None) -> str:
+def _powershell(script: str, variables: dict[str, str] | None = None, timeout: float = 12.0) -> str:
     executable = shutil.which("powershell.exe") or shutil.which("powershell")
     if not executable:
         raise RuntimeError("Windows PowerShell no está disponible.")
     environment = os.environ.copy()
     environment.update(variables or {})
+    command = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + script
     result = subprocess.run(
-        [executable, "-NoProfile", "-NonInteractive", "-Command", script],
+        [executable, "-NoProfile", "-NonInteractive", "-Command", command],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=12, env=environment,
+        timeout=timeout, env=environment,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if result.returncode != 0:
@@ -228,7 +229,7 @@ do {
         _powershell(script, {
             "AUTOPACK_PG_SERVICE": instance.name,
             "AUTOPACK_PG_ACTION": "recover" if recover else "start",
-        })
+        }, timeout=42.0)
         return True
     except (OSError, RuntimeError, subprocess.SubprocessError):
         return False
