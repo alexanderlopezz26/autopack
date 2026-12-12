@@ -30,6 +30,9 @@ ShowUninstDetails show
 Var ExitCode
 
 !macro AbortInstall MESSAGE LABEL
+  FileOpen $0 "$TEMP\AutoPack-Install.log" a
+  FileWrite $0 "FAIL: ${MESSAGE}; exit=$ExitCode$\r$\n"
+  FileClose $0
   IfSilent ${LABEL}
   MessageBox MB_ICONSTOP "${MESSAGE}"
 ${LABEL}:
@@ -39,6 +42,10 @@ ${LABEL}:
 
 Function .onInit
   SetShellVarContext current
+  Delete "$TEMP\AutoPack-Install.log"
+  FileOpen $0 "$TEMP\AutoPack-Install.log" w
+  FileWrite $0 "START: AutoPack setup$\r$\n"
+  FileClose $0
 FunctionEnd
 
 Section "AutoPack (obligatorio)" SEC_CORE

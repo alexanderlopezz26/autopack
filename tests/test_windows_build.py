@@ -39,6 +39,8 @@ def test_nsis_installer_is_offline_and_preserves_user_data():
     assert "!macro AbortInstall MESSAGE LABEL" in script
     assert "IfSilent ${LABEL}" in script
     assert "SetErrorLevel 1" in script
+    assert "AutoPack-Install.log" in script
+    assert "START: AutoPack setup" in script
     assert "uninstall-files.nsh" in script
     assert 'RMDir /r "$INSTDIR"' not in script
     assert 'RMDir /r "$INSTDIR\\.autopack-local"' not in script
@@ -77,6 +79,7 @@ def test_ci_installs_and_tests_the_compiled_exe_not_only_a_source_zip():
     assert "AutoPack-Setup-x64.exe" in workflow
     assert "nsis-dev/setup-nsis@" in workflow
     assert "AutoPack-Windows-Installer" in workflow
+    assert "Get-Content -LiteralPath $installerLog" in workflow
     assert "tensorflow" in workflow
     assert "pip check" in workflow
     assert "python -m pytest -q" in workflow

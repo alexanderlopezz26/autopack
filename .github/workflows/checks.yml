@@ -119,9 +119,19 @@ jobs:
           if (-not (Test-Path -LiteralPath $installer)) { throw "No se generó AutoPack-Setup-x64.exe." }
 
           $install = Join-Path $env:RUNNER_TEMP "autopack-installed"
+          $installerLog = Join-Path $env:TEMP "AutoPack-Install.log"
+          Remove-Item -LiteralPath $installerLog -Force -ErrorAction SilentlyContinue
           if (Test-Path -LiteralPath $install) { Remove-Item -LiteralPath $install -Recurse -Force }
           $process = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$install") -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw ("El instalador terminó con código {0}." -f $process.ExitCode) }
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $installerLog) {
+              Write-Host "Registro de diagnóstico del instalador:"
+              Get-Content -LiteralPath $installerLog | ForEach-Object { Write-Host $_ }
+            } else {
+              Write-Host "No se generó AutoPack-Install.log."
+            }
+            throw ("El instalador terminó con código {0}." -f $process.ExitCode)
+          }
 
           $python = Join-Path $install ".venv-core\Scripts\python.exe"
           if (-not (Test-Path -LiteralPath $python)) { throw "No existe .venv-core\Scripts\python.exe." }
