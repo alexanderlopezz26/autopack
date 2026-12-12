@@ -29,6 +29,14 @@ ShowUninstDetails show
 
 Var ExitCode
 
+!macro AbortInstall MESSAGE LABEL
+  IfSilent ${LABEL}
+  MessageBox MB_ICONSTOP "${MESSAGE}"
+${LABEL}:
+  SetErrorLevel 1
+  Abort
+!macroend
+
 Function .onInit
   SetShellVarContext current
 FunctionEnd
@@ -38,16 +46,14 @@ Section "AutoPack (obligatorio)" SEC_CORE
   IfFileExists "$INSTDIR\.runtime\python.exe" 0 runtime_checked
   ExecWait '"$INSTDIR\.runtime\python.exe" -c "import sys; raise SystemExit(0 if sys.version_info[:3] == (3,14,11) else 1)' $ExitCode
   ${If} $ExitCode != 0
-    MessageBox MB_ICONSTOP "La instalación existente utiliza otra versión de Python. Haz una copia de tus datos y desinstala esa versión antes de continuar."
-    Abort
+    !insertmacro AbortInstall "La instalación existente utiliza otra versión de Python. Haz una copia de tus datos y desinstala esa versión antes de continuar." silent_error_runtime_version
   ${EndIf}
 
 runtime_checked:
   IfFileExists "$INSTDIR\.venv-core\Scripts\python.exe" 0 venv_checked
   ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" -c "import sys; raise SystemExit(0 if sys.version_info[:3] == (3,14,11) else 1)' $ExitCode
   ${If} $ExitCode != 0
-    MessageBox MB_ICONSTOP "El entorno .venv-core existente usa otra versión de Python. No se reemplazó ni eliminó."
-    Abort
+    !insertmacro AbortInstall "El entorno .venv-core existente usa otra versión de Python. No se reemplazó ni eliminó." silent_error_venv_version
   ${EndIf}
 
 venv_checked:
@@ -65,8 +71,7 @@ venv_checked:
   ${If} $ExitCode != 0
   ${AndIf} $ExitCode != 1638
   ${AndIf} $ExitCode != 3010
-    MessageBox MB_ICONSTOP "No se pudo instalar el runtime de Microsoft Visual C++ (código $ExitCode)."
-    Abort
+    !insertmacro AbortInstall "No se pudo instalar el runtime de Microsoft Visual C++ (código $ExitCode)." silent_error_vcredist
   ${EndIf}
   ${If} $ExitCode == 3010
     SetRebootFlag true
@@ -76,52 +81,45 @@ venv_checked:
   IfFileExists "$INSTDIR\.runtime\python.exe" runtime_ready
   ExecWait '"$PLUGINSDIR\python-3.14.11-amd64.exe" /quiet InstallAllUsers=0 TargetDir="$INSTDIR\.runtime" Include_launcher=0 Include_pip=1 Include_test=0 Include_tcltk=0 Include_doc=0 PrependPath=0 Shortcuts=0 AssociateFiles=0' $ExitCode
   ${If} $ExitCode != 0
-    MessageBox MB_ICONSTOP "No se pudo instalar el runtime privado de CPython (código $ExitCode)."
-    Abort
+    !insertmacro AbortInstall "No se pudo instalar el runtime privado de CPython (código $ExitCode)." silent_error_python_install
   ${EndIf}
 
 runtime_ready:
   ExecWait '"$INSTDIR\.runtime\python.exe" -c "import sys; raise SystemExit(0 if sys.version_info[:3] == (3,14,11) else 1)' $ExitCode
   ${If} $ExitCode != 0
-    MessageBox MB_ICONSTOP "El runtime privado no es CPython 3.14.11."
-    Abort
+    !insertmacro AbortInstall "El runtime privado no es CPython 3.14.11." silent_error_python_version
   ${EndIf}
 
   DetailPrint "Creando el único entorno de Python de AutoPack..."
   IfFileExists "$INSTDIR\.venv-core\Scripts\python.exe" venv_ready
   ExecWait '"$INSTDIR\.runtime\python.exe" -m venv "$INSTDIR\.venv-core"' $ExitCode
   ${If} $ExitCode != 0
-    MessageBox MB_ICONSTOP "No se pudo crear el entorno privado .venv-core (código $ExitCode)."
-    Abort
+    !insertmacro AbortInstall "No se pudo crear el entorno privado .venv-core (código $ExitCode)." silent_error_venv_create
   ${EndIf}
 
 venv_ready:
   DetailPrint "Instalando todas las dependencias desde el paquete local, sin Internet..."
   ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" -m pip install --disable-pip-version-check --no-index --find-links "$PLUGINSDIR\wheelhouse" -r "$INSTDIR\requirements-core.txt"' $ExitCode
   ${If} $ExitCode != 0
-    MessageBox MB_ICONSTOP "No se pudieron instalar las dependencias incluidas. Vuelve a ejecutar este instalador para reparar la instalación."
-    Abort
+    !insertmacro AbortInstall "No se pudieron instalar las dependencias incluidas. Vuelve a ejecutar este instalador para reparar la instalación." silent_error_dependencies
   ${EndIf}
 
   DetailPrint "Verificando dependencias..."
   ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" -m pip check' $ExitCode
   ${If} $ExitCode != 0
-    MessageBox MB_ICONSTOP "La verificación de dependencias falló."
-    Abort
+    !insertmacro AbortInstall "La verificación de dependencias falló." silent_error_pip_check
   ${EndIf}
 
   DetailPrint "Verificando TensorFlow, OpenCV, NumPy, Pillow y PostgreSQL..."
   ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" -c "import tensorflow, cv2, numpy, PIL, psycopg"' $ExitCode
   ${If} $ExitCode != 0
-    MessageBox MB_ICONSTOP "Una dependencia nativa no pudo iniciar. Revisa el runtime de Microsoft Visual C++."
-    Abort
+    !insertmacro AbortInstall "Una dependencia nativa no pudo iniciar. Revisa el runtime de Microsoft Visual C++." silent_error_native_import
   ${EndIf}
 
   DetailPrint "Comprobando la compilación de AutoPack..."
   ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" -m compileall -q autopack main.py servidor_hmi.py' $ExitCode
   ${If} $ExitCode != 0
-    MessageBox MB_ICONSTOP "La comprobación de los archivos Python falló."
-    Abort
+    !insertmacro AbortInstall "La comprobación de los archivos Python falló." silent_error_compile
   ${EndIf}
 
   ; Remove only the old managed IA environment and obsolete setup scripts.

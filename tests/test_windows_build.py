@@ -36,6 +36,9 @@ def test_nsis_installer_is_offline_and_preserves_user_data():
     assert 'Delete "$INSTDIR\\requirements-ia.txt"' in script
     assert 'Delete "$INSTDIR\\instalar_ia.bat"' in script
     assert "tensorflow, cv2, numpy, PIL, psycopg" in script
+    assert "!macro AbortInstall MESSAGE LABEL" in script
+    assert "IfSilent ${LABEL}" in script
+    assert "SetErrorLevel 1" in script
     assert "uninstall-files.nsh" in script
     assert 'RMDir /r "$INSTDIR"' not in script
     assert 'RMDir /r "$INSTDIR\\.autopack-local"' not in script
