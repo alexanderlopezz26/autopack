@@ -27,6 +27,8 @@ def test_theme_selector_and_assets_are_served(tmp_path):
         assert "prefers-color-scheme: dark" in theme_js
         assert "autopack.theme.preference" in theme_js
         assert "localStorage.setItem" in theme_js
+        assert "document.cookie" in theme_js
+        assert "Max-Age=31536000; SameSite=Lax" in theme_js
         assert 'preference === "system"' in theme_js
 
         with urlopen(f"{base}/themes.css", timeout=3) as response:

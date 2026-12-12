@@ -1,19 +1,52 @@
 (() => {
   "use strict";
 
+  // The HMI opens on a dynamic loopback port. Cookies are host-scoped rather
+  // than port-scoped, so they preserve the preference across HMI restarts.
   const preferenceKey = "autopack.theme.preference";
   const validPreferences = new Set(["system", "light", "dark"]);
   const systemPreference = typeof window.matchMedia === "function"
     ? window.matchMedia("(prefers-color-scheme: dark)")
     : null;
   const root = document.documentElement;
-  let preference = "system";
 
-  try {
-    const saved = window.localStorage.getItem(preferenceKey);
-    if (validPreferences.has(saved)) preference = saved;
-  } catch {
-    // Storage may be unavailable in a restricted browser context. Theme still works for this session.
+  function readCookie(name) {
+    const prefix = encodeURIComponent(name) + "=";
+    const entry = document.cookie.split(";").map(value => value.trim())
+      .find(value => value.startsWith(prefix));
+    if (!entry) return null;
+    try {
+      return decodeURIComponent(entry.slice(prefix.length));
+    } catch {
+      return null;
+    }
+  }
+
+  function savePreference(value) {
+    try {
+      document.cookie = encodeURIComponent(preferenceKey) + "=" + encodeURIComponent(value)
+        + "; Path=/; Max-Age=31536000; SameSite=Lax";
+    } catch {
+      // Cookies may be disabled; localStorage remains available as a fallback.
+    }
+    try {
+      window.localStorage.setItem(preferenceKey, value);
+    } catch {
+      // Keep the selected appearance for this session if browser storage is unavailable.
+    }
+  }
+
+  let preference = "system";
+  const cookiePreference = readCookie(preferenceKey);
+  if (validPreferences.has(cookiePreference)) {
+    preference = cookiePreference;
+  } else {
+    try {
+      const saved = window.localStorage.getItem(preferenceKey);
+      if (validPreferences.has(saved)) preference = saved;
+    } catch {
+      // Storage may be unavailable in a restricted browser context.
+    }
   }
 
   function applyPreference() {
@@ -47,11 +80,7 @@
         return;
       }
       preference = nextPreference;
-      try {
-        window.localStorage.setItem(preferenceKey, preference);
-      } catch {
-        // Keep the selected appearance for this session if storage is unavailable.
-      }
+      savePreference(preference);
       applyPreference();
     });
   });
