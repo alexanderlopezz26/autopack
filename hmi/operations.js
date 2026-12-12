@@ -95,7 +95,8 @@
   function scheduleReconnect() {
     if (reconnectTimer !== null) clearTimeout(reconnectTimer);
     reconnectTimer = null;
-    if ((!savedProfiles.length && !operationsConfigured) || operationsConnected || reconnecting) return;
+    if ((!savedProfiles.length && !operationsConfigured) || operationsConnected || reconnecting
+        || !adoptLocalPortButton.hidden) return;
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       if (savedProfiles.length) reconnectSaved(true);
@@ -155,7 +156,7 @@
       reconnecting = false;
       reconnectButton.disabled = !savedConnectionSelect.value;
       forgetConnectionButton.disabled = !savedConnectionSelect.value;
-      if (!operationsConnected) scheduleReconnect();
+      if (!operationsConnected && adoptLocalPortButton.hidden) scheduleReconnect();
     }
   }
 
