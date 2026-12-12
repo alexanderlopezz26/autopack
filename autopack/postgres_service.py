@@ -249,8 +249,8 @@ def ensure_local_postgres(dsn: str) -> PostgresServiceResult:
         return PostgresServiceResult("not_applicable")
     try:
         target = _connection_target(dsn)
-    except (ImportError, ValueError):
-        return PostgresServiceResult("not_applicable")
+    except Exception:
+        return PostgresServiceResult("dsn_unreadable", "No se pudo interpretar el perfil PostgreSQL. No se modificó ningún servicio.")
     if target is None:
         return PostgresServiceResult("not_applicable")
     host, requested_port = target
@@ -305,8 +305,15 @@ def ensure_local_postgres(dsn: str) -> PostgresServiceResult:
         )
 
     instance = matching[0]
-    pg_state = _pg_ctl_state(instance)
-    process_state = _matching_process_state(instance)
+    try:
+        pg_state = _pg_ctl_state(instance)
+        process_state = _matching_process_state(instance)
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return PostgresServiceResult(
+            "state_unverified",
+            f"No se pudo comprobar el estado real de la instancia '{instance.name}'. Por seguridad no se modificó.",
+            service_name=instance.name, requested_port=requested_port,
+        )
     if pg_state == "running" or process_state == "present":
         return PostgresServiceResult(
             "engine_active_unreachable",
