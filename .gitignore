@@ -21,6 +21,7 @@
 
 # Local environments and credentials
 /.venv*/
+/.runtime/
 /.aws/
 /.env
 /.env.*

@@ -23,6 +23,7 @@ pluggy==1.7.0
 psutil==7.2.2
 psycopg==3.3.9
 psycopg-binary==3.3.9
+Pillow==13.0.0
 pwdlib==0.4.2
 pycparser==3.12
 pydantic==2.14.4
@@ -37,6 +38,7 @@ rich==15.0.0
 shellingham==1.5.4
 six==1.17.0
 sortedcontainers==2.4.0
+tensorflow-cpu==2.22.0
 transitions==0.9.3
 typer==0.29.3
 typing-inspection==0.4.5

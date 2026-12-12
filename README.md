@@ -6,35 +6,33 @@ The project demonstrates discrete-state control, sensor interlocks, fault recove
 
 ## Start the simulator
 
-Run from the project directory in PowerShell. Python 3.15.2 is the recommended Windows runtime for the full core environment. The standard-library CSV and commissioning demos also run on Python 3.11.9.
+Run from the project directory in PowerShell. Python 3.14.11 is the recommended Windows runtime for the full core environment. The standard-library CSV and commissioning demos also run on Python 3.14.11.
 
 ```powershell
-py -3.15 main.py --records .autopack-local/demo-csv
+py -3.14 main.py --records .autopack-local/demo-csv
 ```
 
 Install the pinned core environment to run the inspection demo, the optional integrations, and the test suite.
 
 ```powershell
-py -3.15 -m venv .venv-core
+py -3.14 -m venv .venv-core
 .\.venv-core\Scripts\python.exe -m pip install --only-binary=:all: -r requirements-core.txt
 .\.venv-core\Scripts\python.exe servidor_hmi.py --puerto 8876 --registros .autopack-local/demo-hmi
 ```
 
 Open [the local HMI](http://127.0.0.1:8876). In **Proceso**, expand **Recorrido guiado de una caja** to follow the six stages without sending commands to the controller. To run the software simulation, select **Simular CSV** with the webcam off to process the three example boxes. Keep the HMI open during the run so it maintains the controller heartbeat. The terminal executes the same state machine with a simulated clock and finishes without waiting for wall time. Use `--boxes` to point the terminal at another single-column `color` CSV. The default recipe is in `datos/simulacion_hmi.csv`.
 
-For the pinned core environment, NumPy sets the package metadata floor at Python 3.12. The pinned distributions publish compatible wheels for standard CPython 3.12–3.15 on Windows x64 and Linux x86-64 with glibc 2.28. Windows 3.15.2 has runtime evidence. The other combinations are candidates based on package metadata and wheel tags, pending installation and runtime tests. For the legacy H5 environment, use a separate Python 3.11 environment for TensorFlow 2.15.1. [CPython maintenance schedule](https://devguide.python.org/versions/) · [NumPy release files](https://pypi.org/project/numpy/2.5.5/#files) · [TensorFlow release files](https://pypi.org/project/tensorflow/2.15.1/#files)
+For the pinned core environment, NumPy sets the package metadata floor at Python 3.12. The pinned distributions publish compatible wheels for standard CPython 3.12–3.14 on Windows x64 and Linux x86-64 with glibc 2.28. Windows 3.14.11 has runtime evidence. The other combinations are candidates based on package metadata and wheel tags, pending installation and runtime tests. For the legacy H5 environment, use a separate Python 3.14 environment for TensorFlow 2.15.1. [CPython maintenance schedule](https://devguide.python.org/versions/) · [NumPy release files](https://pypi.org/project/numpy/2.5.5/#files) · [TensorFlow release files](https://pypi.org/project/tensorflow/2.15.1/#files)
 
 After installing the core environment, you can also double-click `iniciar_hmi.bat` to open **Operaciones** on an available local port. Open **Operaciones → Inspección**; **Diagnóstico visual de cajas** loads four synthetic images automatically (correcta, ausente, desplazada e inclinada) and shows the detector result and simulated controller outcome. Use **Volver a ejecutar** to repeat it. If the panel cannot load the images, start the HMI with the `.venv-core` environment so OpenCV is available. Select **Proceso** to open the interactive simulator.
 
 ## Windows installation package
 
-The Windows package provides a repeatable, one-click installation of the core AutoPack HMI. It requires Windows 10/11 x64 and CPython 3.15.2 or later in the 3.15 series. The first install downloads the pinned packages from PyPI.
+The Windows distribution is one **AutoPack-Setup-x64.exe** for Windows 10/11 x64. It includes CPython 3.14.11, one private `.venv-core`, the complete pinned dependency set, CPU TensorFlow, OpenCV, Pillow, the Python wheels for offline installation, and the Microsoft Visual C++ runtime. No Python, Git, Node.js, or internet access is needed on the destination machine.
 
-Download the **AutoPack-Windows-Package** artifact from a successful GitHub Actions run, extract the ZIP, and double-click **Instalar AutoPack.cmd**. The installer creates or reuses .venv-core, installs requirements-core.txt, runs pip check, compiles the Python sources, and runs the project tests. It creates a Desktop shortcut when Windows permits. Start the HMI later with the shortcut or iniciar_hmi.bat. See [the full Windows installation guide](docs/windows-installation.md).
+Download **AutoPack-Windows-Installer** from a successful GitHub Actions run, verify the SHA-256 sidecar, and run the EXE. Windows requests elevation to install the shared Microsoft Visual C++ runtime. Start AutoPack from the Start menu or Desktop shortcut. See [the Windows installation guide](docs/windows-installation.md).
 
-Create the same tracked-source ZIP locally with .\crear_build_windows.ps1; the ZIP and SHA-256 sidecar are written to dist\. The build intentionally excludes untracked/ignored local files, local DPAPI connections, virtual environments, databases, datasets, and model weights. The build is tested from a clean extraction in Windows CI, in addition to the full PostgreSQL 18 test suite on Linux.
-
-The package does not bundle a PostgreSQL server or Python itself. It does not create databases, change Windows services, or run database migrations. The optional TensorFlow/H5 environment and local model files remain separate.
+All application modules use CPython 3.14.11 in the same `.venv-core`; the old separate TensorFlow environment is removed. PostgreSQL remains external and is never installed, created, or migrated automatically. Model weights and training datasets remain private local data and are not embedded in the installer.
 
 ### HMI appearance
 
@@ -66,10 +64,10 @@ Consulta [el registro de aceptación UX/UI](docs/ui-ux-acceptance.md) y el [sist
 
 ## Run the diagnostic lab
 
-Use Python 3.15.2 or 3.11.9 and a current browser. The diagnostic lab uses Python's standard library and a fresh simulated controller for each cycle. The records directory holds the local SQLite history.
+Use Python 3.14.11 or 3.14.11 and a current browser. The diagnostic lab uses Python's standard library and a fresh simulated controller for each cycle. The records directory holds the local SQLite history.
 
 ```powershell
-py -3.15 -S servidor_hmi.py --puerto 8876 --vista diagnostics --registros .autopack-local/diagnostic-demo
+py -3.14 -S servidor_hmi.py --puerto 8876 --vista diagnostics --registros .autopack-local/diagnostic-demo
 ```
 
 Open [Diagnostics](http://127.0.0.1:8876/?vista=diagnostics). Select **IR1 inactivo durante la espera** and run the scenario. The controller stops at 60 simulated seconds. Acknowledge the alarm, remove the simulated fault, and reset the lab. Select **Ciclo normal** and explicitly run it. Use the history selector and slider to inspect the old fault while keeping the current process state intact. The lab remembers the recovery sequence and selected-cycle evidence across server restarts.
@@ -250,18 +248,20 @@ The first execution with a new ID returns `stored`, the next returns `duplicate`
 
 ## Vision and calibration
 
-The original H5 and visual training use the Python 3.11 environment with `requirements-ia.txt`. Keep the original box model at `modelos/cajas/keras_model.h5` with its `labels.txt`; model files stay local and are not published. Install with `& .\.venv\Scripts\python.exe -m pip install -r requirements-ia.txt`, then start `iniciar_hmi.bat`. The launcher selects `.venv` when both TensorFlow and PostgreSQL support are available; otherwise it keeps using `.venv-core` for the simulator and CSV workflow.
+The original H5 and visual training use the Python 3.14 environment with `requirements-core.txt`. Keep the original box model at `modelos/cajas/keras_model.h5` with its `labels.txt`; model files stay local and are not published. Install with `& .\.venv-core\Scripts\python.exe -m pip install -r requirements## Vision and calibration
 
-In **Calibración**, the **Clasificación de cajas** and **No conformidades** profiles have separate categories, datasets, and active models. For quality, keep **Caja conforme**, add images for each defect you want to catch, and remove preset classes you do not use. Upload at least five images per class; ten or more varied images from different sessions are recommended. Training reserves 20% for an initial validation. A quality candidate cannot be activated unless it reaches 80% accuracy and has no defects classified as conforming in that split. Uncertain predictions go to manual review, and the existing label geometry checks remain an additional gate. The candidate is stored separately under `modelos/calidad/versiones/` and selected by `modelos/calidad/activo.json`; it never replaces the box-color classifier. CSV simulation does not require or use the quality model. This small holdout is not a real-world accuracy guarantee; evaluate new sessions with the [capture and evaluation guide](docs/vision-evaluation.md) before relying on the classifier for production decisions.
+AutoPack uses the same CPython 3.14.11 environment for the HMI, OpenCV and TensorFlow CPU. There is no second Python installation, optional IA virtual environment or separate requirements file. The installer includes TensorFlow and Pillow in `.venv-core`.
 
-The [capture and evaluation guide](docs/vision-evaluation.md) describes the fixed-fixture assumptions, annotation manifest, metrics, and real-image acceptance gate.
+Keep the original box model at `modelos/cajas/keras_model.h5` with its `labels.txt`. Model files and image datasets stay local and are not published or included in the installer. In **Calibración**, the **Clasificación de cajas** and **No conformidades** profiles have separate categories, datasets, and active models. For quality, keep **Caja conforme**, add images for each defect you want to catch, and remove preset classes you do not use. Upload at least five images per class; ten or more varied images from different sessions are recommended. Training reserves 20% for an initial validation. A quality candidate cannot be activated unless it reaches 80% accuracy and has no defects classified as conforming in that split. Uncertain predictions go to manual review, and the existing label geometry checks remain an additional gate. The candidate is stored separately under `modelos/calidad/versiones/` and selected by `modelos/calidad/activo.json`; it never replaces the box-color classifier. CSV simulation does not require or use the quality model. This small holdout is not a real-world accuracy guarantee; evaluate new sessions with the [capture and evaluation guide](docs/vision-evaluation.md) before relying on the classifier for production decisions.
 
-## Tests and release status
+Windows uses the CPU build of TensorFlow. Native Windows GPU support is not part of this distribution; CUDA and cuDNN are not installed. TensorFlow's native Windows CPU build depends on Microsoft's Visual C++ runtime, which the setup bundles and installs.
+
+## Tests and release validation
+
+From the repository root, run the project tests with the unified environment:
 
 ```powershell
 .\.venv-core\Scripts\python.exe -m pytest -q
 ```
 
-Set `AUTOPACK_TEST_DSN` to a dedicated **test** database to include PostgreSQL and the independent-process HMI, OPC UA and MQTT scenarios. These tests create persistent synthetic rows. The manual GitHub Actions workflow requires verified included compute before dispatch. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
-
-This release passed 48 tests and seven subtests with isolated loopback services, including PostgreSQL, MQTT and OPC UA. The standalone CSV demo completed its three sample boxes. Chrome verified the diagnostic replay and recovery at desktop and mobile widths. Physical ESP32 acceptance and independent real-image evaluation remain open. The software simulates packaging and operates only in a local lab setting.
+The CI workflow runs the PostgreSQL 18 suite on CPython 3.14.11 and builds the standalone Windows installer. The Windows job tests dependency imports, H5 model save/load compatibility, HMI startup, and data-preserving uninstall. These software checks do not replace physical ESP32 acceptance or independent evaluation of real images. The application remains a local lab simulation and is not a certified production controller.

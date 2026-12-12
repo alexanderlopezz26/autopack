@@ -4,51 +4,74 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_windows_installer_is_non_destructive_and_checks_dependencies():
-    installer = (ROOT / "instalar_autopack.ps1").read_text(encoding="utf-8")
-    assert "3.15" in installer and "Build -lt 2" in installer
-    assert "requirements-core.txt" in installer
-    assert "pip" in installer and '"check"' in installer
-    assert "compileall" in installer
-    assert "pytest" in installer
-    assert "no se eliminará ni reemplazará" in installer.lower()
-    assert "$SkipTests" in installer
-    assert "autopack.operations migrate" not in installer
-    assert "Start-Service" not in installer
-    assert "Stop-Service" not in installer
+def test_project_has_one_python_environment_and_one_complete_dependency_manifest():
+    requirements = (ROOT / "requirements-core.txt").read_text(encoding="utf-8")
+    assert "tensorflow-cpu==2.22.0" in requirements
+    assert "Pillow==13.0.0" in requirements
+    assert "opencv-python-headless==" in requirements
+    assert not (ROOT / "requirements-ia.txt").exists()
+    assert not (ROOT / "instalar_ia.bat").exists()
+
+    launcher = (ROOT / "iniciar_hmi.bat").read_text(encoding="utf-8")
+    assert ".venv-core\\Scripts\\python.exe" in launcher
+    assert ".venv\\Scripts\\python.exe" not in launcher
+    assert "3,14,11" in launcher
+
+    helper = (ROOT / "python_autopack.bat").read_text(encoding="utf-8")
+    assert ".venv-core\\Scripts\\python.exe" in helper
+    assert "where.exe" not in helper
+    assert "py.exe" not in helper
+    assert "3,14,11" in helper
 
 
-def test_windows_build_archives_only_tracked_files_and_checks_for_secrets():
+def test_nsis_installer_is_offline_and_preserves_user_data():
+    script = (ROOT / "installer" / "AutoPack.nsi").read_text(encoding="utf-8")
+    assert "RequestExecutionLevel admin" in script
+    assert "python-3.14.11-amd64.exe" in script
+    assert "VC_redist.x64.exe" in script
+    assert ".venv-core" in script
+    assert "--no-index" in script
+    assert "wheelhouse" in script
+    assert "tensorflow, cv2, numpy, PIL, psycopg" in script
+    assert "uninstall-files.nsh" in script
+    assert 'RMDir /r "$INSTDIR"' not in script
+    assert 'RMDir /r "$INSTDIR\\.autopack-local"' not in script
+    assert 'RMDir "$INSTDIR"' in script
+
+
+def test_build_creates_one_setup_and_blocks_local_sensitive_files():
     builder = (ROOT / "crear_build_windows.ps1").read_text(encoding="utf-8")
+    assert "AutoPack-Setup-x64.exe" in builder
+    assert "python-3.14.11-amd64.exe" in builder
+    assert "6151191bc5710e215e92edd214056313415330105e563c8028b78054539dabae" in builder
+    assert "NSIS" in builder and "3.13" in builder
+    assert "Get-AuthenticodeSignature" in builder
     assert '"archive"' in builder
-    assert '"HEAD"' in builder
+    assert "ls-tree -r HEAD" in builder
+    assert ".autopack-local" in builder
+    assert "modelos" in builder
     assert "Get-FileHash" in builder
-    assert "System.IO.Compression.FileSystem" in builder
-    assert ".autopack-local/" in builder
-    assert ".venv" in builder
-    assert "modelos/" in builder
-    assert r"secrets\.h" in builder
-    assert "AutoPack-Windows-" in builder
+    assert ".sha256" in builder
 
 
-def test_windows_installation_entrypoints_and_theme_are_included():
-    assert (ROOT / "Instalar AutoPack.cmd").is_file()
-    assert (ROOT / "instalar_autopack.ps1").is_file()
-    assert (ROOT / "crear_build_windows.ps1").is_file()
-    assert (ROOT / "docs/windows-installation.md").is_file()
-    assert (ROOT / "hmi/theme.js").is_file()
-    assert (ROOT / "hmi/themes.css").is_file()
-    assert (ROOT / "tests/test_hmi_theme.py").is_file()
-
-
-def test_ci_keeps_full_postgres_suite_and_tests_clean_windows_package():
-    workflow = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
-    assert "AUTOPACK_TEST_DSN" in workflow
-    assert "image: postgres:18" in workflow
-    assert "windows-package:" in workflow
-    assert "runs-on: windows-latest" in workflow
-    assert "crear_build_windows.ps1" in workflow
-    assert "instalar_autopack.ps1" in workflow
+def test_ci_installs_and_tests_the_compiled_exe_not_only_a_source_zip():
+    workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
+    assert "python-version: \"3.14.11\"" in workflow
+    assert "AutoPack-Setup-x64.exe" in workflow
+    assert "AutoPack-Windows-Installer" in workflow
+    assert "tensorflow" in workflow
+    assert "pip check" in workflow
     assert "python -m pytest -q" in workflow
-    assert "actions/upload-artifact@v6" in workflow
-    assert "AutoPack-Windows-Package" in workflow
+    assert "uninstall" in workflow.lower()
+    assert "AutoPack-Test-Data" in workflow
+
+
+def test_readme_and_windows_guide_describe_the_single_runtime():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    guide = (ROOT / "docs" / "windows-installation.md").read_text(encoding="utf-8")
+    assert "CPython 3.14.11" in readme
+    assert "AutoPack-Setup-x64.exe" in readme
+    assert "requirements-ia.txt" not in readme
+    assert "Python 3.11" not in readme
+    assert "un solo" in guide.lower()
+    assert "3.14.11" in guide

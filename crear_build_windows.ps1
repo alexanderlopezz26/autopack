@@ -5,104 +5,198 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-function Invoke-GitChecked {
-    param([string[]]$ArgumentList)
-    & $script:gitCommand.Source @ArgumentList
+$pythonVersion = "3.14.11"
+$pythonUrl = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe"
+$pythonSha256 = "6151191bc5710e215e92edd214056313415330105e563c8028b78054539dabae"
+$vcRedistUrl = "https://aka.ms/vc14/vc_redist.x64.exe"
+$nsisUrl = "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip"
+$nsisSha256 = "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8"
+
+function Invoke-Checked {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [Parameter(Mandatory = $true)][string[]]$ArgumentList,
+        [Parameter(Mandatory = $true)][string]$Description
+    )
+    & $FilePath @ArgumentList
     $code = $LASTEXITCODE
     if ($code -ne 0) {
-        throw ("Git terminó con código {0}: git {1}" -f $code, ($ArgumentList -join " "))
+        throw ("{0} terminó con código {1}." -f $Description, $code)
+    }
+}
+
+function Get-VerifiedDownload {
+    param(
+        [Parameter(Mandatory = $true)][string]$Url,
+        [Parameter(Mandatory = $true)][string]$Destination,
+        [Parameter(Mandatory = $true)][string]$ExpectedSha256
+    )
+    Write-Host ("Descargando {0}..." -f [IO.Path]::GetFileName($Destination)) -ForegroundColor Cyan
+    Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+    $actual = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $ExpectedSha256) {
+        Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+        throw ("La verificación SHA-256 falló para {0}." -f $Url)
     }
 }
 
 $repositoryRoot = [IO.Path]::GetFullPath($PSScriptRoot)
-$gitCommand = Get-Command "git.exe" -ErrorAction SilentlyContinue
-if (-not $gitCommand) {
-    $gitCommand = Get-Command "git" -ErrorAction SilentlyContinue
-}
-if (-not $gitCommand) {
-    throw "Se requiere Git para crear el paquete desde los archivos rastreados."
+$git = Get-Command "git.exe" -ErrorAction SilentlyContinue
+if (-not $git) { $git = Get-Command "git" -ErrorAction SilentlyContinue }
+if (-not $git) { throw "Se requiere Git para crear el instalador desde un commit rastreado." }
+
+& $git.Source -C $repositoryRoot rev-parse --is-inside-work-tree | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "La carpeta no pertenece a un repositorio Git." }
+$commit = (& $git.Source -C $repositoryRoot rev-parse --short=12 HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($commit)) {
+    throw "No se pudo identificar el commit de la build."
 }
 
-Invoke-GitChecked -ArgumentList @("-C", $repositoryRoot, "rev-parse", "--is-inside-work-tree")
-$shortCommit = (& $gitCommand.Source -C $repositoryRoot rev-parse --short=12 HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($shortCommit)) {
-    throw "No se pudo identificar el commit que se empaquetará."
+# Never package tracked local data, credentials, environments, or symbolic links.
+$treeLines = & $git.Source -C $repositoryRoot ls-tree -r HEAD
+if ($LASTEXITCODE -ne 0) { throw "No se pudo inspeccionar el árbol Git." }
+foreach ($line in $treeLines) {
+    if ($line -match '^120000 blob ') {
+        throw "La distribución no admite enlaces simbólicos; revisa el árbol Git."
+    }
+    $tab = $line.IndexOf([char]9)
+    if ($tab -lt 0) { continue }
+    $trackedPath = $line.Substring($tab + 1).Replace("\", "/")
+    if ($trackedPath -match '(?i)(^|/)(\.autopack-local|\.venv[^/]*|\.runtime|\.aws|modelos|datasets|registros|calibracion)(/|$)' -or
+        ($trackedPath -match '(^|/)\.env($|\.)' -and $trackedPath -ne ".env.example") -or
+        $trackedPath -match '(?i)(^|/)[^/]+\.secret$|(^|/)[^/]+\.(pem|key|p12|pfx)$|(^|/)secrets\.h$|(^|/)sdkconfig$') {
+        throw ("Se bloqueó una ruta local o sensible rastreada: {0}" -f $trackedPath)
+    }
 }
 
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
-$archiveName = "AutoPack-Windows-{0}.zip" -f $shortCommit
-$archivePath = Join-Path $outputRoot $archiveName
-$checksumPath = $archivePath + ".sha256"
+$installerPath = Join-Path $outputRoot "AutoPack-Setup-x64.exe"
+$checksumPath = $installerPath + ".sha256"
+$stage = Join-Path ([IO.Path]::GetTempPath()) ("autopack-build-" + [guid]::NewGuid().ToString("N"))
+$stagedInstallerPath = Join-Path $stage "AutoPack-Setup-x64.exe"
+$sourceArchive = Join-Path $stage "source.zip"
+$sourceRoot = Join-Path $stage "source"
+$payloadRoot = Join-Path $stage "payload"
+$appRoot = Join-Path $payloadRoot "app"
+$wheelhouse = Join-Path $payloadRoot "wheelhouse"
+$nsisArchive = Join-Path $stage "nsis-3.13.zip"
+$nsisRoot = Join-Path $stage "nsis"
+$pythonInstaller = Join-Path $payloadRoot "python-3.14.11-amd64.exe"
+$vcRedist = Join-Path $payloadRoot "VC_redist.x64.exe"
 
-if (Test-Path -LiteralPath $archivePath) {
-    Remove-Item -LiteralPath $archivePath -Force
-}
-if (Test-Path -LiteralPath $checksumPath) {
-    Remove-Item -LiteralPath $checksumPath -Force
-}
-
-Write-Host ("Creando paquete reproducible desde HEAD {0}..." -f $shortCommit) -ForegroundColor Cyan
-Invoke-GitChecked -ArgumentList @(
-    "-C", $repositoryRoot,
-    "archive",
-    "--format=zip",
-    "--prefix=AutoPack/",
-    "--output=$archivePath",
-    "HEAD"
-)
-
-if (-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
-    throw "Git no produjo el archivo ZIP."
-}
-
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
 try {
-    $entries = @($zip.Entries | ForEach-Object { $_.FullName })
-    $requiredEntries = @(
-        "AutoPack/README.md",
-        "AutoPack/Instalar AutoPack.cmd",
-        "AutoPack/instalar_autopack.ps1",
-        "AutoPack/crear_build_windows.ps1",
-        "AutoPack/iniciar_hmi.bat",
-        "AutoPack/requirements-core.txt",
-        "AutoPack/hmi/index.html",
-        "AutoPack/hmi/theme.js",
-        "AutoPack/hmi/themes.css",
-        "AutoPack/servidor_hmi.py"
-    )
-    foreach ($required in $requiredEntries) {
-        if ($entries -notcontains $required) {
-            throw ("El paquete no contiene el archivo requerido: {0}" -f $required)
+    New-Item -ItemType Directory -Path $sourceRoot, $payloadRoot, $appRoot, $wheelhouse, $nsisRoot -Force | Out-Null
+
+    Write-Host ("Preparando fuentes rastreadas del commit {0}..." -f $commit) -ForegroundColor Cyan
+    & $git.Source -C $repositoryRoot archive --format=zip "--output=$sourceArchive" HEAD
+    if ($LASTEXITCODE -ne 0) { throw "git archive no pudo preparar el código rastreado." }
+    Expand-Archive -LiteralPath $sourceArchive -DestinationPath $sourceRoot -Force
+    foreach ($entry in Get-ChildItem -LiteralPath $sourceRoot -Force) {
+        Copy-Item -LiteralPath $entry.FullName -Destination $appRoot -Recurse -Force
+    }
+
+    foreach ($relative in @(".github", ".gitignore", ".gitattributes", "tests", "firmware",
+                            "installer", "crear_build_windows.ps1")) {
+        $path = Join-Path $appRoot $relative
+        if (Test-Path -LiteralPath $path) {
+            Remove-Item -LiteralPath $path -Recurse -Force
         }
     }
 
-    foreach ($entry in $entries) {
-        if ($entry.EndsWith("/")) { continue }
-        $relative = $entry.Substring("AutoPack/".Length)
-        $sensitivePath = $false
-        if ($relative -match '(?i)^(\.autopack-local/|\.venv[^/]*/|\.aws/|modelos/|datasets/)') {
-            $sensitivePath = $true
-        }
-        if (($relative -match '(^|/)\.env($|\.)') -and ($relative -ne ".env.example")) {
-            $sensitivePath = $true
-        }
-        if ($relative -match '(?i)(^|/)[^/]+\.secret$|(^|/)[^/]+\.(pem|key|p12|pfx)$|(^|/)secrets\.h$|(^|/)sdkconfig$') {
-            $sensitivePath = $true
-        }
-        if ($sensitivePath) {
-            throw ("Se bloqueó un archivo local o sensible dentro del paquete: {0}" -f $relative)
-        }
+    $files = @(Get-ChildItem -LiteralPath $appRoot -File -Recurse | Sort-Object FullName)
+    $directories = @(Get-ChildItem -LiteralPath $appRoot -Directory -Recurse |
+        Sort-Object @{ Expression = { $_.FullName.Length }; Descending = $true })
+    if (-not ($files | Where-Object { $_.Name -eq "servidor_hmi.py" })) {
+        throw "El paquete no contiene servidor_hmi.py."
     }
+    if (-not ($files | Where-Object { $_.Name -eq "requirements-core.txt" })) {
+        throw "El paquete no contiene requirements-core.txt."
+    }
+
+    $uninstallCommands = New-Object "System.Collections.Generic.List[string]"
+    foreach ($file in $files) {
+        $relative = $file.FullName.Substring($appRoot.TrimEnd('\').Length + 1).Replace("/", "\")
+        $uninstallCommands.Add(('Delete "$INSTDIR\' + $relative + '"'))
+    }
+    foreach ($directory in $directories) {
+        $relative = $directory.FullName.Substring($appRoot.TrimEnd('\').Length + 1).Replace("/", "\")
+        $uninstallCommands.Add(('RMDir "$INSTDIR\' + $relative + '"'))
+    }
+    $uninstallInclude = Join-Path $payloadRoot "uninstall-files.nsh"
+    $utf8 = New-Object System.Text.UTF8Encoding($true)
+    [IO.File]::WriteAllText($uninstallInclude, [string]::Join([Environment]::NewLine, $uninstallCommands), $utf8)
+
+    Get-VerifiedDownload -Url $pythonUrl -Destination $pythonInstaller -ExpectedSha256 $pythonSha256
+
+    Write-Host "Descargando Microsoft Visual C++ Redistributable x64..." -ForegroundColor Cyan
+    Invoke-WebRequest -Uri $vcRedistUrl -OutFile $vcRedist -UseBasicParsing
+    $signature = Get-AuthenticodeSignature -LiteralPath $vcRedist
+    if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "CN=Microsoft Corporation") {
+        throw "El instalador de Visual C++ no tiene una firma válida de Microsoft."
+    }
+
+    Write-Host "Descargando NSIS 3.13..." -ForegroundColor Cyan
+    Get-VerifiedDownload -Url $nsisUrl -Destination $nsisArchive -ExpectedSha256 $nsisSha256
+    Expand-Archive -LiteralPath $nsisArchive -DestinationPath $nsisRoot -Force
+    $makensis = Get-ChildItem -LiteralPath $nsisRoot -Filter "makensis.exe" -File -Recurse |
+        Select-Object -First 1
+    if (-not $makensis) { throw "El archivo NSIS 3.13 no contiene makensis.exe." }
+
+    Write-Host "Instalando CPython 3.14.11 temporalmente para resolver las ruedas..." -ForegroundColor Cyan
+    $buildPythonDir = Join-Path $stage "build-python"
+    New-Item -ItemType Directory -Path $buildPythonDir -Force | Out-Null
+    & $pythonInstaller /quiet InstallAllUsers=0 "TargetDir=$buildPythonDir" Include_launcher=0 Include_pip=1 Include_test=0 Include_tcltk=0 Include_doc=0 PrependPath=0 Shortcuts=0 AssociateFiles=0
+    $code = $LASTEXITCODE
+    if ($code -ne 0) { throw ("La instalación temporal de CPython terminó con código {0}." -f $code) }
+    $python = Join-Path $buildPythonDir "python.exe"
+    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw "No se encontró el Python temporal de compilación." }
+
+    Write-Host "Descargando las ruedas binarias para Windows x64..." -ForegroundColor Cyan
+    Invoke-Checked -FilePath $python -ArgumentList @(
+        "-m", "pip", "download", "--only-binary=:all:", "--disable-pip-version-check",
+        "--dest", $wheelhouse, "-r", (Join-Path $appRoot "requirements-core.txt")
+    ) -Description "Descarga offline de dependencias"
+
+    Write-Host "Comprobando que el wheelhouse satisface el archivo completo de requisitos..." -ForegroundColor Cyan
+    Invoke-Checked -FilePath $python -ArgumentList @(
+        "-m", "pip", "install", "--dry-run", "--ignore-installed", "--no-index",
+        "--find-links", $wheelhouse, "-r", (Join-Path $appRoot "requirements-core.txt")
+    ) -Description "Resolución offline de dependencias"
+
+    Write-Host "Compilando un único instalador autocontenido..." -ForegroundColor Cyan
+    $scriptPath = Join-Path $repositoryRoot "installer\AutoPack.nsi"
+    Invoke-Checked -FilePath $makensis.FullName -ArgumentList @(
+        "/V2",
+        ("/DSTAGING_ROOT=" + $payloadRoot),
+        ("/DOUTPUT_FILE=" + $stagedInstallerPath),
+        $scriptPath
+    ) -Description "Compilación NSIS"
+
+    if (-not (Test-Path -LiteralPath $stagedInstallerPath -PathType Leaf)) {
+        throw "NSIS no produjo AutoPack-Setup-x64.exe."
+    }
+
+    $hash = (Get-FileHash -LiteralPath $stagedInstallerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $stagedChecksum = Join-Path $stage "AutoPack-Setup-x64.exe.sha256"
+    [IO.File]::WriteAllText($stagedChecksum, ("{0}  {1}{2}" -f $hash, [IO.Path]::GetFileName($installerPath), [Environment]::NewLine), [Text.Encoding]::ASCII)
+
+    # Publish only after compilation succeeds, leaving any previous build intact on failure.
+    Move-Item -LiteralPath $stagedInstallerPath -Destination $installerPath -Force
+    Move-Item -LiteralPath $stagedChecksum -Destination $checksumPath -Force
+    $sizeMb = [math]::Round((Get-Item -LiteralPath $installerPath).Length / 1MB, 1)
+
+    Write-Host ""
+    Write-Host ("Instalador: {0}" -f $installerPath) -ForegroundColor Green
+    Write-Host ("Commit: {0}" -f $commit)
+    Write-Host ("CPython incluido: {0}" -f $pythonVersion)
+    Write-Host ("Ruedas incluidas: {0}" -f (Get-ChildItem -LiteralPath $wheelhouse -File).Count)
+    Write-Host ("Tamaño: {0} MB" -f $sizeMb)
+    Write-Host ("SHA-256: {0}" -f $hash)
 } finally {
-    $zip.Dispose()
+    if (Test-Path -LiteralPath $stage) {
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
-
-$hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
-$checksumLine = "{0}  {1}{2}" -f $hash, $archiveName, [Environment]::NewLine
-[IO.File]::WriteAllText($checksumPath, $checksumLine, [Text.Encoding]::ASCII)
-
-Write-Host ("Paquete: {0}" -f $archivePath) -ForegroundColor Green
-Write-Host ("SHA-256: {0}" -f $hash)

@@ -17,7 +17,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:18
@@ -42,7 +42,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: "3.15.2"
+          python-version: "3.14.11"
           cache: pip
           cache-dependency-path: requirements-core.txt
 
@@ -51,7 +51,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install pinned core environment
+      - name: Install unified environment
         run: >-
           python -m pip install --only-binary=:all: -r requirements-core.txt
 
@@ -60,6 +60,12 @@ jobs:
 
       - name: Compile Python source
         run: python -m compileall -q autopack main.py servidor_hmi.py tests
+
+      - name: Verify the unified CPU vision runtime
+        run: python -c "import tensorflow, cv2, numpy, PIL, psycopg; print(tensorflow.__version__)"
+
+      - name: Verify legacy H5 model compatibility
+        run: python -c "import os, tempfile, tensorflow as tf; p=os.path.join(tempfile.gettempdir(),'autopack-h5-smoke.h5'); m=tf.keras.Sequential([tf.keras.layers.Input(shape=(2,)),tf.keras.layers.Dense(1)]); m.save(p); tf.keras.models.load_model(p,compile=False); os.remove(p)"
 
       - name: Check HMI JavaScript syntax
         run: |
@@ -75,66 +81,110 @@ jobs:
 
   windows-package:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.15.2"
-          cache: pip
-          cache-dependency-path: requirements-core.txt
-
       - name: Set up Node for HMI syntax checks
         uses: actions/setup-node@v6
         with:
           node-version: "22"
 
-      - name: Build Windows installation archive
+      - name: Build self-contained Windows installer
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $output = Join-Path $env:RUNNER_TEMP "autopack-windows-package"
+          $output = Join-Path $env:RUNNER_TEMP "autopack-windows-installer"
           .\crear_build_windows.ps1 -OutputDirectory $output
 
-      - name: Extract and install from a clean package
+      - name: Install the EXE in a clean folder and verify the private runtime
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $output = Join-Path $env:RUNNER_TEMP "autopack-windows-package"
-          $archive = Get-ChildItem -LiteralPath $output -Filter "AutoPack-Windows-*.zip" | Select-Object -First 1
-          if (-not $archive) { throw "No se encontró el ZIP de Windows." }
-          $extract = Join-Path $env:RUNNER_TEMP "autopack-clean-install"
-          New-Item -ItemType Directory -Path $extract -Force | Out-Null
-          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $extract -Force
-          $project = Join-Path $extract "AutoPack"
-          Push-Location $project
-          try {
-            .\instalar_autopack.ps1 -NoDesktopShortcut -SkipTests
-            & .\.venv-core\Scripts\python.exe -m pip check
-            if ($LASTEXITCODE -ne 0) { throw "pip check falló en la instalación limpia." }
-            & .\.venv-core\Scripts\python.exe -m compileall -q autopack main.py servidor_hmi.py tests
-            if ($LASTEXITCODE -ne 0) { throw "La compilación Python falló en la instalación limpia." }
-            Get-ChildItem -LiteralPath .\hmi -Filter "*.js" -File | ForEach-Object {
-              & node --check $_.FullName
-              if ($LASTEXITCODE -ne 0) { throw ("Sintaxis JavaScript inválida: {0}" -f $_.Name) }
-            }
-            & .\.venv-core\Scripts\python.exe -m pytest -q
-            if ($LASTEXITCODE -ne 0) { throw "La suite de pruebas falló en la instalación limpia." }
-          } finally {
-            Pop-Location
+          $output = Join-Path $env:RUNNER_TEMP "autopack-windows-installer"
+          $installer = Join-Path $output "AutoPack-Setup-x64.exe"
+          if (-not (Test-Path -LiteralPath $installer)) { throw "No se generó AutoPack-Setup-x64.exe." }
+
+          $install = Join-Path $env:RUNNER_TEMP "autopack-installed"
+          if (Test-Path -LiteralPath $install) { Remove-Item -LiteralPath $install -Recurse -Force }
+          $process = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$install") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw ("El instalador terminó con código {0}." -f $process.ExitCode) }
+
+          $python = Join-Path $install ".venv-core\Scripts\python.exe"
+          if (-not (Test-Path -LiteralPath $python)) { throw "No existe .venv-core\Scripts\python.exe." }
+          & $python -c "import sys; assert sys.version_info[:3] == (3, 14, 11)"
+          if ($LASTEXITCODE -ne 0) { throw "La versión privada de Python no es 3.14.11." }
+          & $python -m pip check
+          if ($LASTEXITCODE -ne 0) { throw "pip check falló." }
+          & $python -c "import tensorflow, cv2, numpy, PIL, psycopg; print(tensorflow.__version__)"
+          if ($LASTEXITCODE -ne 0) { throw "No se pudieron importar las dependencias nativas." }
+          & $python -m compileall -q autopack main.py servidor_hmi.py
+          if ($LASTEXITCODE -ne 0) { throw "La compilación Python falló." }
+
+          Get-ChildItem -LiteralPath (Join-Path $install "hmi") -Filter "*.js" -File | ForEach-Object {
+            & node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw ("JavaScript inválido: {0}" -f $_.Name) }
           }
 
-      - name: Upload tested Windows package and checksum
+          # Keep test fixtures in the checkout but import the installed application.
+          $env:PYTHONPATH = $install
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & $python -m pytest -q --import-mode=importlib (Join-Path $env:GITHUB_WORKSPACE "tests")
+            if ($LASTEXITCODE -ne 0) { throw "La suite de pruebas falló con el runtime instalado." }
+          } finally {
+            Pop-Location
+            Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          }
+
+          $h5Smoke = "import os, tempfile, tensorflow as tf; p=os.path.join(tempfile.gettempdir(),'autopack-h5-smoke.h5'); m=tf.keras.Sequential([tf.keras.layers.Input(shape=(2,)),tf.keras.layers.Dense(1)]); m.save(p); tf.keras.models.load_model(p,compile=False); os.remove(p)"
+          & $python -c $h5Smoke
+          if ($LASTEXITCODE -ne 0) { throw "TensorFlow no pudo guardar y cargar un modelo H5." }
+
+          $stdout = Join-Path $env:RUNNER_TEMP "autopack-hmi.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "autopack-hmi.stderr.log"
+          $records = Join-Path $env:RUNNER_TEMP "autopack-hmi-records"
+          $server = Start-Process -FilePath $python -ArgumentList @(
+            "servidor_hmi.py", "--puerto", "18876", "--registros", $records
+          ) -WorkingDirectory $install -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          try {
+            $ready = $false
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+              if ($server.HasExited) { throw "La HMI terminó durante el arranque. Revisa los logs." }
+              try {
+                $response = Invoke-WebRequest -Uri "http://127.0.0.1:18876/" -UseBasicParsing -TimeoutSec 2
+                if ($response.StatusCode -eq 200) { $ready = $true; break }
+              } catch {
+                Start-Sleep -Milliseconds 500
+              }
+            }
+            if (-not $ready) { throw "La HMI instalada no respondió por HTTP." }
+          } finally {
+            if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+          }
+
+          $localData = Join-Path $install ".autopack-local"
+          New-Item -ItemType Directory -Path $localData -Force | Out-Null
+          $sentinel = Join-Path $localData "AutoPack-Test-Data.txt"
+          Set-Content -LiteralPath $sentinel -Value "keep this user data"
+          $uninstaller = Join-Path $install "Uninstall.exe"
+          if (-not (Test-Path -LiteralPath $uninstaller)) { throw "Falta el desinstalador." }
+          $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/S") -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw ("La desinstalación terminó con código {0}." -f $remove.ExitCode) }
+          if (-not (Test-Path -LiteralPath $sentinel)) { throw "La desinstalación borró datos de usuario." }
+          if (Test-Path -LiteralPath (Join-Path $install "servidor_hmi.py")) { throw "No se eliminó el código de la aplicación." }
+          if (Test-Path -LiteralPath (Join-Path $install ".runtime")) { throw "No se eliminó el runtime privado." }
+          if (Test-Path -LiteralPath (Join-Path $install ".venv-core")) { throw "No se eliminó el entorno virtual." }
+
+      - name: Upload tested standalone installer and checksum
         uses: actions/upload-artifact@v6
         with:
-          name: AutoPack-Windows-Package
+          name: AutoPack-Windows-Installer
           path: |
-            ${{ runner.temp }}/autopack-windows-package/AutoPack-Windows-*.zip
-            ${{ runner.temp }}/autopack-windows-package/AutoPack-Windows-*.zip.sha256
+            ${{ runner.temp }}/autopack-windows-installer/AutoPack-Setup-x64.exe
+            ${{ runner.temp }}/autopack-windows-installer/AutoPack-Setup-x64.exe.sha256
           if-no-files-found: error
           retention-days: 14

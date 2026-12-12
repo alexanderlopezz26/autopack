@@ -1,52 +1,59 @@
 # Instalación de AutoPack en Windows
 
-## Requisitos
+## Un único instalador
 
-- Windows 10/11 x64.
-- CPython **3.15.2 o posterior de la serie 3.15**, instalado y disponible mediante py -3.15 o python.
-- Conexión a Internet durante la primera instalación para descargar las dependencias fijadas desde PyPI.
-- Git solo es necesario para crear un paquete desde el código fuente; no es necesario para instalar un ZIP de build.
+El archivo **AutoPack-Setup-x64.exe** instala la aplicación completa en Windows 10/11 x64. Incluye:
 
-El paquete instala la aplicación y sus dependencias Python principales. **No contiene ni instala PostgreSQL**, no crea bases de datos, no modifica servicios de Windows y no ejecuta migraciones. Usa una instancia PostgreSQL existente y configura la conexión dentro de la HMI.
+- CPython 3.14.11 x64, aislado del Python que pueda tener el equipo.
+- Un solo entorno virtual: `.venv-core`.
+- Las dependencias fijadas para la HMI, simulación, PostgreSQL, OpenCV, Pillow y TensorFlow CPU.
+- Las ruedas binarias necesarias para instalar sin Internet.
+- El runtime oficial de Microsoft Visual C++ x64, necesario para las bibliotecas nativas de visión.
 
-## Instalación con el paquete de CI
+No requiere Python, Git, Node.js ni conexión a Internet en el equipo de destino. El instalador solicita elevación de Windows para poder registrar o actualizar el runtime compartido de Microsoft Visual C++. No instala ni modifica PostgreSQL.
 
-1. Descarga el artefacto **AutoPack-Windows-Package** desde la ejecución de GitHub Actions que corresponda al commit que deseas instalar.
-2. Extrae AutoPack-Windows-<commit>.zip en una carpeta donde tengas permisos de escritura.
-3. Opcionalmente, verifica el SHA-256 comparando el ZIP con el archivo .sha256 que viene junto a él.
-4. Ejecuta **Instalar AutoPack.cmd**. PowerShell crea .venv-core, instala requirements-core.txt, comprueba dependencias, compila Python y ejecuta pytest.
-5. Al finalizar, abre AutoPack con el acceso directo creado en el escritorio o ejecuta iniciar_hmi.bat.
+1. Descarga **AutoPack-Windows-Installer** desde una ejecución satisfactoria de GitHub Actions.
+2. Verifica el SHA-256 usando el archivo `.sha256` adjunto.
+3. Ejecuta `AutoPack-Setup-x64.exe` y acepta el aviso de Windows para instalar los componentes de ejecución.
+4. Al finalizar, inicia AutoPack con el acceso directo del escritorio o el menú Inicio.
 
-El instalador no necesita permisos de administrador. Si Windows muestra una advertencia por la política local, el archivo CMD invoca Windows PowerShell con -ExecutionPolicy Bypass únicamente para ese proceso; no cambia la política del equipo.
+La instalación predeterminada queda en `%LOCALAPPDATA%\Programs\AutoPack`. El instalador no modifica PATH ni otras instalaciones de Python.
 
-## Instalación desde un clon del repositorio
+## Un solo Python en todo el proyecto
 
-Abre PowerShell en la raíz del repositorio y ejecuta:
+El proyecto usa CPython **3.14.11** tanto para HMI, simulación, integraciones PostgreSQL, OpenCV y visión IA como para pruebas. Todas las dependencias viven en `.venv-core`. Ya no se requiere un segundo Python ni otro archivo de requisitos o instalador para TensorFlow.
 
-    .\instalar_autopack.ps1
+TensorFlow se instala en modo CPU. No se instala CUDA, cuDNN ni otro entorno para GPU. El modelo H5 y los datos de entrenamiento siguen siendo archivos locales del usuario y no se incluyen en el instalador.
 
-También puedes hacer doble clic en **Instalar AutoPack.cmd**.
+## Datos y actualizaciones
 
-Opciones avanzadas:
+Las actualizaciones en la misma carpeta reutilizan el runtime y el entorno privado, actualizan el código y las dependencias, y conservan los datos locales. La desinstalación elimina el código y los entornos privados, pero **no elimina** perfiles de conexión, registros, calibraciones, modelos, datasets ni archivos que no pertenezcan a la distribución. Si queda información local, la carpeta de AutoPack permanece para que el usuario decida qué hacer con ella.
 
-    .\instalar_autopack.ps1 -NoDesktopShortcut
+El perfil PostgreSQL cifrado con DPAPI es específico de la cuenta de Windows. Para utilizar el perfil que se guardó en una copia anterior del repositorio, copia `.autopack-local\postgres-connection.dpapi` desde esa copia a `.autopack-local` en la carpeta instalada, usando la misma cuenta de Windows. El instalador no incluye credenciales ni mueve ese archivo automáticamente.
 
-    .\instalar_autopack.ps1 -SkipTests -NoDesktopShortcut
+## PostgreSQL
 
-El instalador reutiliza un .venv-core válido y no elimina ni sustituye automáticamente un entorno existente. Si el entorno existente no usa la versión de Python requerida, informa del problema y se detiene; no lo borra.
+PostgreSQL continúa siendo un servicio independiente. La instalación no instala ni inicia servidores, no cambia puertos o servicios, no crea bases de datos ni ejecuta migraciones. La conexión se configura y valida explícitamente en la HMI.
 
-## Tema de la HMI
+## Crear el instalador
 
-En la cabecera, selecciona **Sistema**, **Claro** u **Oscuro**. Sistema sigue prefers-color-scheme del sistema operativo y actualiza la interfaz si el sistema cambia. Las selecciones manuales permanecen activas hasta que selecciones otra opción o regreses a Sistema. La preferencia visual se guarda localmente en el navegador; no incluye credenciales ni información de la base de datos.
+En un Windows x64 de desarrollo, con Git y conexión a Internet, abre PowerShell en la raíz del repositorio y ejecuta:
 
-## Dependencias opcionales de visión
+```powershell
+.\crear_build_windows.ps1
+```
 
-La instalación principal utiliza requirements-core.txt. La integración heredada con TensorFlow/H5 continúa separada y se instala con el procedimiento de instalar_ia.bat y requirements-ia.txt. Los modelos y conjuntos de imágenes locales no se incluyen en el paquete de instalación.
+El script descarga el instalador oficial de CPython 3.14.11 y NSIS 3.13, verifica sus SHA-256, comprueba la firma de Microsoft del redistribuible VC++, resuelve todas las dependencias a ruedas binarias para Windows x64 y valida la resolución sin acceder a PyPI durante la instalación final. No necesitas tener Python instalado para compilar el EXE.
 
-## Crear el ZIP localmente
+Se generan:
 
-Desde una copia de trabajo con Git y con los cambios confirmados en un commit:
+- `dist\AutoPack-Setup-x64.exe`
+- `dist\AutoPack-Setup-x64.exe.sha256`
 
-    .\crear_build_windows.ps1
+El paquete se construye desde `git archive HEAD`; por eso no incorpora archivos sin seguimiento, archivos ignorados, perfiles DPAPI, entornos locales, bases de datos, modelos ni datasets. El empaquetador falla si detecta datos sensibles rastreados en Git.
 
-El ZIP y su suma SHA-256 se escriben en dist\. El empaquetador usa git archive, de modo que incluye archivos rastreados del commit y no empaqueta entornos virtuales, credenciales DPAPI, datos locales ignorados, modelos, datasets ni archivos sin seguimiento.
+## Pruebas de CI
+
+El flujo de Windows compila el instalador, lo instala en una ruta limpia, valida la versión privada de Python, ejecuta `pip check`, importa TensorFlow/OpenCV/Pillow/NumPy/psycopg, compila Python, prueba JavaScript, ejecuta la suite de pruebas y comprueba la respuesta HTTP de la HMI. Finalmente desinstala AutoPack y comprueba que los datos locales de prueba sobreviven.
+
+El instalador no está firmado con Authenticode. Comprueba el hash del artefacto y descárgalo únicamente desde las ejecuciones oficiales del repositorio.
