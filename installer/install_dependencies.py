@@ -1,22 +1,52 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 
+def write_summary(path: Path, message: str) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(message.rstrip() + "\n", encoding="utf-8", errors="replace")
+    except OSError as exc:
+        print(f"Could not write dependency diagnostic: {exc}", file=sys.stderr)
+    print(message, file=sys.stderr)
+
+
 def main() -> int:
+    temp_dir = Path(os.environ.get("TEMP", Path.cwd()))
     if len(sys.argv) != 5:
-        print("Usage: install_dependencies.py APP_ROOT WHEELHOUSE LOG SUMMARY", file=sys.stderr)
+        write_summary(
+            temp_dir / "AutoPack-Pip-Failure.txt",
+            f"HELPER_ARGUMENT_ERROR: expected 4 arguments after script, received {len(sys.argv) - 1}.",
+        )
         return 2
 
     app_root, wheelhouse, log_path, summary_path = map(Path, sys.argv[1:])
     requirements = app_root / "requirements-core.txt"
+
+    # Always create a starting marker before checking any input paths.
+    write_summary(
+        summary_path,
+        "\n".join(
+            [
+                "HELPER_STARTED",
+                f"PYTHON={sys.executable}",
+                f"APP_ROOT={app_root}",
+                f"REQUIREMENTS_EXISTS={requirements.is_file()}",
+                f"WHEELHOUSE_EXISTS={wheelhouse.is_dir()}",
+                f"WHEEL_COUNT={len(list(wheelhouse.glob('*.whl')))}" if wheelhouse.is_dir() else "WHEEL_COUNT=0",
+            ]
+        ),
+    )
+
     if not requirements.is_file():
-        print(f"Requirements file not found: {requirements}", file=sys.stderr)
+        write_summary(summary_path, f"REQUIREMENTS_MISSING: {requirements}")
         return 2
     if not wheelhouse.is_dir():
-        print(f"Wheelhouse not found: {wheelhouse}", file=sys.stderr)
+        write_summary(summary_path, f"WHEELHOUSE_MISSING: {wheelhouse}")
         return 2
 
     command = [
@@ -33,6 +63,7 @@ def main() -> int:
     ]
 
     try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("w", encoding="utf-8", errors="replace") as output:
             result = subprocess.run(
                 command,
@@ -42,11 +73,11 @@ def main() -> int:
                 text=True,
             )
     except OSError as exc:
-        summary_path.write_text(f"Could not start pip: {exc}\n", encoding="utf-8")
+        write_summary(summary_path, f"PIP_START_ERROR: {exc}")
         return 2
 
     if result.returncode == 0:
-        summary_path.write_text("Offline dependency installation succeeded.\n", encoding="utf-8")
+        write_summary(summary_path, "OFFLINE_INSTALL_SUCCEEDED")
         return 0
 
     try:
@@ -54,11 +85,10 @@ def main() -> int:
     except OSError as exc:
         lines = [f"Could not read pip log: {exc}"]
     summary = [
-        f"pip exited with code {result.returncode}.",
+        f"PIP_EXIT_CODE={result.returncode}",
         *lines[-80:],
     ]
-    summary_path.write_text("\n".join(summary) + "\n", encoding="utf-8")
-    print("\n".join(summary), file=sys.stderr)
+    write_summary(summary_path, "\n".join(summary))
     return result.returncode or 1
 
 

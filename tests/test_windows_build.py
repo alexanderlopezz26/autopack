@@ -44,6 +44,10 @@ def test_nsis_installer_is_offline_and_preserves_user_data():
     assert "install_dependencies.py" in script
     assert "AutoPack-Pip-Install.log" in script
     assert "AutoPack-Pip-Failure.txt" in script
+    assert "HELPER_PATH=" in script
+    assert "silent_error_helper_missing" in script
+    assert "silent_error_requirements_missing" in script
+    assert "silent_error_wheelhouse_missing" in script
     assert "pip_failure_log_loop:" in script
     assert 'SetOutPath "$PLUGINSDIR"\n  File "${STAGING_ROOT}\\install_dependencies.py"' in script
     assert "pip_failure_log_missing:" in script
@@ -115,3 +119,7 @@ def test_offline_dependency_installer_reports_the_real_pip_failure():
     assert 'stdout=output' in helper
     assert 'stderr=subprocess.STDOUT' in helper
     assert 'lines[-80:]' in helper
+    assert "HELPER_STARTED" in helper
+    assert "REQUIREMENTS_EXISTS=" in helper
+    assert "WHEELHOUSE_EXISTS=" in helper
+    assert "WHEEL_COUNT=" in helper

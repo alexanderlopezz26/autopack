@@ -43,6 +43,8 @@ ${LABEL}:
 Function .onInit
   SetShellVarContext current
   Delete "$TEMP\AutoPack-Install.log"
+  Delete "$TEMP\AutoPack-Pip-Install.log"
+  Delete "$TEMP\AutoPack-Pip-Failure.txt"
   FileOpen $0 "$TEMP\AutoPack-Install.log" w
   FileWrite $0 "START: AutoPack setup$\r$\n"
   FileClose $0
@@ -108,6 +110,18 @@ venv_ready:
   DetailPrint "Instalando todas las dependencias desde el paquete local, sin Internet..."
   SetOutPath "$PLUGINSDIR"
   File "${STAGING_ROOT}\install_dependencies.py"
+  IfFileExists "$PLUGINSDIR\install_dependencies.py" helper_exists 0
+  !insertmacro AbortInstall "No se extrajo install_dependencies.py en el directorio temporal." silent_error_helper_missing
+helper_exists:
+  IfFileExists "$INSTDIR\requirements-core.txt" requirements_exists 0
+  !insertmacro AbortInstall "No se encontró requirements-core.txt en la carpeta instalada." silent_error_requirements_missing
+requirements_exists:
+  IfFileExists "$PLUGINSDIR\wheelhouse" wheelhouse_exists 0
+  !insertmacro AbortInstall "No se extrajo la carpeta wheelhouse en el directorio temporal." silent_error_wheelhouse_missing
+wheelhouse_exists:
+  FileOpen $0 "$TEMP\AutoPack-Install.log" a
+  FileWrite $0 "HELPER_PATH=$PLUGINSDIR\install_dependencies.py; REQUIREMENTS=$INSTDIR\requirements-core.txt; WHEELHOUSE=$PLUGINSDIR\wheelhouse$\r$\n"
+  FileClose $0
   ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" "$PLUGINSDIR\install_dependencies.py" "$INSTDIR" "$PLUGINSDIR\wheelhouse" "$TEMP\AutoPack-Pip-Install.log" "$TEMP\AutoPack-Pip-Failure.txt"' $ExitCode
   ${If} $ExitCode != 0
     IfFileExists "$TEMP\AutoPack-Pip-Failure.txt" 0 pip_failure_log_missing
