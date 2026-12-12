@@ -44,6 +44,10 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
             assert 'id="walkthrough-machine"' in html
             assert 'class="walkthrough-component walkthrough-hilo-corte"' in html
             assert 'viewBox="0 0 960 320"' in html
+            assert 'x="477" y="130" text-anchor="middle">PRESIÓN' in html
+            assert 'x="690" y="110">HN' in html
+            assert 'x="690" y="145">ST' in html
+            assert 'x="55" y="226">MB' in html
             assert 'cx="110" cy="205" r="6"' in html
             assert 'x="110" y="225" text-anchor="middle">IR1' in html
             assert 'x="360" y="225" text-anchor="middle">IR2' in html
