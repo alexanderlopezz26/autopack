@@ -14,6 +14,7 @@
   const savedConnectionSelect = document.getElementById("operations-saved-connection");
   const reconnectButton = document.getElementById("operations-reconnect");
   const forgetConnectionButton = document.getElementById("operations-forget-connection");
+  const adoptLocalPortButton = document.getElementById("operations-adopt-local-port");
   const databaseHost = document.getElementById("operations-db-host");
   const databaseSsl = document.getElementById("operations-db-ssl");
   const cycles = document.getElementById("operations-cycles");
@@ -67,7 +68,12 @@
       throw new Error(response.ok ? "El servicio devolvió una respuesta que no se pudo interpretar."
         : `Servicio no disponible (HTTP ${response.status}).`);
     }
-    if (!response.ok) throw new Error(data.error || `Servicio no disponible (HTTP ${response.status}).`);
+    if (!response.ok) {
+      const error = new Error(data.error || `Servicio no disponible (HTTP ${response.status}).`);
+      error.code = data.code || "";
+      error.details = data;
+      throw error;
+    }
     return data;
   }
 
@@ -108,6 +114,7 @@
       return false;
     }
     reconnecting = true;
+    adoptLocalPortButton.hidden = true;
     reconnectButton.disabled = true;
     forgetConnectionButton.disabled = true;
     connectionState.textContent = "Reconectando";
@@ -135,7 +142,14 @@
       settingsDbState.textContent = "Sin conexión";
       settingsDbState.dataset.state = "disconnected";
       settingsDbDescription.textContent = "Se reintentará la conexión guardada automáticamente.";
-      if (!silent) connectionStatus.textContent = error.message;
+      if (error.code === "local_port_mismatch" && Number.isInteger(Number(error.details?.detected_port))) {
+        const detectedPort = Number(error.details.detected_port);
+        adoptLocalPortButton.textContent = `Probar instancia local en puerto ${detectedPort}`;
+        adoptLocalPortButton.hidden = false;
+        connectionStatus.textContent = error.message;
+      } else if (!silent) {
+        connectionStatus.textContent = error.message;
+      }
       return false;
     } finally {
       reconnecting = false;
@@ -568,10 +582,57 @@
   holdSelect.addEventListener("change", showHold);
   select.addEventListener("change", refresh);
   savedConnectionSelect.addEventListener("change", () => {
+    adoptLocalPortButton.hidden = true;
     reconnectButton.disabled = !savedConnectionSelect.value || reconnecting;
     forgetConnectionButton.disabled = !savedConnectionSelect.value || reconnecting;
   });
   reconnectButton.addEventListener("click", () => reconnectSaved(false));
+  adoptLocalPortButton.addEventListener("click", async () => {
+    if (reconnecting) return;
+    const profileId = savedConnectionSelect.value || savedProfiles[0]?.id;
+    if (!profileId) return;
+    reconnecting = true;
+    adoptLocalPortButton.disabled = true;
+    reconnectButton.disabled = true;
+    forgetConnectionButton.disabled = true;
+    connectionState.textContent = "Comprobando instancia local";
+    connectionState.dataset.state = "checking";
+    settingsDbState.textContent = "Comprobando";
+    settingsDbState.dataset.state = "checking";
+    connectionStatus.textContent = "Se iniciará únicamente el servicio local detectado. El puerto nuevo solo se guardará después de validar el esquema completo de AutoPack.";
+    try {
+      const result = await read("/api/operations/reconnect-local-instance", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({profile_id: profileId}),
+      });
+      operationsConnected = true;
+      operationsConfigured = true;
+      adoptLocalPortButton.hidden = true;
+      await loadSavedConnections(true);
+      connectionDetails.open = false;
+      connectionStatus.textContent = `Conectado y guardado en este equipo usando el puerto ${result.port}.`;
+      connectionState.textContent = "Conectado";
+      connectionState.dataset.state = "connected";
+      settingsDbState.textContent = "Conectada";
+      settingsDbState.dataset.state = "connected";
+      settingsDbDescription.textContent = "PostgreSQL listo para las consultas de calidad y órdenes.";
+      await refresh();
+    } catch (error) {
+      operationsConnected = false;
+      connectionState.textContent = "Sin conexión";
+      connectionState.dataset.state = "disconnected";
+      settingsDbState.textContent = "Sin conexión";
+      settingsDbState.dataset.state = "disconnected";
+      connectionStatus.textContent = error.message;
+    } finally {
+      reconnecting = false;
+      adoptLocalPortButton.disabled = false;
+      reconnectButton.disabled = !savedConnectionSelect.value;
+      forgetConnectionButton.disabled = !savedConnectionSelect.value;
+      if (!operationsConnected) scheduleReconnect();
+    }
+  });
   forgetConnectionButton.addEventListener("click", async () => {
     const profileId = savedConnectionSelect.value;
     if (!profileId) return;
