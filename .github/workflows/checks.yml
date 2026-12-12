@@ -151,18 +151,48 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw ("JavaScript inválido: {0}" -f $_.Name) }
           }
 
-          # Keep test fixtures in the checkout but run from the installed app root.
-          # This ensures the installed package wins over similarly named workspace folders.
+          # Copy the test fixture workspace to a path whose parent is not named "autopack".
+          # GitHub's default checkout path is D:\\a\\autopack\\autopack; pytest's importlib
+          # importer can otherwise treat that duplicated path as a namespace package named
+          # "autopack" and shadow the package installed above.
+          $fixtureRoot = Join-Path $env:RUNNER_TEMP "autopack-ci-test-fixtures"
+          if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
+          New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+          Get-ChildItem -LiteralPath $env:GITHUB_WORKSPACE -Force |
+            Where-Object { $_.Name -ne ".git" } |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $fixtureRoot -Recurse -Force }
+
           $env:PYTHONPATH = $install
+          $env:AUTOPACK_INSTALL_ROOT = $install
+          $env:AUTOPACK_TEST_ROOT = $fixtureRoot
           Push-Location $install
           try {
-            & $python -c "import autopack; import autopack.diagnostics, autopack.hmi, autopack.postgres_service; from pathlib import Path; expected=Path.cwd() / 'autopack' / '__init__.py'; assert Path(autopack.__file__).resolve() == expected.resolve(), (autopack.__file__, expected); print('Installed package:', autopack.__file__)"
-            if ($LASTEXITCODE -ne 0) { throw "El paquete instalado no está completo o no se resuelve desde la instalación." }
-            & $python -m pytest -q --import-mode=importlib (Join-Path $env:GITHUB_WORKSPACE "tests")
+            $pytestBootstrap = @'
+          import os
+          import sys
+          from pathlib import Path
+
+          install = Path(os.environ["AUTOPACK_INSTALL_ROOT"]).resolve()
+          fixture_root = Path(os.environ["AUTOPACK_TEST_ROOT"]).resolve()
+          sys.path.insert(0, str(install))
+          import autopack
+          expected = install / "autopack" / "__init__.py"
+          assert Path(autopack.__file__).resolve() == expected.resolve(), (autopack.__file__, expected)
+          import pytest
+          raise SystemExit(pytest.main([
+              "-q",
+              "--import-mode=importlib",
+              f"--rootdir={fixture_root}",
+              str(fixture_root / "tests"),
+          ]))
+          '@
+            & $python -c $pytestBootstrap
             if ($LASTEXITCODE -ne 0) { throw "La suite de pruebas falló con el runtime instalado." }
           } finally {
             Pop-Location
             Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+            Remove-Item Env:AUTOPACK_INSTALL_ROOT -ErrorAction SilentlyContinue
+            Remove-Item Env:AUTOPACK_TEST_ROOT -ErrorAction SilentlyContinue
           }
 
           $h5Smoke = "import os, tempfile, tensorflow as tf; p=os.path.join(tempfile.gettempdir(),'autopack-h5-smoke.h5'); m=tf.keras.Sequential([tf.keras.layers.Input(shape=(2,)),tf.keras.layers.Dense(1)]); m.save(p); tf.keras.models.load_model(p,compile=False); os.remove(p)"
