@@ -11,8 +11,6 @@ $pythonVersion = "3.14.11"
 $pythonUrl = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe"
 $pythonSha256 = "6151191bc5710e215e92edd214056313415330105e563c8028b78054539dabae"
 $vcRedistUrl = "https://aka.ms/vc14/vc_redist.x64.exe"
-$nsisUrl = "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip"
-$nsisSha256 = "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8"
 
 function Invoke-Checked {
     param(
@@ -82,13 +80,11 @@ $sourceRoot = Join-Path $stage "source"
 $payloadRoot = Join-Path $stage "payload"
 $appRoot = Join-Path $payloadRoot "app"
 $wheelhouse = Join-Path $payloadRoot "wheelhouse"
-$nsisArchive = Join-Path $stage "nsis-3.13.zip"
-$nsisRoot = Join-Path $stage "nsis"
 $pythonInstaller = Join-Path $payloadRoot "python-3.14.11-amd64.exe"
 $vcRedist = Join-Path $payloadRoot "VC_redist.x64.exe"
 
 try {
-    New-Item -ItemType Directory -Path $sourceRoot, $payloadRoot, $appRoot, $wheelhouse, $nsisRoot -Force | Out-Null
+    New-Item -ItemType Directory -Path $sourceRoot, $payloadRoot, $appRoot, $wheelhouse -Force | Out-Null
 
     Write-Host ("Preparando fuentes rastreadas del commit {0}..." -f $commit) -ForegroundColor Cyan
     & $git.Source -C $repositoryRoot archive --format=zip "--output=$sourceArchive" HEAD
@@ -138,12 +134,28 @@ try {
         throw "El instalador de Visual C++ no tiene una firma válida de Microsoft."
     }
 
-    Write-Host "Descargando NSIS 3.13..." -ForegroundColor Cyan
-    Get-VerifiedDownload -Url $nsisUrl -Destination $nsisArchive -ExpectedSha256 $nsisSha256
-    Expand-Archive -LiteralPath $nsisArchive -DestinationPath $nsisRoot -Force
-    $makensis = Get-ChildItem -LiteralPath $nsisRoot -Filter "makensis.exe" -File -Recurse |
-        Select-Object -First 1
-    if (-not $makensis) { throw "El archivo NSIS 3.13 no contiene makensis.exe." }
+    $makensisCommand = Get-Command "makensis.exe" -ErrorAction SilentlyContinue
+    if (-not $makensisCommand) {
+        $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+        $candidates = @(
+            (Join-Path $programFilesX86 "NSIS\makensis.exe"),
+            (Join-Path $env:ProgramFiles "NSIS\makensis.exe"),
+            (Join-Path $env:LOCALAPPDATA "Programs\NSIS\makensis.exe")
+        ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }
+        if ($candidates) {
+            $makensisPath = $candidates[0]
+        } else {
+            throw "Falta NSIS 3.13. Instálalo una sola vez con: winget install --exact --id NSIS.NSIS"
+        }
+    } else {
+        $makensisPath = $makensisCommand.Source
+    }
+
+    $nsisVersion = (& $makensisPath -VERSION 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $nsisVersion -notmatch '3\.13') {
+        throw ("Se requiere NSIS 3.13; se detectó: {0}" -f $nsisVersion)
+    }
+    Write-Host ("Usando NSIS {0}..." -f $nsisVersion) -ForegroundColor Cyan
 
     Write-Host "Instalando CPython 3.14.11 temporalmente para resolver las ruedas..." -ForegroundColor Cyan
     $buildPythonDir = Join-Path $stage "build-python"
@@ -168,7 +180,7 @@ try {
 
     Write-Host "Compilando un único instalador autocontenido..." -ForegroundColor Cyan
     $scriptPath = Join-Path $repositoryRoot "installer\AutoPack.nsi"
-    Invoke-Checked -FilePath $makensis.FullName -ArgumentList @(
+    Invoke-Checked -FilePath $makensisPath -ArgumentList @(
         "/V2",
         ("/DSTAGING_ROOT=" + $payloadRoot),
         ("/DOUTPUT_FILE=" + $stagedInstallerPath),

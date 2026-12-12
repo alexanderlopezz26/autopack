@@ -37,13 +37,19 @@ PostgreSQL continúa siendo un servicio independiente. La instalación no instal
 
 ## Crear el instalador
 
-En un Windows x64 de desarrollo, con Git y conexión a Internet, abre PowerShell en la raíz del repositorio y ejecuta:
+En un Windows 10/11 x64 de desarrollo se necesita Git, NSIS 3.13 y conexión a Internet. Instala NSIS una sola vez:
+
+```powershell
+winget install --exact --id NSIS.NSIS
+```
+
+Después, abre PowerShell en la raíz del repositorio y ejecuta:
 
 ```powershell
 .\crear_build_windows.ps1
 ```
 
-El script descarga el instalador oficial de CPython 3.14.11 y NSIS 3.13, verifica sus SHA-256, comprueba la firma de Microsoft del redistribuible VC++, resuelve todas las dependencias a ruedas binarias para Windows x64 y valida la resolución sin acceder a PyPI durante la instalación final. No necesitas tener Python instalado para compilar el EXE.
+El script descarga el instalador oficial de CPython 3.14.11 y verifica su SHA-256, comprueba la firma de Microsoft del redistribuible VC++, resuelve todas las dependencias a ruedas binarias para Windows x64 y valida la resolución sin acceder a PyPI durante la instalación final. Comprueba que NSIS 3.13 esté instalado y lo usa para compilar el EXE; no necesitas tener Python instalado para compilarlo.
 
 Se generan:
 

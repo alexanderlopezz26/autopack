@@ -22,7 +22,7 @@ py -3.14 -m venv .venv-core
 
 Open [the local HMI](http://127.0.0.1:8876). In **Proceso**, expand **Recorrido guiado de una caja** to follow the six stages without sending commands to the controller. To run the software simulation, select **Simular CSV** with the webcam off to process the three example boxes. Keep the HMI open during the run so it maintains the controller heartbeat. The terminal executes the same state machine with a simulated clock and finishes without waiting for wall time. Use `--boxes` to point the terminal at another single-column `color` CSV. The default recipe is in `datos/simulacion_hmi.csv`.
 
-For the pinned core environment, NumPy sets the package metadata floor at Python 3.12. The pinned distributions publish compatible wheels for standard CPython 3.12–3.14 on Windows x64 and Linux x86-64 with glibc 2.28. Windows 3.14.11 has runtime evidence. The other combinations are candidates based on package metadata and wheel tags, pending installation and runtime tests. For the legacy H5 environment, use a separate Python 3.14 environment for TensorFlow 2.15.1. [CPython maintenance schedule](https://devguide.python.org/versions/) · [NumPy release files](https://pypi.org/project/numpy/2.5.5/#files) · [TensorFlow release files](https://pypi.org/project/tensorflow/2.15.1/#files)
+AutoPack uses CPython 3.14.11 as its single supported Python version. The same requirements manifest includes the HMI, PostgreSQL, OpenCV and TensorFlow CPU dependencies. The Windows x64 and Linux x86-64 dependency sets are checked by CI; the Windows installer bundles the Python runtime and wheels for offline setup. [CPython 3.14.11 release](https://www.python.org/downloads/release/python-31411/) · [TensorFlow 2.22 Python 3.14 release support](https://github.com/tensorflow/tensorflow/releases/tag/v2.22.0)
 
 After installing the core environment, you can also double-click `iniciar_hmi.bat` to open **Operaciones** on an available local port. Open **Operaciones → Inspección**; **Diagnóstico visual de cajas** loads four synthetic images automatically (correcta, ausente, desplazada e inclinada) and shows the detector result and simulated controller outcome. Use **Volver a ejecutar** to repeat it. If the panel cannot load the images, start the HMI with the `.venv-core` environment so OpenCV is available. Select **Proceso** to open the interactive simulator.
 
@@ -31,6 +31,8 @@ After installing the core environment, you can also double-click `iniciar_hmi.ba
 The Windows distribution is one **AutoPack-Setup-x64.exe** for Windows 10/11 x64. It includes CPython 3.14.11, one private `.venv-core`, the complete pinned dependency set, CPU TensorFlow, OpenCV, Pillow, the Python wheels for offline installation, and the Microsoft Visual C++ runtime. No Python, Git, Node.js, or internet access is needed on the destination machine.
 
 Download **AutoPack-Windows-Installer** from a successful GitHub Actions run, verify the SHA-256 sidecar, and run the EXE. Windows requests elevation to install the shared Microsoft Visual C++ runtime. Start AutoPack from the Start menu or Desktop shortcut. See [the Windows installation guide](docs/windows-installation.md).
+
+To build the installer locally, install NSIS 3.13 once with `winget install --exact --id NSIS.NSIS`, then run `.\\crear_build_windows.ps1` from the repository root. The build script downloads its own private CPython runtime and dependency wheels; no system Python is required.
 
 All application modules use CPython 3.14.11 in the same `.venv-core`; the old separate TensorFlow environment is removed. PostgreSQL remains external and is never installed, created, or migrated automatically. Model weights and training datasets remain private local data and are not embedded in the installer.
 
@@ -64,7 +66,7 @@ Consulta [el registro de aceptación UX/UI](docs/ui-ux-acceptance.md) y el [sist
 
 ## Run the diagnostic lab
 
-Use Python 3.14.11 or 3.14.11 and a current browser. The diagnostic lab uses Python's standard library and a fresh simulated controller for each cycle. The records directory holds the local SQLite history.
+Use the unified AutoPack .venv-core environment (CPython 3.14.11) and a current browser. The diagnostic lab uses Python's standard library and a fresh simulated controller for each cycle. The records directory holds the local SQLite history.
 
 ```powershell
 py -3.14 -S servidor_hmi.py --puerto 8876 --vista diagnostics --registros .autopack-local/diagnostic-demo
@@ -248,8 +250,6 @@ The first execution with a new ID returns `stored`, the next returns `duplicate`
 
 ## Vision and calibration
 
-The original H5 and visual training use the Python 3.14 environment with `requirements-core.txt`. Keep the original box model at `modelos/cajas/keras_model.h5` with its `labels.txt`; model files stay local and are not published. Install with `& .\.venv-core\Scripts\python.exe -m pip install -r requirements## Vision and calibration
-
 AutoPack uses the same CPython 3.14.11 environment for the HMI, OpenCV and TensorFlow CPU. There is no second Python installation, optional IA virtual environment or separate requirements file. The installer includes TensorFlow and Pillow in `.venv-core`.
 
 Keep the original box model at `modelos/cajas/keras_model.h5` with its `labels.txt`. Model files and image datasets stay local and are not published or included in the installer. In **Calibración**, the **Clasificación de cajas** and **No conformidades** profiles have separate categories, datasets, and active models. For quality, keep **Caja conforme**, add images for each defect you want to catch, and remove preset classes you do not use. Upload at least five images per class; ten or more varied images from different sessions are recommended. Training reserves 20% for an initial validation. A quality candidate cannot be activated unless it reaches 80% accuracy and has no defects classified as conforming in that split. Uncertain predictions go to manual review, and the existing label geometry checks remain an additional gate. The candidate is stored separately under `modelos/calidad/versiones/` and selected by `modelos/calidad/activo.json`; it never replaces the box-color classifier. CSV simulation does not require or use the quality model. This small holdout is not a real-world accuracy guarantee; evaluate new sessions with the [capture and evaluation guide](docs/vision-evaluation.md) before relying on the classifier for production decisions.
@@ -258,7 +258,7 @@ Windows uses the CPU build of TensorFlow. Native Windows GPU support is not part
 
 ## Tests and release validation
 
-From the repository root, run the project tests with the unified environment:
+Use the unified environment for the project tests:
 
 ```powershell
 .\.venv-core\Scripts\python.exe -m pytest -q

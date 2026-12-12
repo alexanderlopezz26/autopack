@@ -93,6 +93,11 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Set up NSIS 3.13
+        uses: nsis-dev/setup-nsis@8d0428ec39fab53ad3ded22435983e70cd7e599e
+        with:
+          version: "3.13"
+
       - name: Build self-contained Windows installer
         shell: pwsh
         run: |
