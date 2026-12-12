@@ -49,7 +49,7 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
             assert 'x="360" y="222" text-anchor="middle">IR2' in html
             assert 'x="588" y="222" text-anchor="middle">IR7' in html
             assert 'x="865" y="222" text-anchor="middle">IR6' in html
-            assert 'cy="260" r="5"' in html
+            assert 'cy="270" r="5"' in html
             assert 'y="286">Entrada' in html
             assert 'id="diagnostics-machine-host"' in html
             assert 'id="diagnostics-machine" viewBox=' not in html
@@ -428,7 +428,6 @@ def test_saved_connection_api_reconnects_without_returning_dsn(tmp_path, monkeyp
 
 def test_reconnect_reports_detected_local_postgres_port_without_mutating_saved_profile(tmp_path, monkeypatch):
     from autopack import operations as operations_module
-    from autopack.local_credentials import CONFIG_PATH
 
     secret_dsn = "host=127.0.0.1 port=55432 dbname=autopack user=operator password=private-value"
     monkeypatch.setattr(servidor_hmi, "ensure_postgres_for_dsn",
