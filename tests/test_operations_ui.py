@@ -43,14 +43,14 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
             assert 'id="cal-add-class-title">Añadir un tipo de caja' in html
             assert 'id="walkthrough-machine"' in html
             assert 'class="walkthrough-component walkthrough-hilo-corte"' in html
-            assert 'viewBox="0 0 960 305"' in html
+            assert 'viewBox="0 0 960 320"' in html
             assert 'cx="110" cy="205" r="6"' in html
-            assert 'x="110" y="222" text-anchor="middle">IR1' in html
-            assert 'x="360" y="222" text-anchor="middle">IR2' in html
-            assert 'x="588" y="222" text-anchor="middle">IR7' in html
-            assert 'x="865" y="222" text-anchor="middle">IR6' in html
+            assert 'x="110" y="225" text-anchor="middle">IR1' in html
+            assert 'x="360" y="225" text-anchor="middle">IR2' in html
+            assert 'x="588" y="225" text-anchor="middle">IR7' in html
+            assert 'x="865" y="225" text-anchor="middle">IR6' in html
             assert 'cy="270" r="5"' in html
-            assert 'y="286">Entrada' in html
+            assert 'y="300">Entrada' in html
             assert 'id="diagnostics-machine-host"' in html
             assert 'id="diagnostics-machine" viewBox=' not in html
             assert html.count('id="walkthrough-machine"') == 1
