@@ -178,6 +178,7 @@ jobs:
           import autopack
           expected = install / "autopack" / "__init__.py"
           assert Path(autopack.__file__).resolve() == expected.resolve(), (autopack.__file__, expected)
+          sys.path.insert(0, str(fixture_root / "tests"))
           import pytest
           raise SystemExit(pytest.main([
               "-q",
