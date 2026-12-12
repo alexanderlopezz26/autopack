@@ -30,7 +30,8 @@ def test_nsis_installer_is_offline_and_preserves_user_data():
     assert "python-3.14.11-amd64.exe" in script
     assert "VC_redist.x64.exe" in script
     assert ".venv-core" in script
-    assert "--no-index" in script
+    helper = (ROOT / "installer" / "install_dependencies.py").read_text(encoding="utf-8")
+    assert "--no-index" in helper
     assert "wheelhouse" in script
     assert 'RMDir /r "$INSTDIR\\.venv"' in script
     assert 'Delete "$INSTDIR\\requirements-ia.txt"' in script
@@ -85,7 +86,7 @@ def test_ci_installs_and_tests_the_compiled_exe_not_only_a_source_zip():
     assert "Set up CPython for the Windows wheel build" in workflow
     assert "AutoPack-Setup-x64.exe" in workflow
     assert "nsis-dev/setup-nsis@" in workflow
-    assert "AutoPack-Windows-Installer" in workflow
+    assert "upload-artifact@" not in workflow
     assert "Get-Content -LiteralPath $installerLog" in workflow
     assert "tensorflow" in workflow
     assert "pip check" in workflow

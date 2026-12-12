@@ -12,10 +12,13 @@ El archivo **AutoPack-Setup-x64.exe** instala la aplicación completa en Windows
 
 No requiere Python, Git, Node.js ni conexión a Internet en el equipo de destino. El instalador solicita elevación de Windows para poder registrar o actualizar el runtime compartido de Microsoft Visual C++. No instala ni modifica PostgreSQL.
 
-1. Descarga **AutoPack-Windows-Installer** desde una ejecución satisfactoria de GitHub Actions.
-2. Verifica el SHA-256 usando el archivo `.sha256` adjunto.
-3. Ejecuta `AutoPack-Setup-x64.exe` y acepta el aviso de Windows para instalar los componentes de ejecución.
-4. Al finalizar, inicia AutoPack con el acceso directo del escritorio o el menú Inicio.
+El CI compila y prueba el instalador en una máquina Windows limpia, pero no lo sube como artefacto porque el EXE de visión IA supera la cuota incluida en GitHub Free. Para generar el archivo en el PC de desarrollo:
+
+1. Instala NSIS 3.13 una sola vez con `winget install --exact --id NSIS.NSIS`.
+2. Abre PowerShell en la raíz del repositorio actualizado y ejecuta ` .\crear_build_windows.ps1` (sin espacio inicial).
+3. El archivo `dist\AutoPack-Setup-x64.exe` y `dist\AutoPack-Setup-x64.exe.sha256` quedarán listos para copiar a la PC de destino.
+4. Comprueba el SHA-256 con el archivo lateral y ejecuta el EXE. Acepta el aviso de Windows para instalar el runtime de Visual C++.
+5. Al finalizar, inicia AutoPack con el acceso directo del escritorio o el menú Inicio.
 
 La instalación predeterminada queda en `%LOCALAPPDATA%\Programs\AutoPack`. El instalador no modifica PATH ni otras instalaciones de Python.
 

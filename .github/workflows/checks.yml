@@ -198,13 +198,3 @@ jobs:
           if (Test-Path -LiteralPath (Join-Path $install "servidor_hmi.py")) { throw "No se eliminó el código de la aplicación." }
           if (Test-Path -LiteralPath (Join-Path $install ".runtime")) { throw "No se eliminó el runtime privado." }
           if (Test-Path -LiteralPath (Join-Path $install ".venv-core")) { throw "No se eliminó el entorno virtual." }
-
-      - name: Upload tested standalone installer and checksum
-        uses: actions/upload-artifact@v6
-        with:
-          name: AutoPack-Windows-Installer
-          path: |
-            ${{ runner.temp }}/autopack-windows-installer/AutoPack-Setup-x64.exe
-            ${{ runner.temp }}/autopack-windows-installer/AutoPack-Setup-x64.exe.sha256
-          if-no-files-found: error
-          retention-days: 14

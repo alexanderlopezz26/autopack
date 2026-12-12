@@ -30,7 +30,9 @@ After installing the core environment, you can also double-click `iniciar_hmi.ba
 
 The Windows distribution is one **AutoPack-Setup-x64.exe** for Windows 10/11 x64. It includes CPython 3.14.11, one private `.venv-core`, the complete pinned dependency set, CPU TensorFlow, OpenCV, Pillow, the Python wheels for offline installation, and the Microsoft Visual C++ runtime. No Python, Git, Node.js, or internet access is needed on the destination machine.
 
-Download **AutoPack-Windows-Installer** from a successful GitHub Actions run, verify the SHA-256 sidecar, and run the EXE. Windows requests elevation to install the shared Microsoft Visual C++ runtime. Start AutoPack from the Start menu or Desktop shortcut. See [the Windows installation guide](docs/windows-installation.md).
+To create the installer on the development PC, install NSIS 3.13 once with `winget install --exact --id NSIS.NSIS`, then run `.\crear_build_windows.ps1` from the repository root. It creates `dist\AutoPack-Setup-x64.exe` and its SHA-256 sidecar. CI compiles the EXE, installs it into a clean Windows directory, tests the HMI and H5 support, and verifies data-preserving uninstall. The EXE is not uploaded as a GitHub Actions artifact because its 520 MiB size exceeds the GitHub Free artifact-storage allowance.
+
+Windows requests elevation to install the shared Microsoft Visual C++ runtime. Start AutoPack from the Start menu or Desktop shortcut. See [the Windows installation guide](docs/windows-installation.md).
 
 To build the installer locally, install NSIS 3.13 once with `winget install --exact --id NSIS.NSIS`, then run `.\\crear_build_windows.ps1` from the repository root. The build machine needs Git, NSIS 3.13 and any Python 3.10+ x64 with pip; the builder explicitly resolves wheels for target CPython 3.14.11. The target PC needs no Python, Git or Node.js.
 
