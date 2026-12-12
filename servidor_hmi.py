@@ -123,6 +123,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if sslmode == "disable" and host.lower() not in ("localhost", "127.0.0.1", "::1"):
                 self.responder(400, {"error": "SSL solo se puede desactivar para conexiones locales."})
                 return
+            service_result = None
             try:
                 from psycopg.conninfo import make_conninfo
                 from autopack.operations import Operations, SchemaNotReady
@@ -146,7 +147,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 from psycopg import Error as DatabaseError
                 if isinstance(error, DatabaseError):
                     self.responder(503, {"code": "connection_failed",
-                                         "error": service_result.message or
+                                         "error": (service_result.message if service_result else "") or
                                                   "No se pudo conectar. Comprueba el servidor, puerto, base, usuario, contraseña y acceso de red."})
                     return
                 raise
