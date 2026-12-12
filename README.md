@@ -32,7 +32,7 @@ The Windows distribution is one **AutoPack-Setup-x64.exe** for Windows 10/11 x64
 
 Download **AutoPack-Windows-Installer** from a successful GitHub Actions run, verify the SHA-256 sidecar, and run the EXE. Windows requests elevation to install the shared Microsoft Visual C++ runtime. Start AutoPack from the Start menu or Desktop shortcut. See [the Windows installation guide](docs/windows-installation.md).
 
-To build the installer locally, install NSIS 3.13 once with `winget install --exact --id NSIS.NSIS`, then run `.\\crear_build_windows.ps1` from the repository root. The build script downloads its own private CPython runtime and dependency wheels; no system Python is required.
+To build the installer locally, install NSIS 3.13 once with `winget install --exact --id NSIS.NSIS`, then run `.\\crear_build_windows.ps1` from the repository root. The build machine needs Git, NSIS 3.13 and any Python 3.10+ x64 with pip; the builder explicitly resolves wheels for target CPython 3.14.11. The target PC needs no Python, Git or Node.js.
 
 All application modules use CPython 3.14.11 in the same `.venv-core`; the old separate TensorFlow environment is removed. PostgreSQL remains external and is never installed, created, or migrated automatically. Model weights and training datasets remain private local data and are not embedded in the installer.
 

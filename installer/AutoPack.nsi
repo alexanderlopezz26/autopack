@@ -124,6 +124,13 @@ venv_ready:
     Abort
   ${EndIf}
 
+  ; Remove only the old managed IA environment and obsolete setup scripts.
+  RMDir /r "$INSTDIR\.venv"
+  Delete "$INSTDIR\requirements-ia.txt"
+  Delete "$INSTDIR\instalar_ia.bat"
+  Delete "$INSTDIR\Instalar AutoPack.cmd"
+  Delete "$INSTDIR\instalar_autopack.ps1"
+
   SetOutPath "$INSTDIR"
   CreateDirectory "$SMPROGRAMS\AutoPack"
   CreateShortcut "$SMPROGRAMS\AutoPack\AutoPack.lnk" "$INSTDIR\iniciar_hmi.bat" "" "$INSTDIR\iniciar_hmi.bat"
@@ -151,6 +158,11 @@ uninstall_silent:
 
   RMDir /r "$INSTDIR\.venv-core"
   RMDir /r "$INSTDIR\.runtime"
+  RMDir /r "$INSTDIR\.venv"
+  Delete "$INSTDIR\requirements-ia.txt"
+  Delete "$INSTDIR\instalar_ia.bat"
+  Delete "$INSTDIR\Instalar AutoPack.cmd"
+  Delete "$INSTDIR\instalar_autopack.ps1"
 
   !include "${STAGING_ROOT}\uninstall-files.nsh"
   Delete "$INSTDIR\Uninstall.exe"

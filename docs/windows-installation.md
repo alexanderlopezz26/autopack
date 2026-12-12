@@ -37,7 +37,7 @@ PostgreSQL continúa siendo un servicio independiente. La instalación no instal
 
 ## Crear el instalador
 
-En un Windows 10/11 x64 de desarrollo se necesita Git, NSIS 3.13 y conexión a Internet. Instala NSIS una sola vez:
+En un Windows 10/11 x64 de desarrollo se necesita Git, un Python 3.10+ x64 con pip y NSIS 3.13. El script descarga las ruedas objetivo para CPython 3.14.11 con etiquetas de plataforma explícitas, así que no necesitas instalar otra versión de Python solo para compilar. Instala NSIS una sola vez:
 
 ```powershell
 winget install --exact --id NSIS.NSIS
@@ -49,7 +49,7 @@ Después, abre PowerShell en la raíz del repositorio y ejecuta:
 .\crear_build_windows.ps1
 ```
 
-El script descarga el instalador oficial de CPython 3.14.11 y verifica su SHA-256, comprueba la firma de Microsoft del redistribuible VC++, resuelve todas las dependencias a ruedas binarias para Windows x64 y valida la resolución sin acceder a PyPI durante la instalación final. Comprueba que NSIS 3.13 esté instalado y lo usa para compilar el EXE; no necesitas tener Python instalado para compilarlo.
+El script descarga el instalador oficial de CPython 3.14.11 y verifica su SHA-256, comprueba la firma de Microsoft del redistribuible VC++, y usa pip para resolver y descargar las ruedas binarias para CPython 3.14.11/Windows x64. Luego comprueba que el wheelhouse satisface los requisitos sin acceso a Internet y compila el EXE con NSIS 3.13. El equipo donde se instala AutoPack no necesita Python.
 
 Se generan:
 

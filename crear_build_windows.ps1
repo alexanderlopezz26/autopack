@@ -157,26 +157,43 @@ try {
     }
     Write-Host ("Usando NSIS {0}..." -f $nsisVersion) -ForegroundColor Cyan
 
-    Write-Host "Instalando CPython 3.14.11 temporalmente para resolver las ruedas..." -ForegroundColor Cyan
-    $buildPythonDir = Join-Path $stage "build-python"
-    New-Item -ItemType Directory -Path $buildPythonDir -Force | Out-Null
-    & $pythonInstaller /quiet InstallAllUsers=0 "TargetDir=$buildPythonDir" Include_launcher=0 Include_pip=1 Include_test=0 Include_tcltk=0 Include_doc=0 PrependPath=0 Shortcuts=0 AssociateFiles=0
-    $code = $LASTEXITCODE
-    if ($code -ne 0) { throw ("La instalación temporal de CPython terminó con código {0}." -f $code) }
-    $python = Join-Path $buildPythonDir "python.exe"
-    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw "No se encontró el Python temporal de compilación." }
+    $buildPythonCommand = Get-Command "python.exe" -ErrorAction SilentlyContinue
+    if (-not $buildPythonCommand) {
+        throw "Para compilar AutoPack se necesita un CPython x64 disponible como python.exe. El equipo donde se instala AutoPack no necesita Python."
+    }
+    $python = $buildPythonCommand.Source
+    $buildVersion = (& $python -I -c "import sys; print('.'.join(map(str, sys.version_info[:3])))").Trim()
+    if ($LASTEXITCODE -ne 0 -or $buildVersion -notmatch '^3\.(10|11|12|13|14|15)\.') {
+        throw ("Se requiere un Python 3.10+ funcional para preparar las ruedas. Se detectó {0}." -f $buildVersion)
+    }
+    $buildBits = (& $python -I -c "import struct; print(struct.calcsize('P') * 8)").Trim()
+    if ($LASTEXITCODE -ne 0 -or $buildBits -ne "64") {
+        throw "La compilación requiere un Python x64."
+    }
+    Invoke-Checked -FilePath $python -ArgumentList @("-m", "pip", "--version") -Description "Comprobación de pip"
 
-    Write-Host "Descargando las ruedas binarias para Windows x64..." -ForegroundColor Cyan
-    Invoke-Checked -FilePath $python -ArgumentList @(
-        "-m", "pip", "download", "--only-binary=:all:", "--disable-pip-version-check",
+    $targetWheelArguments = @(
+        "--only-binary=:all:",
+        "--platform", "win_amd64",
+        "--python-version", "3.14.11",
+        "--implementation", "cp",
+        "--abi", "cp314",
+        "--disable-pip-version-check"
+    )
+    Write-Host "Descargando ruedas binarias para CPython 3.14 x64 en Windows..." -ForegroundColor Cyan
+    $downloadArguments = @("-m", "pip", "download") + $targetWheelArguments + @(
         "--dest", $wheelhouse, "-r", (Join-Path $appRoot "requirements-core.txt")
-    ) -Description "Descarga offline de dependencias"
+    )
+    Invoke-Checked -FilePath $python -ArgumentList $downloadArguments -Description "Descarga offline de dependencias"
 
-    Write-Host "Comprobando que el wheelhouse satisface el archivo completo de requisitos..." -ForegroundColor Cyan
-    Invoke-Checked -FilePath $python -ArgumentList @(
-        "-m", "pip", "install", "--dry-run", "--ignore-installed", "--no-index",
-        "--find-links", $wheelhouse, "-r", (Join-Path $appRoot "requirements-core.txt")
-    ) -Description "Resolución offline de dependencias"
+    Write-Host "Comprobando el wheelhouse usando solo los archivos descargados..." -ForegroundColor Cyan
+    $wheelhouseCheck = Join-Path $stage "wheelhouse-check"
+    New-Item -ItemType Directory -Path $wheelhouseCheck -Force | Out-Null
+    $verifyArguments = @("-m", "pip", "download") + $targetWheelArguments + @(
+        "--no-index", "--find-links", $wheelhouse,
+        "--dest", $wheelhouseCheck, "-r", (Join-Path $appRoot "requirements-core.txt")
+    )
+    Invoke-Checked -FilePath $python -ArgumentList $verifyArguments -Description "Resolución offline de dependencias"
 
     Write-Host "Compilando un único instalador autocontenido..." -ForegroundColor Cyan
     $scriptPath = Join-Path $repositoryRoot "installer\AutoPack.nsi"

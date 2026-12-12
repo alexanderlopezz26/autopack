@@ -32,6 +32,9 @@ def test_nsis_installer_is_offline_and_preserves_user_data():
     assert ".venv-core" in script
     assert "--no-index" in script
     assert "wheelhouse" in script
+    assert 'RMDir /r "$INSTDIR\\.venv"' in script
+    assert 'Delete "$INSTDIR\\requirements-ia.txt"' in script
+    assert 'Delete "$INSTDIR\\instalar_ia.bat"' in script
     assert "tensorflow, cv2, numpy, PIL, psycopg" in script
     assert "uninstall-files.nsh" in script
     assert 'RMDir /r "$INSTDIR"' not in script
@@ -44,6 +47,13 @@ def test_build_creates_one_setup_and_blocks_local_sensitive_files():
     assert "AutoPack-Setup-x64.exe" in builder
     assert "python-3.14.11-amd64.exe" in builder
     assert "6151191bc5710e215e92edd214056313415330105e563c8028b78054539dabae" in builder
+    assert 'Get-Command "python.exe"' in builder
+    assert '"--platform", "win_amd64"' in builder
+    assert '"--python-version", "3.14.11"' in builder
+    assert '"--implementation", "cp"' in builder
+    assert '"--abi", "cp314"' in builder
+    assert "wheelhouse-check" in builder
+    assert "buildPythonDir" not in builder
     assert "NSIS" in builder and "3.13" in builder
     assert "Get-Command \"makensis.exe\"" in builder
     assert "winget install --exact --id NSIS.NSIS" in builder
@@ -60,6 +70,7 @@ def test_build_creates_one_setup_and_blocks_local_sensitive_files():
 def test_ci_installs_and_tests_the_compiled_exe_not_only_a_source_zip():
     workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
     assert "python-version: \"3.14.11\"" in workflow
+    assert "Set up CPython for the Windows wheel build" in workflow
     assert "AutoPack-Setup-x64.exe" in workflow
     assert "nsis-dev/setup-nsis@" in workflow
     assert "AutoPack-Windows-Installer" in workflow
