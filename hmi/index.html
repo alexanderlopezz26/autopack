@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AutoPack | HMI alternativa</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/styles.css"></head>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>AutoPack | HMI alternativa</title><link rel="icon" href="data:,"><script src="/theme.js"></script><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/themes.css"></head>
 <body>
 <aside class="navegacion" aria-label="Navegación principal">
   <div><div class="marca"><span class="marca-icono"><img src="/autopack-logo.png" alt="" width="36" height="36"></span>AutoPack</div><p class="submarca">Estación de emplayado</p></div>
@@ -15,7 +15,7 @@
 </aside>
 <main>
   <div class="controles-hmi">
-    <header class="cabecera"><div><h1 id="titulo-vista">Proceso</h1><p id="subtitulo-vista">Supervisión del ciclo de emplayado</p></div><span class="modo" id="modo">Manual</span></header>
+    <header class="cabecera"><div><h1 id="titulo-vista">Proceso</h1><p id="subtitulo-vista">Supervisión del ciclo de emplayado</p></div><div class="cabecera-tools"><label class="tema-control" for="theme-select"><span>Tema</span><select id="theme-select" name="theme" aria-label="Tema de apariencia"><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label><span class="modo" id="modo">Manual</span></div></header>
     <section class="mandos" aria-label="Mandos del sistema">
       <button id="inicio" class="boton inicio" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Iniciar ciclo</button>
       <button id="simular" class="boton secundario" title="Procesa el lote CSV configurado sin webcam" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span id="simular-texto">Simular CSV</span></button>

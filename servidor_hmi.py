@@ -500,6 +500,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         "/station-diagram.js": ("station-diagram.js", "text/javascript"),
                         "/autopack-logo.png": ("autopack-logo.png", "image/png"),
                         "/diagnostics.js": ("diagnostics.js", "text/javascript"),
+                        "/theme.js": ("theme.js", "text/javascript"),
+                        "/themes.css": ("themes.css", "text/css"),
                         "/experiments.js": ("experiments.js", "text/javascript"),
                         "/navigation.js": ("navigation.js", "text/javascript"),
                         "/walkthrough.js": ("walkthrough.js", "text/javascript")}

@@ -1,0 +1,310 @@
+/* AutoPack appearance themes. The original dark palette remains the default. */
+.cabecera-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.tema-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--suave);
+  font-size: 11px;
+  font-weight: 650;
+}
+.tema-control select {
+  width: auto;
+  min-width: 116px;
+  min-height: 38px;
+  padding: 6px 28px 6px 10px;
+  border-radius: 9px;
+}
+@media (max-width: 600px) {
+  .cabecera-tools { gap: 7px; }
+  .tema-control { gap: 5px; font-size: 10px; }
+  .tema-control select { min-width: 104px; min-height: 35px; padding-inline: 8px 24px; font-size: 11px; }
+}
+@media (max-width: 420px) {
+  .cabecera { align-items: flex-start; flex-wrap: wrap; }
+  .cabecera-tools { width: 100%; justify-content: flex-end; }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --fondo: #f3f6fa;
+  --panel: #ffffff;
+  --texto: #202c3a;
+  --suave: #596b7e;
+  --borde: #d9e2ec;
+  --azul: #175fa9;
+  --verde: #177a55;
+  --rojo: #b42336;
+  --ambar: #8a5b10;
+}
+html[data-theme="light"] body { background: var(--fondo); color: var(--texto); }
+html[data-theme="light"] .navegacion {
+  background: rgba(255,255,255,.96);
+  border-color: #dbe3ec;
+  box-shadow: 0 8px 24px rgba(31,45,61,.06);
+}
+html[data-theme="light"] .marca-icono { background: #e8eff7; color: #28445f; }
+html[data-theme="light"] .pestanas button { color: #536478; }
+html[data-theme="light"] .pestanas button:hover { background: #f0f4f8; }
+html[data-theme="light"] .pestanas button[aria-selected="true"] { color: #145b9e; background: #e7f0fa; }
+html[data-theme="light"] .nav-conteo { color: #526275; background: #e9eef4; }
+html[data-theme="light"] .conexion { color: #536478; }
+html[data-theme="light"] .controles-hmi { background: rgba(243,246,250,.94); }
+html[data-theme="light"] .modo {
+  color: #526174; border-color: #d3dce6; background: rgba(255,255,255,.88);
+}
+html[data-theme="light"] .tema-control { color: #526174; }
+html[data-theme="light"] .tema-control select { color: #263648; background: #fff; border-color: #cbd6e2; }
+html[data-theme="light"] .boton.secundario {
+  color: #34475b; border-color: #cbd5e0; background: #fff;
+  box-shadow: 0 1px 2px rgba(24,39,56,.06);
+}
+html[data-theme="light"] .boton.secundario:hover:not(:disabled) { background: #edf2f7; }
+html[data-theme="light"] .boton.inicio { color: #fff; background: #246fbb; }
+html[data-theme="light"] .boton.inicio:hover:not(:disabled) { background: #1d5fa8; }
+html[data-theme="light"] .paro {
+  color: #a52b3b; border-color: #e5b9c0; background: #fae9ec;
+}
+html[data-theme="light"] .paro:hover:not(:disabled) { background: #f5d9de; }
+html[data-theme="light"] .estado-dato .aviso { color: #a52b3b; }
+html[data-theme="light"] .proceso li b { color: #526174; background: #e7edf3; }
+html[data-theme="light"] .proceso li.actual { color: #155fa9; }
+html[data-theme="light"] .proceso li.actual b { color: #fff; background: #246fbb; }
+html[data-theme="light"] .proceso li.completo { color: #16724e; }
+html[data-theme="light"] .proceso li.completo b { color: #16724e; background: #e3f2e9; }
+html[data-theme="light"] .sensor,
+html[data-theme="light"] .actuadores article,
+html[data-theme="light"] .eventos-panel li { border-color: var(--borde); }
+html[data-theme="light"] .codigo,
+html[data-theme="light"] .actuadores strong,
+html[data-theme="light"] .inventario-panel h2,
+html[data-theme="light"] footer summary { color: #586a7e; }
+html[data-theme="light"] .led { background: #929eaa; }
+html[data-theme="light"] .pulsador {
+  color: #3d4e61; border-color: #cbd5e0; background: #f5f7fa;
+}
+html[data-theme="light"] .pulsador:hover:not(:disabled) { background: #e9eff5; }
+html[data-theme="light"] .pulsador[aria-pressed="true"] {
+  color: #155fa9; border-color: #9dbbd9; background: #e5effa;
+}
+html[data-theme="light"] .pulsador kbd { color: #64758a; }
+html[data-theme="light"] .valor-presion { border-color: #cbd5e0; background: #fff; }
+html[data-theme="light"] .ajustes-rapidos button {
+  color: #3e5064; border-color: #d2dbe5; background: #f7f9fb;
+}
+html[data-theme="light"] .ajustes-rapidos button:hover:not(:disabled) { background: #eaf0f6; }
+html[data-theme="light"] .interruptor input { background: #aab5c1; }
+html[data-theme="light"] .interruptor input:before { background: #fff; box-shadow: 0 1px 3px rgba(22,34,48,.22); }
+html[data-theme="light"] .interruptor input:checked { background: #246fbb; }
+html[data-theme="light"] input[type="range"] { accent-color: #246fbb; }
+html[data-theme="light"] input[type="range"]::-webkit-slider-runnable-track { background: #c5d0dc; }
+html[data-theme="light"] input[type="range"]::-webkit-slider-thumb { background: #246fbb; }
+html[data-theme="light"] input[type="range"]::-moz-range-track { background: #c5d0dc; }
+html[data-theme="light"] input[type="range"]::-moz-range-thumb { background: #246fbb; }
+html[data-theme="light"] .camera-window,
+html[data-theme="light"] .camera-window img { background: #e9eef4; }
+html[data-theme="light"] .camera-window { border-color: #d3dce6; }
+html[data-theme="light"] .camera-placeholder { color: #596b7e; }
+html[data-theme="light"] .camera-placeholder svg { stroke: #73869a; }
+html[data-theme="light"] .camera-placeholder strong { color: #2d3d50; }
+html[data-theme="light"] select,
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-theme="light"] textarea {
+  color: #263648; border-color: #cbd6e2; background-color: #fff;
+}
+html[data-theme="light"] .actuadores article.activo { background: #edf4fb; }
+html[data-theme="light"] .insignia { color: #596a7d; background: #edf1f5; }
+html[data-theme="light"] .eventos-panel ol { scrollbar-color: #aab7c5 transparent; }
+html[data-theme="light"] button:focus-visible,
+html[data-theme="light"] input:focus-visible,
+html[data-theme="light"] select:focus-visible,
+html[data-theme="light"] summary:focus-visible,
+html[data-theme="light"] [role="tabpanel"]:focus-visible { outline-color: #1765ad; }
+
+html[data-theme="light"] .panel,
+html[data-theme="light"] .operations-panel,
+html[data-theme="light"] .inventario-panel,
+html[data-theme="light"] .eventos-panel,
+html[data-theme="light"] .settings-connection-card,
+html[data-theme="light"] .saved-connection-controls {
+  color: var(--texto); border-color: var(--borde); background: #fff;
+  box-shadow: 0 5px 18px rgba(31,45,61,.045);
+}
+html[data-theme="light"] .quality-sample,
+html[data-theme="light"] .quality-demo-metric {
+  color: var(--texto); border-color: var(--borde); background: #f8fafc;
+}
+html[data-theme="light"] .quality-demo-metric strong[data-state="review"] { color: #8a5b10; }
+html[data-theme="light"] .quality-form input { background: #fff; border-color: #cbd6e2; }
+html[data-theme="light"] .calibracion-form input:not([type="file"]) {
+  color: var(--texto); border-color: #cbd6e2; background: #fff;
+}
+html[data-theme="light"] .calibration-profiles { border-color: #d5dee8; background: #f0f4f8; }
+html[data-theme="light"] .calibration-profile { color: #536478; }
+html[data-theme="light"] .calibration-profile[aria-selected="true"] { color: #155fa9; background: #e3eef9; }
+html[data-theme="light"] .calibration-runtime { color: #76500c; border-left-color: #bd8b28; background: #fff7df; }
+html[data-theme="light"] .calibration-step { color: #24547d; border-color: #bdd0e3; background: #f4f8fc; }
+html[data-theme="light"] .calibration-class-picker label,
+html[data-theme="light"] .calibration-class-list h4,
+html[data-theme="light"] .calibration-add-class label,
+html[data-theme="light"] .calibration-advanced label { color: #46596e; }
+html[data-theme="light"] .calibration-class-picker select,
+html[data-theme="light"] .calibration-add-class input,
+html[data-theme="light"] .calibration-advanced input {
+  color: #263648; border-color: #cbd6e2; background: #fff;
+}
+html[data-theme="light"] .calibration-upload { color: #42546a; border-color: #aebed0; background: #f8fafc; }
+html[data-theme="light"] .calibration-upload:hover { border-color: #648bb4; background: #eff5fb; }
+html[data-theme="light"] .calibration-upload-icon,
+html[data-theme="light"] .calibration-add-class summary,
+html[data-theme="light"] .calibration-advanced summary,
+html[data-theme="light"] #vista-configuracion .operations-connection details > summary,
+html[data-theme="light"] .connection-guide > summary { color: #155fa9; }
+html[data-theme="light"] .calibration-upload strong,
+html[data-theme="light"] .calibration-class-list li { color: #34475b; }
+html[data-theme="light"] .calibration-class-list li button {
+  color: #8f3a45; border-color: #d9c5ca; background: #fff;
+}
+html[data-theme="light"] .calibration-model-state { color: #46596e; border-color: #d3dce6; }
+html[data-theme="light"] .calibration-model-state[data-state="active"] {
+  color: #176b4d; border-color: #b9ddca; background: #eaf6ef;
+}
+html[data-theme="light"] #cal-estado,
+html[data-theme="light"] .calibration-metrics dd { color: #263648; }
+html[data-theme="light"] #cal-error { color: #ad3040; }
+html[data-theme="light"] .settings-card-icon {
+  color: #155fa9; border-color: #c8d8e8; background: #f2f7fc;
+}
+html[data-theme="light"] #vista-configuracion .operations-connection {
+  color: var(--texto); border-color: #d7e0ea;
+  background: linear-gradient(120deg, #fff, #f4f8fc 70%);
+}
+html[data-theme="light"] .operations-eyebrow { color: #536f8b; }
+html[data-theme="light"] .connection-badge { color: #526174; border-color: #cbd6e2; background: #f8fafc; }
+html[data-theme="light"] .connection-badge[data-state="connected"] {
+  color: #176b4d; border-color: #b9ddca; background: #eaf6ef;
+}
+html[data-theme="light"] .connection-badge[data-state="checking"] {
+  color: #80580d; border-color: #e8d39e; background: #fff7df;
+}
+html[data-theme="light"] .connection-form label { color: #46596e; }
+html[data-theme="light"] .connection-form input,
+html[data-theme="light"] .connection-form select {
+  color: #263648; border-color: #cbd6e2; background: #fff;
+}
+html[data-theme="light"] .connection-guide,
+html[data-theme="light"] .connection-guide ol { color: #46596e; }
+html[data-theme="light"] .connection-guide pre {
+  color: #33485e; border-color: #d7e0ea; background: #f2f5f8;
+}
+html[data-theme="light"] .subnav { border-color: #d6dfe9; background: #f0f4f8; scrollbar-color: #aab7c5 transparent; }
+html[data-theme="light"] .subnav-button { color: #526478; }
+html[data-theme="light"] .subnav-button:hover { color: #25384c; background: #e5edf5; }
+html[data-theme="light"] .subnav-button[aria-selected="true"] {
+  color: #155fa9; border-color: #c5d7e9; background: #fff;
+  box-shadow: 0 1px 3px rgba(24,39,56,.07);
+}
+html[data-theme="light"] .subnav-link { color: #155fa9; }
+html[data-theme="light"] .operations-help,
+html[data-theme="light"] .quality-sample p { color: #596b7e; }
+
+html[data-theme="light"] .walkthrough-background { fill: #f0f4f8; }
+html[data-theme="light"] .walkthrough-grid path { stroke: #e1e8ef; }
+html[data-theme="light"] .walkthrough-floor,
+html[data-theme="light"] .walkthrough-machine-frame,
+html[data-theme="light"] .walkthrough-machine-rail,
+html[data-theme="light"] .walkthrough-conveyor-line { stroke: #8293a5; }
+html[data-theme="light"] .walkthrough-conveyor { fill: #dbe4ed; stroke: #7f91a4; }
+html[data-theme="light"] .walkthrough-roller-pattern { stroke: #9aa9b9; }
+html[data-theme="light"] .walkthrough-component text { fill: #34495e; }
+html[data-theme="light"] .walkthrough-component .walkthrough-state-label,
+html[data-theme="light"] .walkthrough-direction-label { fill: #607387; }
+html[data-theme="light"] .walkthrough-sensor-dot { fill: #d6e4f2; stroke: #526b84; }
+html[data-theme="light"] .walkthrough-sensor-leader { stroke: #70869d; }
+html[data-theme="light"] .walkthrough-component[data-state="on"] .walkthrough-hardware,
+html[data-theme="light"] .walkthrough-component[data-state="on"] .walkthrough-hardware-line { stroke: #187a59; }
+html[data-theme="light"] .walkthrough-component[data-state="on"] .walkthrough-sensor-dot {
+  fill: #b9e6d0; stroke: #16724f;
+}
+html[data-theme="light"] .walkthrough-component[data-fault="true"] .walkthrough-hardware,
+html[data-theme="light"] .walkthrough-component[data-fault="true"] .walkthrough-hardware-line,
+html[data-theme="light"] .walkthrough-component[data-fault="true"] .walkthrough-sensor-dot {
+  stroke: #b42336; filter: drop-shadow(0 0 3px rgba(180,35,54,.22));
+}
+html[data-theme="light"] .walkthrough-stations g circle { fill: #e1e8f0; stroke: #8092a5; }
+html[data-theme="light"] .walkthrough-stations g text { fill: #53677d; }
+html[data-theme="light"] .walkthrough-stations g[data-state="current"] circle { fill: #dceafa; stroke: #2b6eae; }
+html[data-theme="light"] .walkthrough-stations g[data-state="done"] circle { fill: #dff1e7; stroke: #277553; }
+html[data-theme="light"] .walkthrough-copy { color: #253648; border-color: #d7e0ea; background: #fff; }
+html[data-theme="light"] .walkthrough-eyebrow,
+html[data-theme="light"] .walkthrough-signal-groups h4 { color: #526b84; }
+html[data-theme="light"] .walkthrough-signal-list li {
+  color: #33485d; border-color: #d7e0ea; background: #f7f9fb;
+}
+html[data-theme="light"] .walkthrough-signal-list li strong,
+html[data-theme="light"] .walkthrough-signal-list li span { color: #33485d; }
+html[data-theme="light"] .walkthrough-signal-list li small { color: #687b8f; }
+html[data-theme="light"] .walkthrough-signal-list li[data-state="on"] { border-color: #b9ddca; background: #eaf6ef; }
+html[data-theme="light"] .walkthrough-signal-list li[data-state="on"] small { color: #176b4d; }
+html[data-theme="light"] .walkthrough-mode[data-live="true"] {
+  color: #176b4d; border-color: #b9ddca; background: #eaf6ef;
+}
+html[data-theme="light"] .station-label-pill > rect { fill: #fff; stroke: #cbd6e2; }
+html[data-theme="light"] .station-label-pill > text { fill: #33485d; }
+
+html[data-theme="light"] #diagnostics-view {
+  --diag-edge: #d8e1ea;
+  --diag-ground: #f3f6f9;
+  --diag-ink: #26394d;
+  --diag-muted: #607286;
+  --diag-on: #187a63;
+  --diag-warning: #8b5b10;
+  --diag-fault: #b42336;
+}
+html[data-theme="light"] #diagnostics-view .panel { background: #fff; }
+html[data-theme="light"] #diagnostics-view a { color: #155fa9; }
+html[data-theme="light"] #diagnostics-alarm[data-severity="high"] { background: #fae9ec; }
+html[data-theme="light"] #diagnostics-alarm[data-severity="warning"] { background: #fff6df; }
+html[data-theme="light"] #diagnostics-alarm[data-severity="cleared"] { background: #e8f5ed; }
+html[data-theme="light"] #diagnostics-machine,
+html[data-theme="light"] #diagnostics-timeline { background: #f2f5f8; }
+html[data-theme="light"] #diagnostics-machine text { fill: #34495e; }
+html[data-theme="light"] #station-grid path { stroke: #dbe3eb; }
+html[data-theme="light"] #station-rollers path { stroke: #aab7c5; }
+html[data-theme="light"] .station-floor { stroke: #aab8c7; }
+html[data-theme="light"] .station-frame { stroke: #7f90a3; }
+html[data-theme="light"] .station-track { stroke: #9eacba; }
+html[data-theme="light"] .station-part { fill: #dfe7ef; stroke: #5f7388; }
+html[data-theme="light"] #diagnostics-box > :is(path, rect) { fill: #d3a66c; stroke: #896338; }
+html[data-theme="light"] #diagnostics-box .station-seam { stroke: #775534; }
+html[data-theme="light"] #diagnostics-box .station-film { fill: #61bdae; stroke: #278b7d; }
+html[data-theme="light"] #diagnostics-timeline text { fill: #53677d; }
+html[data-theme="light"] .signal-grid { stroke: #d5dee8; }
+html[data-theme="light"] .signal-phase { fill: #b9d9e8; }
+html[data-theme="light"] .signal-phase.phase-1 { fill: #bce0d0; }
+html[data-theme="light"] .signal-phase.phase-2 { fill: #d5cbe8; }
+html[data-theme="light"] #diagnostics-timeline .signal-phase-label { fill: #293c50; }
+html[data-theme="light"] #diagnostics-cursor { stroke: #526b84; }
+html[data-theme="light"] .diagnostics-bar { background: #e3e9ef; }
+html[data-theme="light"] .diagnostics-bar i { background: #4e86b6; }
+html[data-theme="light"] #diagnostics-comparison .diagnostics-bar i,
+html[data-theme="light"] .experiment-candidate .diagnostics-bar i { background: #439780; }
+html[data-theme="light"] .diagnostics-chart-scroll { border-color: #d6dfe9; }
+html[data-theme="light"] .diagnostics-machine-host {
+  background: #f2f5f8; border-color: #d6dfe9; scrollbar-color: #aab7c5 transparent;
+}
+html[data-theme="light"] #diagnostics-view input[type="number"] {
+  color: #26394d; border-color: #cbd6e2; background: #fff;
+}
+html[data-theme="light"] #experiment-scenarios input { accent-color: #246fbb; }
+html[data-theme="light"] #experiment-parameters label { color: #46596e; }
+html[data-theme="light"] #experiment-parameters input { color: #26394d; border-color: #cbd6e2; background: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="light"] .controles-hmi { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
