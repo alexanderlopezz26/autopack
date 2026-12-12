@@ -142,14 +142,15 @@
       connectionState.dataset.state = "disconnected";
       settingsDbState.textContent = "Sin conexión";
       settingsDbState.dataset.state = "disconnected";
-      settingsDbDescription.textContent = "Se reintentará la conexión guardada automáticamente.";
       if (error.code === "local_port_mismatch" && Number.isInteger(Number(error.details?.detected_port))) {
         const detectedPort = Number(error.details.detected_port);
         adoptLocalPortButton.textContent = `Probar instancia local en puerto ${detectedPort}`;
         adoptLocalPortButton.hidden = false;
+        settingsDbDescription.textContent = "Se detectó una instancia local en otro puerto; espera la confirmación para probarla.";
         connectionStatus.textContent = error.message;
-      } else if (!silent) {
-        connectionStatus.textContent = error.message;
+      } else {
+        settingsDbDescription.textContent = "Se reintentará la conexión guardada automáticamente.";
+        if (!silent) connectionStatus.textContent = error.message;
       }
       return false;
     } finally {
