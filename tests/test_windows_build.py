@@ -108,6 +108,7 @@ def test_ci_installs_and_tests_the_compiled_exe_not_only_a_source_zip():
     assert "AUTOPACK_TEST_ROOT" in workflow
     assert "pytest.main([" in workflow
     assert "--rootdir={fixture_root}" in workflow
+    assert 'sys.path.insert(0, str(fixture_root / "tests"))' in workflow
     assert "uninstall" in workflow.lower()
     assert "AutoPack-Test-Data" in workflow
 
