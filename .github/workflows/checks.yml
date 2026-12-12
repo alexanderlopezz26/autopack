@@ -67,8 +67,74 @@ jobs:
             node --check "$file"
           done
 
-      - name: Run test suite
+      - name: Run test suite with PostgreSQL 18
         run: python -m pytest -q
 
       - name: Run standalone simulator smoke test
         run: python main.py --records .autopack-local/ci-demo
+
+  windows-package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.15.2"
+          cache: pip
+          cache-dependency-path: requirements-core.txt
+
+      - name: Set up Node for HMI syntax checks
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Build Windows installation archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $output = Join-Path $env:RUNNER_TEMP "autopack-windows-package"
+          .\crear_build_windows.ps1 -OutputDirectory $output
+
+      - name: Extract and install from a clean package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $output = Join-Path $env:RUNNER_TEMP "autopack-windows-package"
+          $archive = Get-ChildItem -LiteralPath $output -Filter "AutoPack-Windows-*.zip" | Select-Object -First 1
+          if (-not $archive) { throw "No se encontró el ZIP de Windows." }
+          $extract = Join-Path $env:RUNNER_TEMP "autopack-clean-install"
+          New-Item -ItemType Directory -Path $extract -Force | Out-Null
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $extract -Force
+          $project = Join-Path $extract "AutoPack"
+          Push-Location $project
+          try {
+            .\instalar_autopack.ps1 -NoDesktopShortcut -SkipTests
+            & .\.venv-core\Scripts\python.exe -m pip check
+            if ($LASTEXITCODE -ne 0) { throw "pip check falló en la instalación limpia." }
+            & .\.venv-core\Scripts\python.exe -m compileall -q autopack main.py servidor_hmi.py tests
+            if ($LASTEXITCODE -ne 0) { throw "La compilación Python falló en la instalación limpia." }
+            Get-ChildItem -LiteralPath .\hmi -Filter "*.js" -File | ForEach-Object {
+              & node --check $_.FullName
+              if ($LASTEXITCODE -ne 0) { throw ("Sintaxis JavaScript inválida: {0}" -f $_.Name) }
+            }
+            & .\.venv-core\Scripts\python.exe -m pytest -q
+            if ($LASTEXITCODE -ne 0) { throw "La suite de pruebas falló en la instalación limpia." }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Upload tested Windows package and checksum
+        uses: actions/upload-artifact@v6
+        with:
+          name: AutoPack-Windows-Package
+          path: |
+            ${{ runner.temp }}/autopack-windows-package/AutoPack-Windows-*.zip
+            ${{ runner.temp }}/autopack-windows-package/AutoPack-Windows-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

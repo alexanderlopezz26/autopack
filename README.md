@@ -26,6 +26,20 @@ For the pinned core environment, NumPy sets the package metadata floor at Python
 
 After installing the core environment, you can also double-click `iniciar_hmi.bat` to open **Operaciones** on an available local port. Open **Operaciones → Inspección**; **Diagnóstico visual de cajas** loads four synthetic images automatically (correcta, ausente, desplazada e inclinada) and shows the detector result and simulated controller outcome. Use **Volver a ejecutar** to repeat it. If the panel cannot load the images, start the HMI with the `.venv-core` environment so OpenCV is available. Select **Proceso** to open the interactive simulator.
 
+## Windows installation package
+
+The Windows package provides a repeatable, one-click installation of the core AutoPack HMI. It requires Windows 10/11 x64 and CPython 3.15.2 or later in the 3.15 series. The first install downloads the pinned packages from PyPI.
+
+Download the **AutoPack-Windows-Package** artifact from a successful GitHub Actions run, extract the ZIP, and double-click **Instalar AutoPack.cmd**. The installer creates or reuses .venv-core, installs requirements-core.txt, runs pip check, compiles the Python sources, and runs the project tests. It creates a Desktop shortcut when Windows permits. Start the HMI later with the shortcut or iniciar_hmi.bat. See [the full Windows installation guide](docs/windows-installation.md).
+
+Create the same tracked-source ZIP locally with .\crear_build_windows.ps1; the ZIP and SHA-256 sidecar are written to dist\. The build intentionally excludes untracked/ignored local files, local DPAPI connections, virtual environments, databases, datasets, and model weights. The build is tested from a clean extraction in Windows CI, in addition to the full PostgreSQL 18 test suite on Linux.
+
+The package does not bundle a PostgreSQL server or Python itself. It does not create databases, change Windows services, or run database migrations. The optional TensorFlow/H5 environment and local model files remain separate.
+
+### HMI appearance
+
+The HMI offers **Sistema**, **Claro**, and **Oscuro** in the top-right header. Sistema follows the operating-system prefers-color-scheme setting and responds when it changes. Manual choices persist in the local browser across HMI restarts, including when the launcher selects a different local port. The original dark appearance remains the default when no preference has been saved.
+
 ### Run your own batch in the HMI
 
 From the project directory, create a local batch and launch the HMI. Choose a new records directory for an empty inventory.

@@ -53,3 +53,6 @@ htmlcov/
 /AUTOPACK_CODEX_MASTER_PROMPT.md
 /AUTOPACK_PROJECT_PLAN.md
 /CODIGO_BANDA_NUEVO.ino
+
+# Local Windows build artifacts
+/dist/
