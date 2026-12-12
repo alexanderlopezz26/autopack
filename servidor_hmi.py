@@ -24,6 +24,16 @@ from autopack.runtime import runtime_snapshot
 BASE = Path(__file__).resolve().parent
 
 
+def ensure_postgres_for_dsn(dsn):
+    """Start only a verified local PostgreSQL Windows service matching this DSN."""
+    from autopack.postgres_service import ensure_local_postgres
+
+    result = ensure_local_postgres(dsn)
+    if result.message:
+        print(f"[PostgreSQL] {result.message}", flush=True)
+    return result
+
+
 def inspection_demo():
     import cv2
     from autopack.demo_images import DEMO_LABELS, draw_box
@@ -119,6 +129,12 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 dsn = make_conninfo("", host=host, port=int(port_text), dbname=database,
                                     user=username, password=data["password"], sslmode=sslmode,
                                     connect_timeout=3)
+                service_result = ensure_postgres_for_dsn(dsn)
+                if service_result.status == "port_mismatch":
+                    self.responder(409, {"code": "local_port_mismatch",
+                                         "detected_port": service_result.candidate_port,
+                                         "error": service_result.message})
+                    return
                 candidate = Operations(dsn)
                 candidate.check_schema()
             except SchemaNotReady as error:
@@ -130,7 +146,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 from psycopg import Error as DatabaseError
                 if isinstance(error, DatabaseError):
                     self.responder(503, {"code": "connection_failed",
-                                         "error": "No se pudo conectar. Comprueba el servidor, puerto, base, usuario, contraseña y acceso de red."})
+                                         "error": service_result.message or
+                                                  "No se pudo conectar. Comprueba el servidor, puerto, base, usuario, contraseña y acceso de red."})
                     return
                 raise
             remembered = False
@@ -151,12 +168,19 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if set(data) != {"profile_id"} or not isinstance(data["profile_id"], str):
                 self.responder(400, {"error": "Selecciona una conexión guardada."})
                 return
+            service_result = None
             try:
                 from autopack.local_credentials import load_connection, save_dsn
                 from autopack.operations import Operations, SchemaNotReady
                 dsn = load_connection(data["profile_id"])
                 if dsn is None:
                     self.responder(404, {"error": "La conexión guardada ya no está disponible."})
+                    return
+                service_result = ensure_postgres_for_dsn(dsn)
+                if service_result.status == "port_mismatch":
+                    self.responder(409, {"code": "local_port_mismatch",
+                                         "detected_port": service_result.candidate_port,
+                                         "error": service_result.message})
                     return
                 candidate = Operations(dsn)
                 candidate.check_schema()
@@ -169,7 +193,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 from psycopg import Error as DatabaseError
                 if isinstance(error, DatabaseError):
                     self.responder(503, {"code": "connection_failed",
-                                         "error": "No se pudo reconectar. Comprueba que el servidor PostgreSQL esté iniciado."})
+                                         "error": (service_result.message if service_result else "") or
+                                                  "No se pudo reconectar. Comprueba que el servidor PostgreSQL esté iniciado."})
                     return
                 if isinstance(error, (OSError, ValueError)):
                     self.responder(503, {"code": "secure_storage_unavailable",
@@ -178,6 +203,72 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 raise
             operations = candidate
             self.responder(200, {"connected": True, "profile_id": data["profile_id"]})
+
+        def reconnect_local_instance(self, data):
+            nonlocal operations
+            if set(data) != {"profile_id"} or not isinstance(data["profile_id"], str):
+                self.responder(400, {"error": "Selecciona una conexión guardada."})
+                return
+            try:
+                from psycopg.conninfo import conninfo_to_dict, make_conninfo
+                from autopack.local_credentials import load_connection, list_connections, save_dsn
+                from autopack.operations import Operations, SchemaNotReady
+
+                original_dsn = load_connection(data["profile_id"])
+                if original_dsn is None:
+                    self.responder(404, {"error": "La conexión guardada ya no está disponible."})
+                    return
+
+                detected = ensure_postgres_for_dsn(original_dsn)
+                if detected.status != "port_mismatch" or not detected.candidate_port:
+                    self.responder(409, {"code": detected.status,
+                                         "error": detected.message or
+                                                  "No hay una instancia PostgreSQL local alternativa que se pueda comprobar con seguridad."})
+                    return
+
+                # This is an explicit user action. Preserve the saved profile and
+                # try the single detected local instance using the same credentials.
+                candidate_dsn = make_conninfo(original_dsn, port=detected.candidate_port)
+                startup = ensure_postgres_for_dsn(candidate_dsn)
+                if startup.status not in {"ready", "started", "recovered"}:
+                    self.responder(503, {"code": startup.status,
+                                         "error": startup.message or
+                                                  "No se pudo iniciar con seguridad la instancia local detectada."})
+                    return
+
+                candidate = Operations(candidate_dsn)
+                candidate.check_schema()
+                save_dsn(candidate_dsn)
+
+                values = conninfo_to_dict(candidate_dsn)
+                host = values.get("host") or "localhost"
+                port = values.get("port") or "5432"
+                database = values.get("dbname") or "postgres"
+                username = values.get("user") or ""
+                profile = next((item for item in list_connections()
+                                if item.get("host") == host and item.get("port") == port
+                                and item.get("database") == database and item.get("user") == username), None)
+            except SchemaNotReady as error:
+                self.responder(409, {"code": "schema_missing", "missing": error.missing,
+                                     "error": "La instancia local responde, pero no contiene el esquema completo de AutoPack. No se guardó el puerto nuevo."})
+                return
+            except Exception as error:
+                from psycopg import Error as DatabaseError
+                if isinstance(error, DatabaseError):
+                    self.responder(503, {"code": "connection_failed",
+                                         "error": "La instancia local se inició, pero no se pudo validar la base, el usuario o el esquema. Se conservó el perfil original."})
+                    return
+                if isinstance(error, (OSError, ValueError)):
+                    self.responder(503, {"code": "secure_storage_unavailable",
+                                         "error": "No se pudo leer o guardar de forma segura la conexión local verificada."})
+                    return
+                raise
+
+            operations = candidate
+            self.responder(200, {"connected": True,
+                                 "profile_id": profile["id"] if profile else None,
+                                 "remembered": True,
+                                 "port": int(port)})
 
         def forget_saved_connection(self, data):
             if set(data) != {"profile_id"} or not isinstance(data["profile_id"], str):
@@ -448,6 +539,9 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 if self.path == "/api/operations/reconnect":
                     self.reconnect_operations(datos)
                     return
+                if self.path == "/api/operations/reconnect-local-instance":
+                    self.reconnect_local_instance(datos)
+                    return
                 if self.path == "/api/operations/forget":
                     self.forget_saved_connection(datos)
                     return
@@ -540,6 +634,7 @@ def main():
         except OSError:
             print("No se pudo recuperar la conexión PostgreSQL cifrada para este usuario de Windows.", flush=True)
     if dsn:
+        ensure_postgres_for_dsn(dsn)
         from autopack.operations import Operations
         operations = Operations(dsn)
         try:
