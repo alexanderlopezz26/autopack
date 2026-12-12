@@ -571,3 +571,28 @@ def test_local_port_adoption_does_not_save_when_schema_is_incomplete(tmp_path, m
             system.cerrar()
         server.server_close()
         thread.join(timeout=3)
+
+
+def test_local_port_adoption_keeps_source_profile_when_five_profiles_are_saved(monkeypatch):
+    import autopack.local_credentials as credential_store
+
+    storage = {"payload": None}
+    monkeypatch.setattr(credential_store, "_read_protected", lambda path: storage["payload"])
+    monkeypatch.setattr(credential_store, "_write_protected",
+                        lambda payload, path: storage.__setitem__("payload", payload))
+    for index in range(5):
+        credential_store.save_dsn(
+            f"host=127.0.0.1 port={55432 + index} dbname=autopack_{index} user=operator password=secret-{index}")
+    before = credential_store.list_connections()
+    source = before[-1]
+    original_dsn = credential_store.load_connection(source["id"])
+    detected_dsn = "host=127.0.0.1 port=5432 dbname=autopack_4 user=operator password=secret-4"
+
+    credential_store.save_dsn(detected_dsn, preserve_id=source["id"])
+
+    after = credential_store.list_connections()
+    assert len(after) == 5
+    assert after[0]["port"] == "5432"
+    assert any(item["id"] == source["id"] for item in after)
+    assert credential_store.load_connection(source["id"]) == original_dsn
+    assert "secret-4" not in json.dumps(after)
