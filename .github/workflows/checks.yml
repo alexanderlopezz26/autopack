@@ -143,6 +143,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "No se pudieron importar las dependencias nativas." }
           & $python -m compileall -q autopack main.py servidor_hmi.py
           if ($LASTEXITCODE -ne 0) { throw "La compilación Python falló." }
+          & $python -c "import autopack, autopack.hmi, autopack.controlador; print(autopack.__file__)"
+          if ($LASTEXITCODE -ne 0) { throw "Los módulos de AutoPack no quedaron en la raíz de instalación." }
 
           Get-ChildItem -LiteralPath (Join-Path $install "hmi") -Filter "*.js" -File | ForEach-Object {
             & node --check $_.FullName

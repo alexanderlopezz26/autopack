@@ -90,7 +90,11 @@ try {
     & $git.Source -C $repositoryRoot archive --format=zip "--output=$sourceArchive" HEAD
     if ($LASTEXITCODE -ne 0) { throw "git archive no pudo preparar el código rastreado." }
     Expand-Archive -LiteralPath $sourceArchive -DestinationPath $sourceRoot -Force
-    foreach ($entry in Get-ChildItem -LiteralPath $sourceRoot -Force) {
+    $archiveRoot = Join-Path $sourceRoot "AutoPack"
+    if (-not (Test-Path -LiteralPath $archiveRoot -PathType Container)) {
+        throw "El archivo fuente no contiene la carpeta raíz esperada AutoPack/."
+    }
+    foreach ($entry in Get-ChildItem -LiteralPath $archiveRoot -Force) {
         Copy-Item -LiteralPath $entry.FullName -Destination $appRoot -Recurse -Force
     }
 

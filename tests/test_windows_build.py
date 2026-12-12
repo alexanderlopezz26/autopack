@@ -80,6 +80,9 @@ def test_build_creates_one_setup_and_blocks_local_sensitive_files():
     assert "downloads.sourceforge.net" not in builder
     assert "Get-AuthenticodeSignature" in builder
     assert "archive --format=zip" in builder
+    assert '$archiveRoot = Join-Path $sourceRoot "AutoPack"' in builder
+    assert 'Test-Path -LiteralPath $archiveRoot -PathType Container' in builder
+    assert 'Get-ChildItem -LiteralPath $archiveRoot -Force' in builder
     assert 'installer\\install_dependencies.py' in builder
     assert "ls-tree -r HEAD" in builder
     assert ".autopack-local" in builder
