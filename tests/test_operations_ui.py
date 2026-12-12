@@ -97,7 +97,7 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
         assert "reconnect-local-instance" in operations_js
         styles = (BASE / "hmi/styles.css").read_text(encoding="utf-8")
         assert ".presion-titulo .indicador" in styles
-        assert "grid-template-columns: minmax(0, 2fr) minmax(295px, .8fr)" in styles
+        assert 'grid-template: "station console" auto / minmax(0, 2fr) minmax(295px, .8fr)' in styles
         assert "AutoPack |" in (BASE / "hmi/app.js").read_text(encoding="utf-8")
     finally:
         server.shutdown()
