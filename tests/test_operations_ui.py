@@ -6,7 +6,15 @@ from urllib.request import Request, urlopen
 
 import pytest
 
+import servidor_hmi
+from autopack.postgres_service import PostgresServiceResult
 from servidor_hmi import BASE, crear_servidor
+
+
+@pytest.fixture(autouse=True)
+def prevent_real_postgresql_service_changes(monkeypatch):
+    monkeypatch.setattr(servidor_hmi, "ensure_postgres_for_dsn",
+                        lambda dsn: PostgresServiceResult("not_applicable"))
 
 
 def test_operations_demo_via_http_without_postgresql(tmp_path):
@@ -29,14 +37,20 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
             assert 'id="operations-saved-connection"' in html
             assert 'id="operations-reconnect"' in html
             assert 'id="operations-forget-connection"' in html
+            assert 'id="operations-adopt-local-port"' in html
             assert 'id="cal-profile-quality"' in html
             assert 'id="calibration-workspace"' in html
             assert 'id="cal-add-class-title">Añadir un tipo de caja' in html
             assert 'id="walkthrough-machine"' in html
             assert 'class="walkthrough-component walkthrough-hilo-corte"' in html
-            assert 'x="110" y="204" text-anchor="middle">IR1' in html
-            assert 'x="360" y="204" text-anchor="middle">IR2' in html
-            assert 'x="865" y="204" text-anchor="middle">IR6' in html
+            assert 'viewBox="0 0 960 305"' in html
+            assert 'cx="110" cy="205" r="6"' in html
+            assert 'x="110" y="222" text-anchor="middle">IR1' in html
+            assert 'x="360" y="222" text-anchor="middle">IR2' in html
+            assert 'x="588" y="222" text-anchor="middle">IR7' in html
+            assert 'x="865" y="222" text-anchor="middle">IR6' in html
+            assert 'cy="260" r="5"' in html
+            assert 'y="286">Entrada' in html
             assert 'id="diagnostics-machine-host"' in html
             assert 'id="diagnostics-machine" viewBox=' not in html
             assert html.count('id="walkthrough-machine"') == 1
@@ -80,6 +94,10 @@ def test_operations_demo_via_http_without_postgresql(tmp_path):
         assert "·" not in operations_js
         assert "reconnectSaved(true)" in operations_js
         assert "15000" in operations_js
+        assert "reconnect-local-instance" in operations_js
+        styles = (BASE / "hmi/styles.css").read_text(encoding="utf-8")
+        assert ".presion-titulo .indicador" in styles
+        assert "grid-template-columns: minmax(0, 2fr) minmax(295px, .8fr)" in styles
         assert "AutoPack |" in (BASE / "hmi/app.js").read_text(encoding="utf-8")
     finally:
         server.shutdown()
@@ -398,6 +416,106 @@ def test_saved_connection_api_reconnects_without_returning_dsn(tmp_path, monkeyp
         assert "private-value" not in json.dumps(result)
         assert saved == [secret_dsn]
         with urlopen(f"{base}/api/operations/status", timeout=3) as response:
+            assert json.load(response) == {"connected": True}
+    finally:
+        server.shutdown()
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_reconnect_reports_detected_local_postgres_port_without_mutating_saved_profile(tmp_path, monkeypatch):
+    from autopack import operations as operations_module
+    from autopack.local_credentials import CONFIG_PATH
+
+    secret_dsn = "host=127.0.0.1 port=55432 dbname=autopack user=operator password=private-value"
+    monkeypatch.setattr(servidor_hmi, "ensure_postgres_for_dsn",
+                        lambda dsn: PostgresServiceResult(
+                            "port_mismatch", "La instancia local está en el puerto 5432.",
+                            service_name="postgresql-x64-18", requested_port=55432, candidate_port=5432))
+    monkeypatch.setattr("autopack.local_credentials.load_connection",
+                        lambda profile_id: secret_dsn if profile_id == "saved-profile" else None)
+    monkeypatch.setattr(operations_module, "Operations",
+                        lambda dsn: (_ for _ in ()).throw(AssertionError("No debe probarse el puerto equivocado.")))
+
+    server, system, stop, lock = crear_servidor(0, tmp_path)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    request = Request(f"http://127.0.0.1:{server.server_port}/api/operations/reconnect",
+                      data=json.dumps({"profile_id": "saved-profile"}).encode(),
+                      headers={"Content-Type": "application/json"})
+    try:
+        with pytest.raises(HTTPError) as error:
+            urlopen(request, timeout=3)
+        with error.value as response:
+            result = json.load(response)
+            assert response.status == 409
+            assert result["code"] == "local_port_mismatch"
+            assert result["detected_port"] == 5432
+            assert "puerto 5432" in result["error"]
+            assert "private-value" not in json.dumps(result)
+    finally:
+        server.shutdown()
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_explicit_local_instance_adoption_starts_then_validates_schema_before_saving(tmp_path, monkeypatch):
+    from autopack import operations as operations_module
+    from psycopg.conninfo import conninfo_to_dict
+
+    secret_dsn = "host=127.0.0.1 port=55432 dbname=autopack user=operator password=private-value sslmode=disable"
+    attempts = []
+    saved = []
+    monkeypatch.setattr("autopack.local_credentials.load_connection",
+                        lambda profile_id: secret_dsn if profile_id == "saved-profile" else None)
+    monkeypatch.setattr(servidor_hmi, "ensure_postgres_for_dsn", lambda dsn: (
+        attempts.append(dsn) or
+        (PostgresServiceResult("port_mismatch", "Puerto distinto", candidate_port=5432)
+         if "55432" in dsn else PostgresServiceResult("started", "Servicio iniciado", requested_port=5432))
+    ))
+
+    class FakeOperations:
+        def __init__(self, dsn):
+            self.dsn = dsn
+            assert "port=5432" in dsn
+
+        def check_schema(self):
+            return None
+
+    monkeypatch.setattr(operations_module, "Operations", FakeOperations)
+    monkeypatch.setattr("autopack.local_credentials.save_dsn", saved.append)
+
+    def profiles():
+        values = conninfo_to_dict(saved[-1]) if saved else {}
+        return [{"id": "new-local-profile", "host": values.get("host"),
+                 "port": values.get("port"), "database": values.get("dbname"),
+                 "user": values.get("user"), "label": "autopack local"}] if saved else []
+
+    monkeypatch.setattr("autopack.local_credentials.list_connections", profiles)
+
+    server, system, stop, lock = crear_servidor(0, tmp_path)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    request = Request(f"http://127.0.0.1:{server.server_port}/api/operations/reconnect-local-instance",
+                      data=json.dumps({"profile_id": "saved-profile"}).encode(),
+                      headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(request, timeout=3) as response:
+            result = json.load(response)
+        assert result == {"connected": True, "profile_id": "new-local-profile",
+                          "remembered": True, "port": 5432}
+        assert len(attempts) == 2
+        assert "port=5432" in attempts[1]
+        assert len(saved) == 1
+        assert "private-value" in saved[0]
+        assert "private-value" not in json.dumps(result)
+        with urlopen(f"http://127.0.0.1:{server.server_port}/api/operations/status", timeout=3) as response:
             assert json.load(response) == {"connected": True}
     finally:
         server.shutdown()
