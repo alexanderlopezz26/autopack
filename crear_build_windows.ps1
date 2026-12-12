@@ -87,7 +87,7 @@ try {
     New-Item -ItemType Directory -Path $sourceRoot, $payloadRoot, $appRoot, $wheelhouse -Force | Out-Null
 
     Write-Host ("Preparando fuentes rastreadas del commit {0}..." -f $commit) -ForegroundColor Cyan
-    & $git.Source -C $repositoryRoot archive --format=zip "--output=$sourceArchive" HEAD
+    & $git.Source -C $repositoryRoot archive --format=zip "--prefix=AutoPack/" "--output=$sourceArchive" HEAD
     if ($LASTEXITCODE -ne 0) { throw "git archive no pudo preparar el código rastreado." }
     Expand-Archive -LiteralPath $sourceArchive -DestinationPath $sourceRoot -Force
     $archiveRoot = Join-Path $sourceRoot "AutoPack"
