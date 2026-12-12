@@ -488,7 +488,7 @@ def test_explicit_local_instance_adoption_starts_then_validates_schema_before_sa
             return None
 
     monkeypatch.setattr(operations_module, "Operations", FakeOperations)
-    monkeypatch.setattr("autopack.local_credentials.save_dsn", saved.append)
+    monkeypatch.setattr("autopack.local_credentials.save_dsn", lambda dsn, preserve_id=None: saved.append((dsn, preserve_id)))
 
     def profiles():
         values = conninfo_to_dict(saved[-1]) if saved else {}
@@ -512,7 +512,8 @@ def test_explicit_local_instance_adoption_starts_then_validates_schema_before_sa
         assert len(attempts) == 2
         assert "port=5432" in attempts[1]
         assert len(saved) == 1
-        assert "private-value" in saved[0]
+        assert "private-value" in saved[0][0]
+        assert saved[0][1] == "saved-profile"
         assert "private-value" not in json.dumps(result)
         with urlopen(f"http://127.0.0.1:{server.server_port}/api/operations/status", timeout=3) as response:
             assert json.load(response) == {"connected": True}
