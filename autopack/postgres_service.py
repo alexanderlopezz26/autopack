@@ -36,6 +36,10 @@ class _ServiceInstance:
     port: int
 
 
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
 def _connection_target(dsn: str) -> tuple[str, int] | None:
     from psycopg.conninfo import conninfo_to_dict
 
@@ -241,7 +245,7 @@ def _wait_for_port(host: str, port: int, timeout: float = 20.0) -> bool:
 
 def ensure_local_postgres(dsn: str) -> PostgresServiceResult:
     """Start/recover only the unambiguous local service matching the DSN port."""
-    if os.name != "nt":
+    if not _is_windows():
         return PostgresServiceResult("not_applicable")
     try:
         target = _connection_target(dsn)
