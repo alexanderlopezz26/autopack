@@ -239,7 +239,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
 
                 candidate = Operations(candidate_dsn)
                 candidate.check_schema()
-                save_dsn(candidate_dsn)
+                save_dsn(candidate_dsn, preserve_id=data["profile_id"])
 
                 values = conninfo_to_dict(candidate_dsn)
                 host = values.get("host") or "localhost"
