@@ -12,7 +12,7 @@ def test_windows_installer_is_non_destructive_and_checks_dependencies():
     assert "compileall" in installer
     assert "pytest" in installer
     assert "no se eliminará ni reemplazará" in installer.lower()
-    assert "-SkipTests" in installer
+    assert "$SkipTests" in installer
     assert "autopack.operations migrate" not in installer
     assert "Start-Service" not in installer
     assert "Stop-Service" not in installer
