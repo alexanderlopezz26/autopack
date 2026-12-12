@@ -116,7 +116,7 @@ helper_exists:
   IfFileExists "$INSTDIR\requirements-core.txt" requirements_exists 0
   !insertmacro AbortInstall "No se encontró requirements-core.txt en la carpeta instalada." silent_error_requirements_missing
 requirements_exists:
-  IfFileExists "$PLUGINSDIR\wheelhouse" wheelhouse_exists 0
+  IfFileExists "$PLUGINSDIR\wheelhouse\*.whl" wheelhouse_exists 0
   !insertmacro AbortInstall "No se extrajo la carpeta wheelhouse en el directorio temporal." silent_error_wheelhouse_missing
 wheelhouse_exists:
   FileOpen $0 "$TEMP\AutoPack-Install.log" a
