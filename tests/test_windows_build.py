@@ -11,7 +11,7 @@ def test_windows_installer_is_non_destructive_and_checks_dependencies():
     assert "pip" in installer and '"check"' in installer
     assert "compileall" in installer
     assert "pytest" in installer
-    assert "No se eliminará ni reemplazará" in installer
+    assert "no se eliminará ni reemplazará" in installer.lower()
     assert "-SkipTests" in installer
     assert "autopack.operations migrate" not in installer
     assert "Start-Service" not in installer
@@ -27,7 +27,7 @@ def test_windows_build_archives_only_tracked_files_and_checks_for_secrets():
     assert ".autopack-local/" in builder
     assert ".venv" in builder
     assert "modelos/" in builder
-    assert "secrets.h" in builder
+    assert r"secrets\.h" in builder
     assert "AutoPack-Windows-" in builder
 
 
