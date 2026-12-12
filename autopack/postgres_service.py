@@ -205,8 +205,32 @@ def _change_service(instance: _ServiceInstance, recover: bool) -> bool:
 $ErrorActionPreference = 'Stop'
 $name = $env:AUTOPACK_PG_SERVICE
 $action = $env:AUTOPACK_PG_ACTION
+$pgCtl = $env:AUTOPACK_PG_CTL
+$dataDir = [IO.Path]::GetFullPath($env:AUTOPACK_PG_DATA_DIR).TrimEnd('\', '/')
+
+# Recheck immediately before changing the Windows service to reduce the
+# discovery-to-action race. Any active or unobservable process aborts.
+& $pgCtl status -D $dataDir *> $null
+if ($LASTEXITCODE -ne 3) {
+  throw 'El motor PostgreSQL ya está activo o su estado cambió; no se modificó el servicio.'
+}
+$processes = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='postgres.exe'" -ErrorAction Stop)
+foreach ($process in $processes) {
+  $commandLine = [string]$process.CommandLine
+  if ([string]::IsNullOrWhiteSpace($commandLine)) {
+    throw 'No se puede comprobar un proceso postgres.exe; no se modificó el servicio.'
+  }
+  if ($commandLine.IndexOf($dataDir, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    throw 'El proceso PostgreSQL asociado está activo; no se modificó el servicio.'
+  }
+}
+
 $service = Get-Service -Name $name -ErrorAction Stop
-if ($action -eq 'recover' -and $service.Status -eq 'Running') {
+if ($service.Status -notin @('Running', 'Stopped')) {
+  throw 'El servicio cambió a un estado no esperado.'
+}
+if ($service.Status -eq 'Running') {
+  if ($action -ne 'recover') { throw 'El servicio cambió de estado; no se modificó.' }
   Stop-Service -Name $name -ErrorAction Stop
 }
 $deadline = (Get-Date).AddSeconds(15)
@@ -229,6 +253,8 @@ do {
         _powershell(script, {
             "AUTOPACK_PG_SERVICE": instance.name,
             "AUTOPACK_PG_ACTION": "recover" if recover else "start",
+            "AUTOPACK_PG_CTL": str(instance.pg_ctl),
+            "AUTOPACK_PG_DATA_DIR": str(instance.data_dir),
         }, timeout=42.0)
         return True
     except (OSError, RuntimeError, subprocess.SubprocessError):
