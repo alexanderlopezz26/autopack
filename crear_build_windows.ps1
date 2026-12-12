@@ -102,6 +102,8 @@ try {
         }
     }
 
+    Copy-Item -LiteralPath (Join-Path $repositoryRoot "installer\install_dependencies.py") -Destination (Join-Path $payloadRoot "install_dependencies.py") -Force
+
     $files = @(Get-ChildItem -LiteralPath $appRoot -File -Recurse | Sort-Object FullName)
     $directories = @(Get-ChildItem -LiteralPath $appRoot -Directory -Recurse |
         Sort-Object @{ Expression = { $_.FullName.Length }; Descending = $true })

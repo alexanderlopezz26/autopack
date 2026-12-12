@@ -106,9 +106,29 @@ runtime_ready:
 
 venv_ready:
   DetailPrint "Instalando todas las dependencias desde el paquete local, sin Internet..."
-  ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" -m pip install --disable-pip-version-check --no-index --find-links "$PLUGINSDIR\wheelhouse" -r "$INSTDIR\requirements-core.txt"' $ExitCode
+  SetOutPath "$PLUGINSDIR"
+  File "${STAGING_ROOT}\install_dependencies.py"
+  ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" "$PLUGINSDIR\install_dependencies.py" "$INSTDIR" "$PLUGINSDIR\wheelhouse" "$TEMP\AutoPack-Pip-Install.log" "$TEMP\AutoPack-Pip-Failure.txt"' $ExitCode
   ${If} $ExitCode != 0
-    !insertmacro AbortInstall "No se pudieron instalar las dependencias incluidas. Vuelve a ejecutar este instalador para reparar la instalación." silent_error_dependencies
+    IfFileExists "$TEMP\AutoPack-Pip-Failure.txt" 0 pip_failure_log_missing
+    FileOpen $1 "$TEMP\AutoPack-Pip-Failure.txt" r
+    pip_failure_log_loop:
+      ClearErrors
+      FileRead $1 $2
+      IfErrors pip_failure_log_done
+      FileOpen $0 "$TEMP\AutoPack-Install.log" a
+      FileWrite $0 "PIP: $2"
+      FileClose $0
+      Goto pip_failure_log_loop
+    pip_failure_log_done:
+    FileClose $1
+    Goto pip_failure_log_ready
+    pip_failure_log_missing:
+    FileOpen $0 "$TEMP\AutoPack-Install.log" a
+    FileWrite $0 "PIP: dependency helper failed without writing its diagnostic summary.$\r$\n"
+    FileClose $0
+    pip_failure_log_ready:
+    !insertmacro AbortInstall "No se pudieron instalar las dependencias incluidas. Revisa AutoPack-Install.log para ver el detalle de pip." silent_error_dependencies
   ${EndIf}
 
   DetailPrint "Verificando dependencias..."

@@ -40,6 +40,12 @@ def test_nsis_installer_is_offline_and_preserves_user_data():
     assert "IfSilent ${LABEL}" in script
     assert "SetErrorLevel 1" in script
     assert "AutoPack-Install.log" in script
+    assert "install_dependencies.py" in script
+    assert "AutoPack-Pip-Install.log" in script
+    assert "AutoPack-Pip-Failure.txt" in script
+    assert "pip_failure_log_loop:" in script
+    assert 'SetOutPath "$PLUGINSDIR"\n  File "${STAGING_ROOT}\\install_dependencies.py"' in script
+    assert "pip_failure_log_missing:" in script
     assert "START: AutoPack setup" in script
     assert "uninstall-files.nsh" in script
     assert 'RMDir /r "$INSTDIR"' not in script
@@ -65,6 +71,7 @@ def test_build_creates_one_setup_and_blocks_local_sensitive_files():
     assert "downloads.sourceforge.net" not in builder
     assert "Get-AuthenticodeSignature" in builder
     assert "archive --format=zip" in builder
+    assert 'installer\\install_dependencies.py' in builder
     assert "ls-tree -r HEAD" in builder
     assert ".autopack-local" in builder
     assert "modelos" in builder
@@ -97,3 +104,13 @@ def test_readme_and_windows_guide_describe_the_single_runtime():
     assert "un solo" in guide.lower()
     assert "3.14.11" in guide
     assert "winget install --exact --id NSIS.NSIS" in guide
+
+
+def test_offline_dependency_installer_reports_the_real_pip_failure():
+    helper = (ROOT / "installer" / "install_dependencies.py").read_text(encoding="utf-8")
+    assert 'sys.executable' in helper
+    assert '"--no-index"' in helper
+    assert '"--find-links"' in helper
+    assert 'stdout=output' in helper
+    assert 'stderr=subprocess.STDOUT' in helper
+    assert 'lines[-80:]' in helper
