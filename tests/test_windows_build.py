@@ -103,6 +103,11 @@ def test_ci_installs_and_tests_the_compiled_exe_not_only_a_source_zip():
     assert "tensorflow" in workflow
     assert "pip check" in workflow
     assert "python -m pytest -q" in workflow
+    assert '$fixtureRoot = Join-Path $env:RUNNER_TEMP "autopack-ci-test-fixtures"' in workflow
+    assert "AUTOPACK_INSTALL_ROOT" in workflow
+    assert "AUTOPACK_TEST_ROOT" in workflow
+    assert "pytest.main([" in workflow
+    assert "--rootdir={fixture_root}" in workflow
     assert "uninstall" in workflow.lower()
     assert "AutoPack-Test-Data" in workflow
 
