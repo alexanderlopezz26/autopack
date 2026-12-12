@@ -523,3 +523,50 @@ def test_explicit_local_instance_adoption_starts_then_validates_schema_before_sa
             system.cerrar()
         server.server_close()
         thread.join(timeout=3)
+
+
+def test_local_port_adoption_does_not_save_when_schema_is_incomplete(tmp_path, monkeypatch):
+    from autopack import operations as operations_module
+
+    secret_dsn = "host=127.0.0.1 port=55432 dbname=autopack user=operator password=private-value"
+    saved = []
+    monkeypatch.setattr("autopack.local_credentials.load_connection",
+                        lambda profile_id: secret_dsn if profile_id == "saved-profile" else None)
+    monkeypatch.setattr(servidor_hmi, "ensure_postgres_for_dsn", lambda dsn: (
+        PostgresServiceResult("port_mismatch", "Puerto distinto", candidate_port=5432)
+        if "55432" in dsn else PostgresServiceResult("started", "Servicio iniciado", requested_port=5432)
+    ))
+
+    class IncompleteOperations:
+        def __init__(self, dsn):
+            self.dsn = dsn
+
+        def check_schema(self):
+            raise operations_module.SchemaNotReady(("orders",))
+
+    monkeypatch.setattr(operations_module, "Operations", IncompleteOperations)
+    monkeypatch.setattr("autopack.local_credentials.save_dsn", saved.append)
+
+    server, system, stop, lock = crear_servidor(0, tmp_path)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    request = Request(f"http://127.0.0.1:{server.server_port}/api/operations/reconnect-local-instance",
+                      data=json.dumps({"profile_id": "saved-profile"}).encode(),
+                      headers={"Content-Type": "application/json"})
+    try:
+        with pytest.raises(HTTPError) as error:
+            urlopen(request, timeout=3)
+        with error.value as response:
+            result = json.load(response)
+            assert response.status == 409
+            assert result["code"] == "schema_missing"
+            assert result["missing"] == ["orders"]
+            assert "private-value" not in json.dumps(result)
+        assert saved == []
+    finally:
+        server.shutdown()
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()
+        thread.join(timeout=3)
