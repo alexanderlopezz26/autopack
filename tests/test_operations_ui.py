@@ -495,7 +495,7 @@ def test_explicit_local_instance_adoption_starts_then_validates_schema_before_sa
     monkeypatch.setattr("autopack.local_credentials.save_dsn", lambda dsn, preserve_id=None: saved.append((dsn, preserve_id)))
 
     def profiles():
-        values = conninfo_to_dict(saved[-1]) if saved else {}
+        values = conninfo_to_dict(saved[-1][0]) if saved else {}
         return [{"id": "new-local-profile", "host": values.get("host"),
                  "port": values.get("port"), "database": values.get("dbname"),
                  "user": values.get("user"), "label": "autopack local"}] if saved else []
