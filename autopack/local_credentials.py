@@ -100,12 +100,18 @@ def _decode_connections(payload: bytes | None) -> list[dict[str, str]]:
             and isinstance(item.get("dsn"), str)]
 
 
-def save_dsn(dsn: str, path: Path = CONFIG_PATH) -> None:
+def save_dsn(dsn: str, path: Path = CONFIG_PATH, preserve_id: str | None = None) -> None:
     connections = _decode_connections(_read_protected(path))
     previous = next((item for item in connections if item["dsn"] == dsn), None)
     record = {"id": previous["id"] if previous else uuid4().hex,
               "dsn": dsn, **_connection_metadata(dsn)}
-    connections = [record, *(item for item in connections if item["dsn"] != dsn)][:5]
+    remaining = [item for item in connections if item["dsn"] != dsn]
+    preserved = next((item for item in remaining if item["id"] == preserve_id), None)
+    if preserved and preserved["id"] != record["id"]:
+        remaining = [item for item in remaining if item["id"] != preserve_id]
+        connections = [record, preserved, *remaining][:5]
+    else:
+        connections = [record, *remaining][:5]
     payload = json.dumps({"version": 1, "connections": connections}, ensure_ascii=False,
                          separators=(",", ":")).encode("utf-8")
     _write_protected(payload, path)
