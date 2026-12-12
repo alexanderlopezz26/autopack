@@ -69,14 +69,14 @@ venv_checked:
   SetOutPath "$INSTDIR"
   File /r "${STAGING_ROOT}\app\*"
 
-  SetOutPath "$PLUGINSDIR"
+  SetOutPath "$INSTDIR\.installer-cache"
   File "${STAGING_ROOT}\python-3.14.11-amd64.exe"
   File "${STAGING_ROOT}\VC_redist.x64.exe"
-  SetOutPath "$PLUGINSDIR\wheelhouse"
+  SetOutPath "$INSTDIR\.installer-cache\wheelhouse"
   File /r "${STAGING_ROOT}\wheelhouse\*"
 
   DetailPrint "Instalando el runtime de Microsoft Visual C++..."
-  ExecWait '"$PLUGINSDIR\VC_redist.x64.exe" /install /quiet /norestart' $ExitCode
+  ExecWait '"$INSTDIR\.installer-cache\VC_redist.x64.exe" /install /quiet /norestart' $ExitCode
   ${If} $ExitCode != 0
   ${AndIf} $ExitCode != 1638
   ${AndIf} $ExitCode != 3010
@@ -88,7 +88,7 @@ venv_checked:
 
   DetailPrint "Instalando CPython 3.14.11 en el directorio privado de AutoPack..."
   IfFileExists "$INSTDIR\.runtime\python.exe" runtime_ready
-  ExecWait '"$PLUGINSDIR\python-3.14.11-amd64.exe" /quiet InstallAllUsers=0 TargetDir="$INSTDIR\.runtime" Include_launcher=0 Include_pip=1 Include_test=0 Include_tcltk=0 Include_doc=0 PrependPath=0 Shortcuts=0 AssociateFiles=0' $ExitCode
+  ExecWait '"$INSTDIR\.installer-cache\python-3.14.11-amd64.exe" /quiet InstallAllUsers=0 TargetDir="$INSTDIR\.runtime" Include_launcher=0 Include_pip=1 Include_test=0 Include_tcltk=0 Include_doc=0 PrependPath=0 Shortcuts=0 AssociateFiles=0' $ExitCode
   ${If} $ExitCode != 0
     !insertmacro AbortInstall "No se pudo instalar el runtime privado de CPython (código $ExitCode)." silent_error_python_install
   ${EndIf}
@@ -108,18 +108,21 @@ runtime_ready:
 
 venv_ready:
   DetailPrint "Instalando todas las dependencias desde el paquete local, sin Internet..."
-  SetOutPath "$PLUGINSDIR"
+  SetOutPath "$INSTDIR\.installer-cache"
   File "${STAGING_ROOT}\install_dependencies.py"
-  IfFileExists "$PLUGINSDIR\install_dependencies.py" helper_exists 0
-  !insertmacro AbortInstall "No se extrajo install_dependencies.py en el directorio temporal." silent_error_helper_missing
+  IfFileExists "$INSTDIR\.installer-cache\install_dependencies.py" helper_exists 0
+  !insertmacro AbortInstall "No se extrajo install_dependencies.py en el caché de instalación." silent_error_helper_missing
 helper_exists:
   IfFileExists "$INSTDIR\requirements-core.txt" requirements_exists 0
   !insertmacro AbortInstall "No se encontró requirements-core.txt en la carpeta instalada." silent_error_requirements_missing
 requirements_exists:
+  IfFileExists "$INSTDIR\.installer-cache\wheelhouse\*.whl" wheelhouse_exists 0
+  !insertmacro AbortInstall "El caché no contiene las ruedas de dependencias." silent_error_wheelhouse_missing
+wheelhouse_exists:
   FileOpen $0 "$TEMP\AutoPack-Install.log" a
-  FileWrite $0 "HELPER_PATH=$PLUGINSDIR\install_dependencies.py; REQUIREMENTS=$INSTDIR\requirements-core.txt; WHEELHOUSE=$PLUGINSDIR\wheelhouse$\r$\n"
+  FileWrite $0 "HELPER_PATH=$INSTDIR\.installer-cache\install_dependencies.py; REQUIREMENTS=$INSTDIR\requirements-core.txt; WHEELHOUSE=$INSTDIR\.installer-cache\wheelhouse$\r$\n"
   FileClose $0
-  ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" "$PLUGINSDIR\install_dependencies.py" "$INSTDIR" "$PLUGINSDIR\wheelhouse" "$TEMP\AutoPack-Pip-Install.log" "$TEMP\AutoPack-Pip-Failure.txt"' $ExitCode
+  ExecWait '"$INSTDIR\.venv-core\Scripts\python.exe" "$INSTDIR\.installer-cache\install_dependencies.py" "$INSTDIR" "$INSTDIR\.installer-cache\wheelhouse" "$TEMP\AutoPack-Pip-Install.log" "$TEMP\AutoPack-Pip-Failure.txt"' $ExitCode
   ${If} $ExitCode != 0
     IfFileExists "$TEMP\AutoPack-Pip-Failure.txt" 0 pip_failure_log_missing
     FileOpen $1 "$TEMP\AutoPack-Pip-Failure.txt" r
@@ -160,6 +163,9 @@ requirements_exists:
     !insertmacro AbortInstall "La comprobación de los archivos Python falló." silent_error_compile
   ${EndIf}
 
+  ; Keep the large wheel cache only until setup has fully passed its checks.
+  RMDir /r "$INSTDIR\.installer-cache"
+
   ; Remove only the old managed IA environment and obsolete setup scripts.
   RMDir /r "$INSTDIR\.venv"
   Delete "$INSTDIR\requirements-ia.txt"
@@ -194,6 +200,7 @@ uninstall_silent:
 
   RMDir /r "$INSTDIR\.venv-core"
   RMDir /r "$INSTDIR\.runtime"
+  RMDir /r "$INSTDIR\.installer-cache"
   RMDir /r "$INSTDIR\.venv"
   Delete "$INSTDIR\requirements-ia.txt"
   Delete "$INSTDIR\instalar_ia.bat"

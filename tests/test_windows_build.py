@@ -47,10 +47,13 @@ def test_nsis_installer_is_offline_and_preserves_user_data():
     assert "HELPER_PATH=" in script
     assert "silent_error_helper_missing" in script
     assert "silent_error_requirements_missing" in script
-    assert 'IfFileExists "$PLUGINSDIR\\wheelhouse\\*.whl"' not in script
+    assert "$PLUGINSDIR" not in script
+    assert 'IfFileExists "$INSTDIR\\.installer-cache\\wheelhouse\\*.whl" wheelhouse_exists 0' in script
+    assert 'SetOutPath "$INSTDIR\\.installer-cache\\wheelhouse"' in script
+    assert 'RMDir /r "$INSTDIR\\.installer-cache"' in script
     assert "WHEELHOUSE_EMPTY" in helper
     assert "pip_failure_log_loop:" in script
-    assert 'SetOutPath "$PLUGINSDIR"\n  File "${STAGING_ROOT}\\install_dependencies.py"' in script
+    assert 'SetOutPath "$INSTDIR\\.installer-cache"\n  File "${STAGING_ROOT}\\install_dependencies.py"' in script
     assert "pip_failure_log_missing:" in script
     assert "START: AutoPack setup" in script
     assert "uninstall-files.nsh" in script
