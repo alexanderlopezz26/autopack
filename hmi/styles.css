@@ -915,3 +915,76 @@ input[type="file"]:disabled { cursor: not-allowed; opacity: .46; }
 @media(max-width:520px) { .calibration-data,.calibration-trainer { padding:17px; } .calibration-intro h2,.settings-intro h2 { font-size:21px; } .calibration-profile { padding-inline:9px; font-size:12px; } .settings-connection-card { align-items:flex-start; flex-direction:column; } }
 @media(pointer:coarse) { .walkthrough-actions .boton { min-height:48px; } }
 @media(prefers-reduced-motion:reduce) { .walkthrough-box,#diagnostics-box,.walkthrough-box-film,.walkthrough-disclosure,.station-travel,#diagnostics-turn,.station-orbit { transition:none!important; animation:none!important; will-change:auto; } }
+
+/* Separate pressure controls and the live state instead of compressing them into one row. */
+.presion-panel { padding: 17px 18px 18px; }
+.presion-titulo {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px 10px;
+}
+.presion-titulo h3 { min-width: 0; line-height: 1.4; }
+.presion-titulo .indicador {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+  min-height: 25px;
+  margin: 0;
+  padding: 4px 9px;
+  border: 1px solid #3b4d5e;
+  border-radius: 999px;
+  background: #1a2733;
+  line-height: 1.35;
+  white-space: normal;
+}
+.ajuste-presion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: 15px 0 8px;
+}
+.ajuste-presion > input { min-width: 0; }
+.valor-presion { min-height: 40px; padding-inline: 9px; }
+.ajustes-rapidos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.ajustes-rapidos button {
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 5px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Give the diagnostic schematic more room and keep the console readable. */
+.diagnostics-workspace {
+  grid-template: "station console" auto / minmax(0, 2fr) minmax(295px, .8fr);
+  gap: 18px;
+}
+.diagnostics-station { min-width: 0; gap: 18px; }
+.diagnostics-machine-host svg { min-width: 720px; }
+.diagnostics-machine-host svg .walkthrough-stations text { font-size: 9px; }
+.diagnostics-machine-host svg .walkthrough-component .walkthrough-state-label { font-size: 8px; }
+.walkthrough-sensor-leader { fill: none; stroke: #8194a9; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.walkthrough-component[data-state="on"] .walkthrough-sensor-leader { stroke: #75c9a5; }
+#operations-adopt-local-port { margin: 8px 0 0; }
+#operations-adopt-local-port[hidden] { display: none; }
+
+@media (max-width: 1179px) {
+  .diagnostics-workspace {
+    grid-template: "station console" auto / minmax(0, 1.65fr) minmax(250px, .95fr);
+  }
+}
+@media (max-width: 900px) {
+  .diagnostics-workspace { grid-template: "station" auto "console" auto / minmax(0, 1fr); }
+}
+@media (max-width: 380px) {
+  .presion-panel { padding-inline: 14px; }
+  .ajustes-rapidos { grid-template-columns: minmax(0, 1fr); }
+}
