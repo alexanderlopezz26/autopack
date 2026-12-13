@@ -2,6 +2,8 @@
 import argparse
 import sys
 from pathlib import Path
+
+from autopack.paths import get_data_root
 from uuid import uuid4
 
 from autopack.controlador import Controlador
@@ -16,7 +18,7 @@ BASE = Path(__file__).resolve().parent
 
 def main(ruta_configuracion=BASE / "datos/simulacion_hmi.csv",
          ruta_cajas=BASE / "datos/cajas_simulacion.csv",
-         carpeta_registros=BASE / "registros"):
+         carpeta_registros=get_data_root() / "registros"):
     registro = controlador = None
     try:
         parametros = leer_configuracion(Path(ruta_configuracion))
@@ -67,6 +69,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run a simulated AutoPack batch")
     parser.add_argument("--config", type=Path, default=BASE / "datos/simulacion_hmi.csv")
     parser.add_argument("--boxes", type=Path, default=BASE / "datos/cajas_simulacion.csv")
-    parser.add_argument("--records", type=Path, default=BASE / "registros")
+    parser.add_argument("--records", type=Path, default=get_data_root() / "registros")
     args = parser.parse_args()
     sys.exit(main(args.config, args.boxes, args.records))

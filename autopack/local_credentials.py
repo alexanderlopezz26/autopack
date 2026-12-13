@@ -8,8 +8,10 @@ from uuid import uuid4
 from ctypes import wintypes
 from pathlib import Path
 
+from autopack.paths import get_local_data_root
 
-CONFIG_PATH = Path(__file__).resolve().parent.parent / ".autopack-local" / "postgres-connection.dpapi"
+
+CONFIG_PATH = get_local_data_root() / "postgres-connection.dpapi"
 
 
 class _DataBlob(ctypes.Structure):
@@ -39,6 +41,18 @@ def _blob(data: bytes):
     return _DataBlob(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte))), buffer
 
 
+def _quarantine_unreadable(path: Path) -> Path | None:
+    """Preserve ciphertext that the current Windows account cannot decrypt."""
+    if not path.is_file():
+        return None
+    backup = path.with_name(path.name + ".unreadable-" + uuid4().hex)
+    try:
+        path.replace(backup)
+    except OSError:
+        return None
+    return backup
+
+
 def _read_protected(path: Path) -> bytes | None:
     if not path.exists():
         return None
@@ -47,7 +61,14 @@ def _read_protected(path: Path) -> bytes | None:
     plain = _DataBlob()
     if not crypt.CryptUnprotectData(ctypes.byref(source), None, None, None, None, 0,
                                     ctypes.byref(plain)):
-        raise ctypes.WinError(ctypes.get_last_error())
+        error_code = ctypes.get_last_error()
+        backup = _quarantine_unreadable(path)
+        message = "Windows no pudo descifrar la conexión PostgreSQL con esta cuenta."
+        if backup is not None:
+            message += f" El archivo cifrado original se conservó como {backup.name}."
+        else:
+            message += " El archivo original no se modificó."
+        raise OSError(error_code, message)
     try:
         return ctypes.string_at(plain.pbData, plain.cbData)
     finally:

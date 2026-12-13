@@ -12,6 +12,7 @@ from autopack.registro import Registro
 from autopack.vision import VisionSimulada, CamaraIA, CATEGORIAS
 from autopack.quality import Inspection
 from autopack.inventario import Inventario
+from autopack.paths import get_data_root
 from autopack.simulacion import SimulacionCSV, leer_cajas, leer_configuracion
 
 
@@ -164,7 +165,7 @@ class SistemaHMI:
             self.camara = None
         self.usar_ia = False
         if activar:
-            modelo = Path(__file__).resolve().parents[1] / "modelos/cajas"
+            modelo = get_data_root() / "modelos" / "cajas"
             self.camara = self.fabrica_camara(modelo)
             self.usar_ia = True
 

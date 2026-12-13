@@ -57,3 +57,8 @@ htmlcov/
 
 # Local Windows build artifacts
 /dist/
+
+# Self-contained launcher build output
+/launcher/bin/
+/launcher/obj/
+/portable-dist/

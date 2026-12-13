@@ -6,6 +6,8 @@ import ipaddress
 import secrets
 from pathlib import Path
 
+from autopack.paths import get_local_data_root
+
 from amqtt.broker import Broker
 from pwdlib import PasswordHash
 
@@ -64,7 +66,7 @@ async def run(host, port, password_file):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("init", "serve"))
-    parser.add_argument("--directory", type=Path, default=Path(".autopack-local/mqtt"))
+    parser.add_argument("--directory", type=Path, default=get_local_data_root() / "mqtt")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=1883)
     args = parser.parse_args()

@@ -20,6 +20,7 @@ from autopack import scenario_replay
 from autopack import experiments
 from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUEST
 from autopack.runtime import runtime_snapshot
+from autopack.paths import get_data_root
 
 BASE = Path(__file__).resolve().parent
 
@@ -56,10 +57,11 @@ def inspection_demo():
 
 
 def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, order_token=None,
-                   quality_token=None, release_token=None,
+                   quality_token=None, release_token=None, shutdown_token=None,
                    config_path=BASE / "datos/simulacion_hmi.csv",
-                   boxes_path=BASE / "datos/cajas_simulacion.csv", calibration_base=BASE):
-    sistema = SistemaHMI(carpeta_registros or BASE / "registros")
+                   boxes_path=BASE / "datos/cajas_simulacion.csv", calibration_base=None):
+    data_root = Path(calibration_base) if calibration_base is not None else get_data_root()
+    sistema = SistemaHMI(carpeta_registros or data_root / "registros")
     diagnostics = Diagnostics(sistema.carpeta, config_path)
     experiment_slot = threading.Lock()
     calibracion = Calibracion(calibration_base)
@@ -533,6 +535,15 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 datos = scenario_replay.decode(raw) if self.path == "/api/diagnostics/preview" else json.loads(raw)
                 if not isinstance(datos, dict):
                     raise ValueError("Se requiere un objeto JSON")
+                if self.path == "/api/shutdown":
+                    supplied = datos.get("token")
+                    if (not shutdown_token or not isinstance(supplied, str)
+                            or not hmac.compare_digest(supplied, shutdown_token)):
+                        self.responder(403, {"error": "Token de cierre no válido"})
+                        return
+                    self.responder(200, {"status": "stopping"})
+                    threading.Thread(target=self.server.shutdown, daemon=True).start()
+                    return
                 if self.path.startswith("/api/diagnostics/"):
                     self.diagnostic_request(self.path, datos)
                     return
@@ -623,11 +634,16 @@ def main():
     parser.add_argument("--abrir", action="store_true", help="Abrir el navegador")
     parser.add_argument("--vista", choices=("proceso", "operaciones", "diagnostics"), default="proceso")
     parser.add_argument("--registros", type=Path, help="Carpeta de registros e inventario; útil para pruebas")
+    parser.add_argument("--data-dir", type=Path, help="Directorio persistente de datos de esta instalación")
     parser.add_argument("--config", type=Path, default=BASE / "datos/simulacion_hmi.csv",
                         help="Receta para el botón Simular CSV")
     parser.add_argument("--boxes", type=Path, default=BASE / "datos/cajas_simulacion.csv",
                         help="Lote de colores para Simular CSV sin webcam")
     args = parser.parse_args()
+    if args.data_dir is not None:
+        os.environ["AUTOPACK_DATA_DIR"] = str(args.data_dir.expanduser().resolve())
+    data_directory = args.data_dir.expanduser().resolve() if args.data_dir is not None else get_data_root()
+    data_directory.mkdir(parents=True, exist_ok=True)
     operations = None
     dsn = os.getenv("AUTOPACK_DSN")
     if not dsn:
@@ -649,7 +665,8 @@ def main():
         servidor, sistema, detener, cerrojo = crear_servidor(
             args.puerto, args.registros, operations=operations, order_token=os.getenv("AUTOPACK_ORDER_TOKEN"),
             quality_token=os.getenv("AUTOPACK_QUALITY_TOKEN"), release_token=os.getenv("AUTOPACK_RELEASE_TOKEN"),
-            config_path=args.config, boxes_path=args.boxes)
+            config_path=args.config, boxes_path=args.boxes, calibration_base=data_directory,
+            shutdown_token=os.getenv("AUTOPACK_SHUTDOWN_TOKEN"))
     except OSError as error:
         print(f"No se pudo iniciar el servidor: {error}. Prueba --puerto 8766.")
         return 1

@@ -3,6 +3,8 @@
 import argparse
 from pathlib import Path
 
+from autopack.paths import get_local_data_root
+
 import cv2
 import numpy as np
 
@@ -27,7 +29,7 @@ def draw_box(label=None, *, box=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path(".autopack-local/demo-images"))
+    parser.add_argument("--output", type=Path, default=get_local_data_root() / "demo-images")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     for name, label in DEMO_LABELS.items():

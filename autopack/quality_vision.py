@@ -7,12 +7,14 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from autopack.paths import get_data_root
+
 from autopack.quality import Inspection, inspect_label
 
 
 ACCEPT_THRESHOLD = 0.90
 DEFECT_THRESHOLD = 0.90
-QUALITY_MODEL_DIRECTORY = Path(__file__).resolve().parents[1] / "modelos" / "calidad"
+QUALITY_MODEL_DIRECTORY = get_data_root() / "modelos" / "calidad"
 
 
 class QualityModel:
@@ -75,15 +77,16 @@ def _load_version(directory: str):
     return QualityModel(Path(directory))
 
 
-def load_active_quality_model(model_directory: Path = QUALITY_MODEL_DIRECTORY):
-    pointer = Path(model_directory) / "activo.json"
+def load_active_quality_model(model_directory: Path | None = None):
+    root = Path(model_directory) if model_directory is not None else get_data_root() / "modelos" / "calidad"
+    pointer = root / "activo.json"
     if not pointer.is_file():
         return None
     value = json.loads(pointer.read_text(encoding="utf-8"))
     version = value.get("version")
     if not isinstance(version, str) or not re.fullmatch(r"[0-9a-f]{32}", version):
         raise ValueError("La versión activa del modelo de calidad no es válida")
-    directory = Path(model_directory) / "versiones" / version
+    directory = root / "versiones" / version
     if not (directory / "keras_model.h5").is_file():
         raise ValueError("No se encuentra el modelo de calidad seleccionado")
     return _load_version(str(directory.resolve()))
