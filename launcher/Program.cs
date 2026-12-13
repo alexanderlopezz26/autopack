@@ -19,7 +19,20 @@ internal static class Program
         var portableRoot = AppContext.BaseDirectory;
 
         if (args.Contains("--self-test", StringComparer.OrdinalIgnoreCase))
-            return PortableRuntime.Verify(portableRoot).Success ? 0 : 1;
+        {
+            var result = PortableRuntime.Verify(portableRoot);
+            var diagnostic = result.Success
+                ? "AutoPack runtime verified. " + result.Output
+                : "AutoPack runtime verification failed. Exit=" + result.ExitCode + Environment.NewLine + result.Output;
+            try
+            {
+                var log = Path.Combine(Path.GetTempPath(), "AutoPack-self-test.log");
+                File.WriteAllText(log, diagnostic + Environment.NewLine, Encoding.UTF8);
+            }
+            catch { }
+            Console.Error.WriteLine(diagnostic);
+            return result.Success ? 0 : 1;
+        }
 
         if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
         {
@@ -73,8 +86,8 @@ internal static class LauncherSettingsStore
                         var choice = MessageBox.Show(
                             "No se encuentra la carpeta de datos que AutoPack utilizó anteriormente:\n\n" +
                             saved.DataDirectory + "\n\n" +
-                            "Si los datos están en un disco externo, conéctalo y elige Sí para localizar la carpeta existente. " +
-                            "Elige No solo si deseas crear una carpeta de datos nueva y vacía. Cancelar cerrará AutoPack sin cambiar la configuración.",
+                            "Elige Sí para localizar la carpeta de datos existente, por ejemplo cuando el disco externo se desconectó. " +
+                            "Elige No para seleccionar otra carpeta y crear/usar datos nuevos. Cancelar cerrará AutoPack sin cambiar la configuración.",
                             "AutoPack: no se encuentra la carpeta de datos",
                             MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
                         if (choice == DialogResult.Cancel)
@@ -97,11 +110,22 @@ internal static class LauncherSettingsStore
                         }
                         else if (choice == DialogResult.No)
                         {
+                            using var dialog = new FolderBrowserDialog
+                            {
+                                SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                ShowNewFolderButton = true,
+                                Description = "Selecciona una carpeta para los datos nuevos de AutoPack."
+                            };
+                            if (dialog.ShowDialog() != DialogResult.OK)
+                                return null;
+                            if (IsInside(portableRoot, dialog.SelectedPath))
+                                throw new IOException("La carpeta de datos debe estar fuera de la carpeta portable.");
                             var confirm = MessageBox.Show(
-                                "Se creará una carpeta de datos vacía en la ubicación guardada. Los datos que estaban en el disco ausente no se han eliminado y no estarán visibles en esta nueva carpeta. ¿Continuar?",
-                                "AutoPack: crear datos nuevos", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                                "AutoPack usará esta carpeta para datos nuevos o existentes. No se borrará ni modificará la carpeta del disco que falta. ¿Continuar?\n\n" + dialog.SelectedPath,
+                                "AutoPack: confirmar nueva ubicación", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                             if (confirm != DialogResult.Yes)
                                 return null;
+                            saved = saved with { DataDirectory = Path.GetFullPath(dialog.SelectedPath) };
                         }
                         var temporary = SettingsPath + ".tmp";
                         File.WriteAllText(temporary, JsonSerializer.Serialize(saved, new JsonSerializerOptions { WriteIndented = true }));
@@ -607,8 +631,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         try
         {
-            Directory.CreateDirectory(path);
-            Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+            if (!Directory.Exists(path))
+                throw new DirectoryNotFoundException("La carpeta seleccionada no está disponible. No se creará una carpeta vacía.");
+
+            var explorer = new ProcessStartInfo(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
+            {
+                UseShellExecute = false
+            };
+            explorer.ArgumentList.Add(path);
+            Process.Start(explorer);
         }
         catch (Exception ex)
         {

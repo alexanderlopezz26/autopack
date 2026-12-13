@@ -129,7 +129,22 @@ jobs:
           $data = Join-Path $env:RUNNER_TEMP "AutoPack CI user data"
           $env:AUTOPACK_DATA_DIR = $data
 
+          $python = Join-Path $package "runtime\\python.exe"
+          $pth = Get-ChildItem -LiteralPath (Join-Path $package "runtime") -Filter "python*._pth" -File | Select-Object -First 1
+          if (-not $pth) { throw "Falta el archivo python*._pth." }
+          Write-Host "Configuración del runtime embebido:"
+          Get-Content -LiteralPath $pth.FullName | ForEach-Object { Write-Host $_ }
+          & $python -c "import sys; print('executable:', sys.executable); print('sys.path:', sys.path); import pip; print('pip:', pip.__version__); import tensorflow, cv2, numpy, PIL, psycopg; print('TensorFlow:', tensorflow.__version__)"
+          if ($LASTEXITCODE -ne 0) { throw "El runtime Python embebido no pudo importar sus dependencias. Consulta la salida anterior." }
+          & $python -m pip check
+          if ($LASTEXITCODE -ne 0) { throw "pip check falló en el runtime embebido." }
+
           & (Join-Path $package "AutoPack.exe") --self-test
+          if ($LASTEXITCODE -ne 0) {
+            $diagnostic = Join-Path $env:TEMP "AutoPack-self-test.log"
+            if (Test-Path -LiteralPath $diagnostic) { Get-Content -LiteralPath $diagnostic | ForEach-Object { Write-Host $_ } }
+            throw "La autoprueba de dependencias del portable falló."
+          }
           if ($LASTEXITCODE -ne 0) { throw "La autoprueba de dependencias del portable falló." }
 
           & (Join-Path $package "AutoPack.exe") --smoke-test

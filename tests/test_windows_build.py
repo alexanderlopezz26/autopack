@@ -23,6 +23,8 @@ def test_portable_launcher_is_self_contained_and_does_not_install_system_service
     assert "CopyFileIfMissing" in launcher
     assert "File.Copy(source, temporary, false)" in launcher
     assert "File.Move(temporary, destination, false)" in launcher
+    assert "if (!Directory.Exists(path))" in launcher
+    assert "explorer.ArgumentList.Add(path)" in launcher
     assert "cloudflared" not in launcher.lower()
 
 
@@ -38,7 +40,8 @@ def test_portable_runtime_bundles_python_and_repairs_only_its_own_packages():
     assert ".sha256" in builder
     assert "git archive" in builder
     assert "--platform" in builder and "win_amd64" in builder
-    assert "pip==26.3" in builder
+    assert '$pipVersion = "26.3"' in builder
+    assert '("pip==" + $pipVersion)' in builder
     assert "Get-AuthenticodeSignature" in builder
     assert "VC_redist.x64.exe" in builder
     assert "pip install" in launcher
