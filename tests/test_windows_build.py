@@ -21,7 +21,8 @@ def test_portable_launcher_is_self_contained_and_does_not_install_system_service
     assert "launcher.json" in launcher
     assert "postgres-connection.dpapi" in launcher
     assert "CopyFileIfMissing" in launcher
-    assert "File.Copy(source, destination, false)" in launcher
+    assert "File.Copy(source, temporary, false)" in launcher
+    assert "File.Move(temporary, destination, false)" in launcher
     assert "cloudflared" not in launcher.lower()
 
 
@@ -55,7 +56,8 @@ def test_persistent_data_is_outside_the_portable_application_and_legacy_import_i
     assert "--data-dir" in server
     assert "postgres-connection.dpapi" in launcher
     assert "registros" in launcher and "modelos" in launcher and "calibracion" in launcher
-    assert "File.Copy(source, destination, false)" in launcher
+    assert "File.Copy(source, temporary, false)" in launcher
+    assert "File.Move(temporary, destination, false)" in launcher
     assert "Directory.Delete" not in launcher
     assert "Uninstall.exe" not in launcher
 

@@ -64,8 +64,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
     sistema = SistemaHMI(carpeta_registros or data_root / "registros")
     diagnostics = Diagnostics(sistema.carpeta, config_path)
     experiment_slot = threading.Lock()
-    calibracion = Calibracion(calibration_base)
-    calibracion_calidad = Calibracion(calibration_base, perfil="calidad")
+    calibracion = Calibracion(data_root)
+    calibracion_calidad = Calibracion(data_root, perfil="calidad")
     # El reloj y los botones comparten este bloqueo.
     cerrojo = threading.Lock()
     release_enabled = bool(release_token) and release_token not in (quality_token, order_token)
