@@ -344,8 +344,33 @@ internal static class LegacyDataMigration
     {
         if (!File.Exists(source) || File.Exists(destination))
             return;
+
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        File.Copy(source, destination, false);
+        var temporary = destination + ".importing-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.Copy(source, temporary, false);
+            try
+            {
+                File.Move(temporary, destination, false);
+            }
+            catch (IOException) when (File.Exists(destination))
+            {
+                // Another copy already supplied this file; never overwrite it.
+            }
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+            }
+            catch
+            {
+                // A leftover temporary file is safer than touching existing user data.
+            }
+        }
     }
 }
 

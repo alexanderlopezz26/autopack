@@ -31,7 +31,7 @@ También se puede seleccionar una carpeta distinta, por ejemplo en un disco secu
 - `postgres-connection.dpapi`: DSN cifrado con DPAPI para el usuario actual de Windows.
 - `logs\`: registros del lanzador y del servidor HMI.
 
-Si se detecta la ruta de una instalación anterior, el asistente ofrece copiar los datos locales conocidos. La copia no mueve ni elimina el origen, y no sobrescribe archivos que ya existan en el destino. También puedes seleccionar manualmente la carpeta de una instalación anterior. Para reutilizar un modelo de visión en otro equipo, copia `modelos\\cajas\\keras_model.h5` y `modelos\\cajas\\labels.txt` dentro de la carpeta de datos seleccionada; las carpetas de calibración y modelos de calidad también viven bajo `modelos\\` y `calibracion\\`.
+Antes de importar datos de una instalación anterior, cierra su HMI y detén su servidor para que los archivos SQLite y registros no estén escribiéndose durante la copia. Si se detecta la ruta de esa instalación, el asistente ofrece copiar los datos locales conocidos. La copia no mueve ni elimina el origen, y no sobrescribe archivos que ya existan en el destino; cada archivo se copia primero a un temporal y solo se publica completo. También puedes seleccionar manualmente la carpeta de una instalación anterior. Para reutilizar un modelo de visión en otro equipo, copia `modelos\\cajas\\keras_model.h5` y `modelos\\cajas\\labels.txt` dentro de la carpeta de datos seleccionada; las carpetas de calibración y modelos de calidad también viven bajo `modelos\\` y `calibracion\\`.
 
 **No borres la carpeta de datos al actualizar el portable.** Solo sustituye la carpeta de aplicación. El lanzador recuerda la ruta de datos del usuario y la vuelve a utilizar.
 
