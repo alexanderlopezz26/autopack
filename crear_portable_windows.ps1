@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $pythonVersion = "3.14.11"
 $embedUrl = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
 $embedSha256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
-$pipVersion = "25.3.1"
+$pipVersion = "26.3"
 $vcRedistUrl = "https://aka.ms/vc14/vc_redist.x64.exe"
 
 function Invoke-Checked {

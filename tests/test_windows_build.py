@@ -37,7 +37,7 @@ def test_portable_runtime_bundles_python_and_repairs_only_its_own_packages():
     assert ".sha256" in builder
     assert "git archive" in builder
     assert "--platform" in builder and "win_amd64" in builder
-    assert "pip==25.3.1" in builder
+    assert "pip==26.3" in builder
     assert "Get-AuthenticodeSignature" in builder
     assert "VC_redist.x64.exe" in builder
     assert "pip install" in launcher
