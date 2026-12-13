@@ -147,8 +147,16 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { throw "La autoprueba de dependencias del portable falló." }
 
-          & (Join-Path $package "AutoPack.exe") --smoke-test
-          if ($LASTEXITCODE -ne 0) { throw "El lanzador no pudo iniciar la HMI y detener su proceso controladamente." }
+          & (Join-Path $package "AutoPack.exe") --smoke-test --data-dir $data
+          if ($LASTEXITCODE -ne 0) {
+            $smokeLog = Join-Path $env:TEMP "AutoPack-smoke-test.log"
+            if (Test-Path -LiteralPath $smokeLog) { Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ } }
+            throw "El lanzador no pudo iniciar la HMI y detener su proceso controladamente."
+          }
 
-          if (-not (Test-Path -LiteralPath (Join-Path $data "registros"))) { throw "El portable no usó el directorio de datos externo." }
+          if (-not (Test-Path -LiteralPath (Join-Path $data "registros"))) {
+            $smokeLog = Join-Path $env:TEMP "AutoPack-smoke-test.log"
+            if (Test-Path -LiteralPath $smokeLog) { Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ } }
+            throw "El portable no usó el directorio de datos externo."
+          }
           if (Test-Path -LiteralPath (Join-Path $package "app\.autopack-local")) { throw "El paquete contiene datos locales de desarrollo." }

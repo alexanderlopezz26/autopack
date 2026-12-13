@@ -36,7 +36,10 @@ internal static class Program
 
         if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
         {
-            var dataRoot = Environment.GetEnvironmentVariable("AUTOPACK_DATA_DIR");
+            var dataArgument = Array.IndexOf(args, "--data-dir");
+            var dataRoot = dataArgument >= 0 && dataArgument + 1 < args.Length
+                ? args[dataArgument + 1]
+                : Environment.GetEnvironmentVariable("AUTOPACK_DATA_DIR");
             if (string.IsNullOrWhiteSpace(dataRoot))
                 dataRoot = Path.Combine(Path.GetTempPath(), "AutoPack-Smoke-" + Guid.NewGuid().ToString("N"));
             return ServerHost.SmokeTest(portableRoot, dataRoot);
@@ -867,26 +870,54 @@ internal static class ServerHost
 
     public static int SmokeTest(string root, string dataRoot)
     {
+        var effectiveDataRoot = Path.GetFullPath(dataRoot);
+        var recordsDirectory = Path.Combine(effectiveDataRoot, "registros");
+        var diagnosticPath = Path.Combine(Path.GetTempPath(), "AutoPack-smoke-test.log");
+        void WriteDiagnostic(string message)
+        {
+            try
+            {
+                File.AppendAllText(diagnosticPath,
+                    DateTimeOffset.UtcNow.ToString("O") + " " + message + Environment.NewLine);
+            }
+            catch { }
+        }
+
         try
         {
-            Directory.CreateDirectory(dataRoot);
+            if (File.Exists(diagnosticPath))
+                File.Delete(diagnosticPath);
+            Directory.CreateDirectory(effectiveDataRoot);
+            WriteDiagnostic("DATA_ROOT=" + effectiveDataRoot);
+            WriteDiagnostic("RECORDS_BEFORE_START=" + Directory.Exists(recordsDirectory));
+
             var check = PortableRuntime.Verify(root);
             if (!check.Success)
+            {
+                WriteDiagnostic("RUNTIME_FAILED=" + check.Output);
                 return 10;
-            var process = Start(root, dataRoot, out _, out var token, out var url);
+            }
+
+            var process = Start(root, effectiveDataRoot, out _, out var token, out var url);
             using (process)
             {
+                WriteDiagnostic("RECORDS_AFTER_START=" + Directory.Exists(recordsDirectory));
                 Stop(process, url, token);
+                WriteDiagnostic("SERVER_EXITED=" + process.HasExited + "; EXIT_CODE=" + process.ExitCode);
+                WriteDiagnostic("RECORDS_AFTER_STOP=" + Directory.Exists(recordsDirectory));
+                if (!Directory.Exists(recordsDirectory))
+                    return 13;
                 return process.HasExited && process.ExitCode == 0 ? 0 : 11;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            WriteDiagnostic("SMOKE_EXCEPTION=" + ex);
             return 12;
         }
         finally
         {
-            // The CI caller owns and removes its AUTOPACK_DATA_DIR test directory.
+            // The CI caller owns and removes its data directory.
         }
     }
 

@@ -44,7 +44,7 @@ def test_portable_runtime_bundles_python_and_repairs_only_its_own_packages():
     assert '("pip==" + $pipVersion)' in builder
     assert "Get-AuthenticodeSignature" in builder
     assert "VC_redist.x64.exe" in builder
-    assert "pip install" in launcher
+    assert '"-m", "pip", "install"' in launcher
     assert "La reparación modifica únicamente el runtime de esta carpeta portable." in launcher
 
 
@@ -61,6 +61,8 @@ def test_persistent_data_is_outside_the_portable_application_and_legacy_import_i
     assert "registros" in launcher and "modelos" in launcher and "calibracion" in launcher
     assert "File.Copy(source, temporary, false)" in launcher
     assert "File.Move(temporary, destination, false)" in launcher
+    assert 'Array.IndexOf(args, "--data-dir")' in launcher
+    assert "AutoPack-smoke-test.log" in launcher
     assert "Directory.Delete" not in launcher
     assert "Uninstall.exe" not in launcher
 
@@ -75,6 +77,7 @@ def test_legacy_nsis_installer_is_removed_from_source_and_ci():
     assert "setup-dotnet@" in workflow
     assert "--self-test" in workflow
     assert "--smoke-test" in workflow
+    assert "--data-dir $data" in workflow
     assert "AutoPack-Setup-x64.exe" not in workflow
     assert "nsis-dev/setup-nsis@" not in workflow
     assert "upload-artifact@" not in workflow
