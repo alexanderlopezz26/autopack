@@ -147,16 +147,28 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { throw "La autoprueba de dependencias del portable falló." }
 
-          & (Join-Path $package "AutoPack.exe") --smoke-test --data-dir $data
-          if ($LASTEXITCODE -ne 0) {
-            $smokeLog = Join-Path $env:TEMP "AutoPack-smoke-test.log"
-            if (Test-Path -LiteralPath $smokeLog) { Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ } }
-            throw "El lanzador no pudo iniciar la HMI y detener su proceso controladamente."
+          $smokeLog = Join-Path $data "smoke-test.log"
+          & (Join-Path $package "AutoPack.exe") --smoke-test --data-dir $data --smoke-log $smokeLog
+          $smokeExit = $LASTEXITCODE
+          if (Test-Path -LiteralPath $smokeLog) {
+            Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ }
+          } else {
+            Write-Host "No se encontró el registro de diagnóstico en: $smokeLog"
+          }
+          if ($smokeExit -ne 0) {
+            throw "El lanzador no pudo iniciar la HMI y detener su proceso controladamente (código $smokeExit)."
           }
 
+          $reportedDataRoot = Get-Content -LiteralPath $smokeLog |
+            Where-Object { $_ -like "DATA_ROOT=*" } |
+            Select-Object -First 1
+          if (-not $reportedDataRoot) { throw "El smoke test no informó su directorio de datos." }
+          $reportedPath = [IO.Path]::GetFullPath($reportedDataRoot.Substring("DATA_ROOT=".Length)).TrimEnd("\\")
+          $expectedPath = [IO.Path]::GetFullPath($data).TrimEnd("\\")
+          if (-not [string]::Equals($reportedPath, $expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "El portable utilizó '$reportedPath' pero CI esperaba '$expectedPath'."
+          }
           if (-not (Test-Path -LiteralPath (Join-Path $data "registros"))) {
-            $smokeLog = Join-Path $env:TEMP "AutoPack-smoke-test.log"
-            if (Test-Path -LiteralPath $smokeLog) { Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ } }
-            throw "El portable no usó el directorio de datos externo."
+            throw "El portable no creó el directorio persistente de registros esperado."
           }
           if (Test-Path -LiteralPath (Join-Path $package "app\.autopack-local")) { throw "El paquete contiene datos locales de desarrollo." }

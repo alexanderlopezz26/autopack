@@ -42,7 +42,12 @@ internal static class Program
                 : Environment.GetEnvironmentVariable("AUTOPACK_DATA_DIR");
             if (string.IsNullOrWhiteSpace(dataRoot))
                 dataRoot = Path.Combine(Path.GetTempPath(), "AutoPack-Smoke-" + Guid.NewGuid().ToString("N"));
-            return ServerHost.SmokeTest(portableRoot, dataRoot);
+
+            var logArgument = Array.IndexOf(args, "--smoke-log");
+            var diagnosticPath = logArgument >= 0 && logArgument + 1 < args.Length
+                ? args[logArgument + 1]
+                : Path.Combine(Path.GetTempPath(), "AutoPack-smoke-test.log");
+            return ServerHost.SmokeTest(portableRoot, dataRoot, diagnosticPath);
         }
 
         using var mutex = new Mutex(true, @"Local\AutoPack.Launcher.v1", out var createdNew);
@@ -868,17 +873,15 @@ internal static class ServerHost
         }
     }
 
-    public static int SmokeTest(string root, string dataRoot)
+    public static int SmokeTest(string root, string dataRoot, string diagnosticPath)
     {
         var effectiveDataRoot = Path.GetFullPath(dataRoot);
         var recordsDirectory = Path.Combine(effectiveDataRoot, "registros");
-        var diagnosticPath = Path.Combine(Path.GetTempPath(), "AutoPack-smoke-test.log");
         void WriteDiagnostic(string message)
         {
             try
             {
-                File.AppendAllText(diagnosticPath,
-                    DateTimeOffset.UtcNow.ToString("O") + " " + message + Environment.NewLine);
+                File.AppendAllText(diagnosticPath, message + Environment.NewLine);
             }
             catch { }
         }
@@ -888,6 +891,8 @@ internal static class ServerHost
             if (File.Exists(diagnosticPath))
                 File.Delete(diagnosticPath);
             Directory.CreateDirectory(effectiveDataRoot);
+            foreach (var folder in new[] { "logs", "registros", "modelos", "calibracion", "mqtt" })
+                Directory.CreateDirectory(Path.Combine(effectiveDataRoot, folder));
             WriteDiagnostic("DATA_ROOT=" + effectiveDataRoot);
             WriteDiagnostic("RECORDS_BEFORE_START=" + Directory.Exists(recordsDirectory));
 

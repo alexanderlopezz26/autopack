@@ -63,6 +63,7 @@ def test_persistent_data_is_outside_the_portable_application_and_legacy_import_i
     assert "File.Move(temporary, destination, false)" in launcher
     assert 'Array.IndexOf(args, "--data-dir")' in launcher
     assert "AutoPack-smoke-test.log" in launcher
+    assert 'Array.IndexOf(args, "--smoke-log")' in launcher
     assert "Directory.Delete" not in launcher
     assert "Uninstall.exe" not in launcher
 
@@ -77,6 +78,8 @@ def test_legacy_nsis_installer_is_removed_from_source_and_ci():
     assert "setup-dotnet@" in workflow
     assert "--self-test" in workflow
     assert "--smoke-test" in workflow
+    assert "--data-dir $data --smoke-log $smokeLog" in workflow
+    assert "DATA_ROOT=" in workflow
     assert "--data-dir $data" in workflow
     assert "AutoPack-Setup-x64.exe" not in workflow
     assert "nsis-dev/setup-nsis@" not in workflow
