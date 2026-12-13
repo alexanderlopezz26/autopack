@@ -711,9 +711,9 @@ internal static class ServerHost
         token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         url = $"http://127.0.0.1:{port}/?vista=operaciones";
 
-        var logs = Path.Combine(dataRoot, "logs");
-        Directory.CreateDirectory(logs);
-        var logPath = Path.Combine(logs, "hmi.log");
+        foreach (var folder in new[] { "logs", "registros", "modelos", "calibracion", "mqtt" })
+            Directory.CreateDirectory(Path.Combine(dataRoot, folder));
+        var logPath = Path.Combine(dataRoot, "logs", "hmi.log");
         var start = new ProcessStartInfo(python)
         {
             WorkingDirectory = app,
