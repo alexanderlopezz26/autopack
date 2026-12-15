@@ -80,6 +80,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
         data_root=data_root,
         confidence_threshold=app_settings["vision"]["confidence_threshold"],
         active_profile=app_settings["vision"]["active_profile"],
+        default_vueltas=app_settings["simulation"]["vueltas"],
+        default_umbral=app_settings["simulation"]["umbral_presion"],
     )
     diagnostics = Diagnostics(sistema.carpeta, config_path)
     experiment_slot = threading.Lock()
@@ -746,6 +748,10 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         else:
                             app_settings["simulation"] = validate_simulation(datos, app_settings["simulation"])
                         save_settings(data_root, app_settings)
+                        sistema.aplicar_configuracion_manual(
+                            app_settings["simulation"]["vueltas"],
+                            app_settings["simulation"]["umbral_presion"],
+                        )
                         self.responder(200, {"simulation": dict(app_settings["simulation"])})
                         return
                     if self.path == "/api/settings/vision":

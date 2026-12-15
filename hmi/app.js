@@ -289,7 +289,8 @@ function mostrar(datos) {
   $("#total-cajas").textContent = datos.inventario.total;
   mostrarInventario(datos.inventario);
 
-  const [nombre, paso, guia] = etapas[datos.etapa] || [datos.etapa, -1, "Revisa el estado del proceso."];
+  const [nombre, paso, guiaBase] = etapas[datos.etapa] || [datos.etapa, -1, "Revisa el estado del proceso."];
+  const guia = guiaBase.replaceAll("900", String(datos.umbral));
   $("#estado").textContent = nombre;
   $("#estado").style.color = ["FALLO", "EMERGENCIA"].includes(datos.etapa) ? "var(--rojo)" : "var(--azul)";
   $("#modo").textContent = datos.modo === "csv" ? "CSV" : "Manual";

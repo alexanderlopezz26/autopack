@@ -254,14 +254,42 @@ def test_settings_api_updates_simulation_vision_and_hides_remote_pin_externally(
     port = server.server_port
     local_host = f"127.0.0.1:{port}"
     try:
-        # Update simulation parameters
+        # Update simulation parameters and verify /api/estado reflects vueltas & umbral immediately and on /api/iniciar
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
         conn.request("POST", "/api/settings/simulation",
-                     body=json.dumps({"vueltas": 7, "umbral_presion": 850}).encode(),
+                     body=json.dumps({"vueltas": 10, "umbral_presion": 1200}).encode(),
                      headers={"Host": local_host, "Content-Type": "application/json"})
         resp = conn.getresponse()
         assert resp.status == 200
-        assert json.loads(resp.read())["simulation"]["vueltas"] == 7
+        assert json.loads(resp.read())["simulation"]["vueltas"] == 10
+        conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("GET", "/api/estado", headers={"Host": local_host})
+        idle_state = json.loads(conn.getresponse().read())
+        assert idle_state["objetivo"] == 10
+        assert idle_state["umbral"] == 1200
+        conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/iniciar",
+                     body=json.dumps({"cliente": "test-client", "ia": False}).encode(),
+                     headers={"Host": local_host, "Content-Type": "application/json"})
+        started_state = json.loads(conn.getresponse().read())
+        assert started_state["objetivo"] == 10
+        assert started_state["umbral"] == 1200
+        conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/parar", body=b"{}",
+                     headers={"Host": local_host, "Content-Type": "application/json"})
+        assert conn.getresponse().status == 200
+        conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/restablecer", body=b"{}",
+                     headers={"Host": local_host, "Content-Type": "application/json"})
+        assert conn.getresponse().status == 200
         conn.close()
 
         # Update vision confidence threshold

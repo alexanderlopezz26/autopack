@@ -34,13 +34,16 @@ class SistemaHMI:
     HEARTBEAT_TIMEOUT = 5.0
 
     def __init__(self, carpeta, reloj=time.monotonic, consola=False, fabrica_camara=CamaraIA, *,
-                 data_root=None, confidence_threshold=0.80, active_profile="default"):
+                 data_root=None, confidence_threshold=0.80, active_profile="default",
+                 default_vueltas=5, default_umbral=900):
         self.carpeta = Path(carpeta)
         self.data_root = Path(data_root) if data_root is not None else get_data_root()
         self.consola = consola
         self.fabrica_camara = fabrica_camara
         self.confidence_threshold = float(confidence_threshold)
         self.active_vision_profile = active_profile or "default"
+        self.default_vueltas = int(default_vueltas)
+        self.default_umbral = int(default_umbral)
         self.camara = None
         self.usar_ia = False
         self.esperando_retiro = False
@@ -67,6 +70,7 @@ class SistemaHMI:
         self.registro = None
         self.control = None
         self.sensores, self.actuadores = crear_dispositivos()
+        self.sensores["SP"].umbral = self.default_umbral
         self.simulacion = None
         self.cajas_pendientes = None
         self.color_ciclo = None
@@ -82,6 +86,13 @@ class SistemaHMI:
             actuador.detener()
         self.aplicar_lecturas()
 
+    def aplicar_configuracion_manual(self, vueltas, umbral_presion):
+        self.default_vueltas = int(vueltas)
+        self.default_umbral = int(umbral_presion)
+        if not self.activo:
+            self.sensores["SP"].umbral = self.default_umbral
+            if self.control is not None:
+                self.control.objetivo_vueltas = self.default_vueltas
     def aplicar_lecturas(self):
         for nombre in self.IRS:
             self.sensores[nombre].actualizar(100 if self.valores[nombre] else 3000)
@@ -115,6 +126,8 @@ class SistemaHMI:
         nombre = datetime.now().strftime("hmi_%Y%m%d_%H%M%S_%f.csv")
         self.registro = RegistroHMI(ruta_registro or self.carpeta / nombre, self.consola)
         self.control = Controlador(self.sensores, self.actuadores, VisionSimulada(), self.registro)
+        self.control.objetivo_vueltas = self.default_vueltas
+        self.sensores["SP"].umbral = self.default_umbral
         if parametros:
             self.simulacion = SimulacionCSV(parametros)
             self.simulacion.configurar(self.control)
@@ -189,6 +202,8 @@ class SistemaHMI:
     def nueva_caja(self, tiempo):
         # Reinicio el control por caja y conservo los envíos registrados.
         self.control = Controlador(self.sensores, self.actuadores, VisionSimulada(), self.registro)
+        self.control.objetivo_vueltas = self.simulacion.parametros["vueltas"] if self.simulacion else self.default_vueltas
+        self.sensores["SP"].umbral = self.simulacion.parametros["umbral_presion"] if self.simulacion else self.default_umbral
         self.control.inicio_etapa = tiempo
         self.control.tiempo = tiempo
         self.id_ciclo = uuid4().hex
@@ -320,7 +335,7 @@ class SistemaHMI:
             "version": self.version, "propietario": self.propietario,
             "tiempo": round(self.control.tiempo, 1) if self.control else 0,
             "vueltas": self.control.vueltas if self.control else 0,
-            "objetivo": self.control.objetivo_vueltas if self.control else 5,
+            "objetivo": self.control.objetivo_vueltas if self.control else self.default_vueltas,
             "umbral": self.sensores["SP"].umbral,
             "modo": "csv" if self.simulacion else "manual",
             "parametros": self.simulacion.parametros if self.simulacion else None,

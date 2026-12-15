@@ -205,5 +205,10 @@
   if (settingsTab) {
     settingsTab.addEventListener("click", loadAllSettings);
   }
+  document.addEventListener("autopack:subviewchange", event => {
+    if (event.detail && event.detail.group === "settings") {
+      loadAllSettings();
+    }
+  });
   loadAllSettings();
 })();
