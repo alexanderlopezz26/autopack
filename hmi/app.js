@@ -123,7 +123,7 @@ function liberar(enviar = true) {
   if (enviar) enviarEntradas();
 }
 
-const pestanas = [...document.querySelectorAll(".pestanas [role=tab]")];
+const pestanas = [...document.querySelectorAll(".pestanas [role=tab], #pestana-configuracion")];
 const ayudaProceso = document.getElementById("process-operating-help");
 function actualizarAyudaProceso(pestana) {
   if (!ayudaProceso) return;

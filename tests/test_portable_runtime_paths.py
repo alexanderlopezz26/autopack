@@ -237,3 +237,76 @@ def test_remote_tunnel_pin_authentication_csrf_and_shutdown_isolation(tmp_path):
         with lock:
             system.cerrar()
         server.server_close()
+
+
+def test_settings_api_updates_simulation_vision_and_hides_remote_pin_externally(tmp_path):
+    from http.client import HTTPConnection
+    from servidor_hmi import crear_servidor
+
+    admin_token = "settings-admin-token"
+    remote_host = "settings-test.trycloudflare.com"
+    pin = "246810"
+    server, system, stop, lock = crear_servidor(
+        0, tmp_path / "records", calibration_base=tmp_path, shutdown_token=admin_token
+    )
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_port
+    local_host = f"127.0.0.1:{port}"
+    try:
+        # Update simulation parameters
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/settings/simulation",
+                     body=json.dumps({"vueltas": 7, "umbral_presion": 850}).encode(),
+                     headers={"Host": local_host, "Content-Type": "application/json"})
+        resp = conn.getresponse()
+        assert resp.status == 200
+        assert json.loads(resp.read())["simulation"]["vueltas"] == 7
+        conn.close()
+
+        # Update vision confidence threshold
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/settings/vision",
+                     body=json.dumps({"confidence_threshold": 0.88, "active_profile": "default"}).encode(),
+                     headers={"Host": local_host, "Content-Type": "application/json"})
+        resp = conn.getresponse()
+        assert resp.status == 200
+        assert json.loads(resp.read())["vision"]["confidence_threshold"] == 0.88
+        assert system.confidence_threshold == 0.88
+        conn.close()
+
+        # Enable remote tunnel and verify PIN is visible locally ONLY
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/remote/configure",
+                     body=json.dumps({"token": admin_token, "enabled": True, "host": remote_host, "pin": pin}).encode(),
+                     headers={"Host": local_host, "Content-Type": "application/json"})
+        assert conn.getresponse().status == 200
+        conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("GET", "/api/settings", headers={"Host": local_host})
+        local_settings = json.loads(conn.getresponse().read())
+        assert local_settings["remote"]["pin"] == pin
+        assert local_settings["remote"]["can_manage"] is True
+        conn.close()
+
+        # Login remotely and check /api/settings does NOT leak PIN
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/remote/login", body=json.dumps({"pin": pin}).encode(),
+                     headers={"Host": remote_host, "Origin": f"https://{remote_host}", "Content-Type": "application/json"})
+        cookie_pair = (conn.getresponse().getheader("Set-Cookie") or "").split(";", 1)[0]
+        conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("GET", "/api/settings", headers={"Host": remote_host, "Cookie": cookie_pair})
+        remote_settings = json.loads(conn.getresponse().read())
+        assert remote_settings["remote"]["pin"] is None
+        assert remote_settings["remote"]["can_manage"] is False
+        conn.close()
+    finally:
+        server.shutdown()
+        thread.join(timeout=3)
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()

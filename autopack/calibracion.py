@@ -142,10 +142,11 @@ class Calibracion:
         with self.cerrojo:
             self.libre()
             parametros = self.parametros(datos)
+            nombre_perfil = str(datos.get("nombre_perfil", "")).strip()[:80]
             self.trabajo = {"fase": "entrenando", "epoca": 0, "epocas": parametros[0], "mensaje": "Cargando MobileNetV2 local…", "candidato": None}
-            threading.Thread(target=self.entrenar, args=parametros, daemon=True).start()
+            threading.Thread(target=self.entrenar, args=(*parametros, nombre_perfil), daemon=True).start()
 
-    def entrenar(self, epocas, lote, tasa, categorias):
+    def entrenar(self, epocas, lote, tasa, categorias, nombre_perfil=""):
         try:
             import numpy as np
             import tensorflow as tf
@@ -220,6 +221,8 @@ class Calibracion:
                 raise ValueError("No se pudo verificar el modelo guardado")
             (carpeta / "labels.txt").write_text("\n".join(f"{i} {clave}" for i, clave in enumerate(categorias)), encoding="utf-8")
             (carpeta / "categorias.json").write_text(json.dumps(categorias, ensure_ascii=False), encoding="utf-8")
+            if nombre_perfil:
+                (carpeta / "perfil.json").write_text(json.dumps({"name": nombre_perfil}, ensure_ascii=False), encoding="utf-8")
             (carpeta / "entrenamiento.json").write_text(json.dumps({"epocas": epocas, "lote": lote, "tasa": tasa, "historia": historia.history, "division": "80/20 por categoría; semilla 42"}), encoding="utf-8")
             with self.cerrojo:
                 self.trabajo.update(fase="terminado", candidato=identificador, validacion=validacion,

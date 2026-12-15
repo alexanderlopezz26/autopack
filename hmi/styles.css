@@ -530,21 +530,34 @@ footer { padding: 18px 0 0; font-size: 11px; }
     top: 0;
     inset: auto;
     width: 100%;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "brand connection" "tabs tabs";
     align-items: center;
-    gap: 12px;
-    padding: 10px 20px;
+    gap: 8px 12px;
+    padding: 10px 18px;
     background: #17212bf2;
     border-right: 0;
     border-bottom: 1px solid #344454;
     backdrop-filter: blur(16px);
   }
-  .marca { flex: 0 0 auto; margin: 0 8px 0 0; }
+  .navegacion > div:first-child { grid-area: brand; min-width: 0; }
+  .marca { flex: 0 0 auto; margin: 0; }
   .submarca { display: none; }
-  .pestanas { display: flex; flex: 1 1 auto; min-width: 0; gap: 5px; overflow-x: auto; }
-  .pestanas button { min-height: 42px; flex: 0 0 auto; padding-inline: 11px; }
-  .nav-pie { margin: 0 0 0 auto; padding: 0; }
-  .conexion { margin: 0; }
+  .pestanas { grid-area: tabs; display: flex; width: 100%; min-width: 0; gap: 5px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .pestanas::-webkit-scrollbar { display: none; }
+  .pestanas button { min-height: 40px; flex: 0 0 auto; padding-inline: 11px; }
+  .nav-pie { grid-area: connection; margin: 0; padding: 0; justify-self: end; }
+  .conexion {
+    margin: 0;
+    padding: 4px 10px;
+    border: 1px solid #314252;
+    border-radius: 999px;
+    background: #1c2733;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .conexion #conexion { max-width: none; font-size: 11px; }
   main { margin-left: 0; max-width: none; padding: 0 24px 24px; }
   .controles-hmi { position: static; top: auto; z-index: auto; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; padding-top: 18px; }
   .paneles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -986,4 +999,51 @@ input[type="file"]:disabled { cursor: not-allowed; opacity: .46; }
 @media (max-width: 380px) {
   .presion-panel { padding-inline: 14px; }
   .ajustes-rapidos { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Gear-only corner settings button, categorized settings panels, and subtle motion. */
+.boton-engrane {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #3c4754;
+  border-radius: 10px;
+  background: #1f2933;
+  color: #c7d4e2;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .18s ease;
+}
+.boton-engrane svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.7; transition: transform .28s ease; }
+.boton-engrane:hover { background: #293644; border-color: #536578; color: #eef5fc; }
+.boton-engrane:hover svg { transform: rotate(35deg); }
+.boton-engrane[aria-selected="true"] { background: #254361; border-color: #5584b5; color: #e8f3ff; }
+
+.settings-category-panel { padding: 22px; display: grid; gap: 14px; }
+.settings-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.settings-vision-form { display: grid; gap: 16px; max-width: 560px; }
+.settings-vision-form label { display: block; margin-bottom: 6px; font-size: 12px; color: #c8d4df; font-weight: 600; }
+.settings-slider-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.settings-slider-header strong { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--azul); }
+.settings-remote-box { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--borde); border-radius: 12px; background: #141c24; }
+.settings-remote-box > div { display: grid; gap: 4px; }
+.settings-remote-box span { font-size: 11px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.settings-remote-box a { color: #74b3f7; font-weight: 600; word-break: break-all; }
+.settings-pin-code { font-size: 24px; letter-spacing: 6px; font-variant-numeric: tabular-nums; color: #eef5fc; }
+
+@keyframes hmiPanelReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ledPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 129, .45); }
+  50% { box-shadow: 0 0 0 5px rgba(56, 189, 129, 0); }
+}
+[role="tabpanel"]:not([hidden]), .subview:not([hidden]) {
+  animation: hmiPanelReveal .2s cubic-bezier(.22, 1, .36, 1);
+}
+.conexion .led.verde { animation: ledPulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  [role="tabpanel"]:not([hidden]), .subview:not([hidden]), .conexion .led.verde { animation: none !important; }
+  .boton-engrane, .boton-engrane svg { transition: none !important; transform: none !important; }
 }

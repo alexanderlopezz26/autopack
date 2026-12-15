@@ -229,8 +229,10 @@ $cal("#cal-entrenar").addEventListener("click", () => calibrationAction(async ()
   if (!confirm(quality
     ? "¿Entrenar el candidato de calidad? No se activará hasta superar los controles de validación."
     : "¿Entrenar un candidato de cajas? El modelo activo permanecerá hasta que lo apliques.")) return;
+  const profileNameInput = $cal("#cal-perfil-nombre");
   await calibrationAPI("entrenar", {
     epocas: Number($cal("#cal-epocas").value), lote: Number($cal("#cal-lote").value), tasa: Number($cal("#cal-tasa").value),
+    nombre_perfil: profileNameInput ? profileNameInput.value.trim() : "",
   });
 }));
 $cal("#cal-aplicar").addEventListener("click", () => calibrationAction(async () => {

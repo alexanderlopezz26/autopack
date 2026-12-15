@@ -92,6 +92,9 @@ foreach ($line in $treeLines) {
     $tab = $line.IndexOf([char]9)
     if ($tab -lt 0) { continue }
     $trackedPath = $line.Substring($tab + 1).Replace("\", "/")
+    if ($trackedPath -in @("modelos/cajas/keras_model.h5", "modelos/cajas/labels.txt")) {
+        continue
+    }
     if ($trackedPath -match '(?i)(^|/)(\.autopack-local|\.venv[^/]*|\.runtime|\.aws|modelos|datasets|registros|calibracion)(/|$)' -or
         ($trackedPath -match '(^|/)\.env($|\.)' -and $trackedPath -ne ".env.example") -or
         $trackedPath -match '(?i)(^|/)[^/]+\.secret$|(^|/)[^/]+\.(pem|key|p12|pfx)$|(^|/)secrets\.h$|(^|/)sdkconfig$') {

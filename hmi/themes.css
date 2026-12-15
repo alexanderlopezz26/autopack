@@ -64,7 +64,14 @@ html[data-theme="light"] .pestanas button[aria-selected="true"]:hover svg {
 }
 html[data-theme="light"] .nav-conteo { color: #3c4f63; background: #e4ebf3; }
 html[data-theme="light"] .pestanas button[aria-selected="true"] .nav-conteo { color: #104e8e; background: #c7dff7; }
-html[data-theme="light"] .conexion { color: #536478; }
+html[data-theme="light"] .conexion { color: #3c4f63; border-color: #d3dce6; background: #f2f6fa; }
+html[data-theme="light"] .boton-engrane { color: #3c4f63; border-color: #cbd6e2; background: #fff; }
+html[data-theme="light"] .boton-engrane:hover { color: #155fa9; border-color: #9cb9d8; background: #edf4fb; }
+html[data-theme="light"] .boton-engrane[aria-selected="true"] { color: #104e8e; border-color: #8eb5dd; background: #dceafb; }
+html[data-theme="light"] .settings-vision-form label { color: #3d5166; }
+html[data-theme="light"] .settings-remote-box { background: #f7f9fc; border-color: #d5dfe9; }
+html[data-theme="light"] .settings-remote-box a { color: #155fa9; }
+html[data-theme="light"] .settings-pin-code { color: #1b2c3e; }
 html[data-theme="light"] .controles-hmi { background: rgba(243,246,250,.94); }
 html[data-theme="light"] .modo {
   color: #526174; border-color: #d3dce6; background: rgba(255,255,255,.88);

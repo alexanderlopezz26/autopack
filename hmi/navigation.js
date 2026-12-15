@@ -1,5 +1,5 @@
 (() => {
-  const groups = ["operations", "diagnostics"];
+  const groups = ["operations", "diagnostics", "settings"];
 
   function buttonsFor(group) {
     return [...document.querySelectorAll(`[data-subview-group="${group}"][data-subview-target]`)];

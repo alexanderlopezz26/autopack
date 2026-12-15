@@ -105,8 +105,10 @@ class ModeloCajas:
 
 
 class CamaraIA:
-    def __init__(self, carpeta, indice=0):
-        self.carpeta, self.indice = carpeta, indice
+    def __init__(self, carpeta, indice=0, *, confidence_threshold=0.80, use_active=True):
+        self.carpeta, self.indice = Path(carpeta), indice
+        self.confidence_threshold = float(confidence_threshold)
+        self.use_active = bool(use_active)
         self.detener = threading.Event()
         self.cerrojo = threading.Lock()
         self.generation = 0
@@ -134,7 +136,7 @@ class CamaraIA:
         captura = None
         try:
             import cv2
-            modelo = ModeloCajas(self.carpeta)
+            modelo = ModeloCajas(self.carpeta, use_active=self.use_active)
             from autopack.quality_vision import load_active_quality_model
             quality_model = load_active_quality_model(self.carpeta.parent / "calidad")
             if self.detener.is_set():
@@ -151,7 +153,7 @@ class CamaraIA:
                 if not ok:
                     raise RuntimeError("La webcam dejó de entregar imágenes")
                 clase, puntuacion = modelo.predecir(cv2.cvtColor(cuadro, cv2.COLOR_BGR2RGB))
-                candidata = clase if puntuacion >= 0.80 else "pendiente"
+                candidata = clase if puntuacion >= self.confidence_threshold else "pendiente"
                 if quality_model is not None and candidata in CATEGORIAS:
                     inspection = quality_model.inspect(cuadro)
                     current_inspection = (inspection.decision, inspection.reason, inspection.version, inspection.color)

@@ -9,13 +9,12 @@
     <button type="button" id="pestana-inventario" role="tab" aria-selected="false" aria-controls="vista-inventario" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM3 3h18v3H3zM9 11h6"/></svg>Registro de envíos<span class="nav-conteo" id="conteo-nav">0</span></button>
     <button type="button" id="pestana-calibracion" role="tab" aria-selected="false" aria-controls="vista-calibracion" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2.2"/><circle cx="15" cy="12" r="2.2"/><circle cx="11" cy="18" r="2.2"/></svg>Calibración</button>
     <button type="button" id="diagnostics-tab" role="tab" aria-selected="false" aria-controls="diagnostics-view" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Diagnóstico</button>
-    <button type="button" id="pestana-configuracion" role="tab" aria-selected="false" aria-controls="vista-configuracion" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM19 13.5l2 1.2-2 3.5-2.2-1.1a8 8 0 0 1-2 .9L14.5 20h-4l-.3-2a8 8 0 0 1-2-.9L6 18.2l-2-3.5 2-1.2a7 7 0 0 1 0-2l-2-1.2 2-3.5 2.2 1.1a8 8 0 0 1 2-.9l.3-2h4l.3 2a8 8 0 0 1 2 .9L19 5.8l2 3.5-2 1.2a7 7 0 0 1 0 3Z"/></svg>Configuración</button>
   </div>
   <div class="nav-pie"><div class="conexion"><span id="led-conexion" class="led"></span><span id="conexion">Conectando…</span></div></div>
 </aside>
 <main>
   <div class="controles-hmi">
-    <header class="cabecera"><div><h1 id="titulo-vista">Proceso</h1><p id="subtitulo-vista">Supervisión del ciclo de emplayado</p></div><div class="cabecera-tools"><label class="tema-control" for="theme-select"><span>Tema</span><select id="theme-select" name="theme" aria-label="Tema de apariencia"><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label><span class="modo" id="modo">Manual</span></div></header>
+    <header class="cabecera"><div><h1 id="titulo-vista">Proceso</h1><p id="subtitulo-vista">Supervisión del ciclo de emplayado</p></div><div class="cabecera-tools"><label class="tema-control" for="theme-select"><span>Tema</span><select id="theme-select" name="theme" aria-label="Tema de apariencia"><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label><span class="modo" id="modo">Manual</span><button type="button" id="pestana-configuracion" class="boton-engrane" role="tab" aria-selected="false" aria-controls="vista-configuracion" aria-label="Configuración" title="Configuración" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM19 13.5l2 1.2-2 3.5-2.2-1.1a8 8 0 0 1-2 .9L14.5 20h-4l-.3-2a8 8 0 0 1-2-.9L6 18.2l-2-3.5 2-1.2a7 7 0 0 1 0-2l-2-1.2 2-3.5 2.2 1.1a8 8 0 0 1 2-.9l.3-2h4l.3 2a8 8 0 0 1 2 .9L19 5.8l2 3.5-2 1.2a7 7 0 0 1 0 3Z"/></svg></button></div></header>
     <section class="mandos" aria-label="Mandos del sistema">
       <button id="inicio" class="boton inicio" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Iniciar ciclo</button>
       <button id="simular" class="boton secundario" title="Procesa el lote CSV configurado sin webcam" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span id="simular-texto">Simular CSV</span></button>
@@ -222,7 +221,8 @@
       <div id="cal-model-state" class="calibration-model-state" data-state="inactive"><span class="calibration-model-dot" aria-hidden="true"></span><span id="cal-model-label">Sin modelo de defectos activo</span></div>
       <p id="cal-estado" role="status" aria-live="polite">Prepara imágenes para cada clase.</p>
       <dl id="cal-metricas" class="calibration-metrics" hidden></dl>
-      <details class="calibration-advanced"><summary>Parámetros de entrenamiento</summary>
+      <details class="calibration-advanced"><summary>Parámetros de entrenamiento y perfil</summary>
+        <div><label for="cal-perfil-nombre">Nombre del perfil (opcional)</label><input id="cal-perfil-nombre" maxlength="80" placeholder="Ej. Cajas farmacéuticas v2"></div>
         <div><label for="cal-epocas">Épocas</label><input id="cal-epocas" type="number" value="50" min="1" max="500" step="1"></div>
         <div><label for="cal-lote">Tamaño de lote</label><input id="cal-lote" type="number" value="16" min="1" max="128" step="1"></div>
         <div><label for="cal-tasa">Tasa de aprendizaje</label><input id="cal-tasa" type="number" value="0.001" min="0.000001" max="0.1" step="0.0001"></div>
@@ -339,6 +339,14 @@
     </div>
   </section>
   <section id="vista-configuracion" role="tabpanel" aria-labelledby="pestana-configuracion" tabindex="0" hidden>
+    <nav class="subnav" role="tablist" aria-label="Categorías de configuración">
+      <button type="button" id="settings-tab-db" class="subnav-button" role="tab" aria-selected="true" aria-controls="settings-view-db" data-subview-group="settings" data-subview-target="settings-view-db">Conexión y PostgreSQL</button>
+      <button type="button" id="settings-tab-sim" class="subnav-button" role="tab" aria-selected="false" aria-controls="settings-view-sim" data-subview-group="settings" data-subview-target="settings-view-sim" tabindex="-1">Simulación</button>
+      <button type="button" id="settings-tab-vision" class="subnav-button" role="tab" aria-selected="false" aria-controls="settings-view-vision" data-subview-group="settings" data-subview-target="settings-view-vision" tabindex="-1">Visión IA</button>
+      <button type="button" id="settings-tab-remote" class="subnav-button" role="tab" aria-selected="false" aria-controls="settings-view-remote" data-subview-group="settings" data-subview-target="settings-view-remote" tabindex="-1">Acceso remoto</button>
+    </nav>
+    <div class="subview-stack">
+      <section id="settings-view-db" class="subview" role="tabpanel" aria-labelledby="settings-tab-db" tabindex="0">
     <header class="settings-intro"><div><span class="sobrelinea">Estado del sistema</span><h2>Conexiones activas</h2></div><p>Revisa los servicios ya configurados. Solo abre la conexión de PostgreSQL si necesitas cambiarla.</p></header>
     <div class="settings-connection-grid" aria-label="Estado de conexiones">
       <article class="settings-connection-card"><div><span class="settings-card-icon" aria-hidden="true">◉</span><div><h3>Controlador local</h3><p>HMI y simulador de estación</p></div></div><span id="settings-controller-state" class="connection-badge" data-state="checking">Comprobando</span></article>
@@ -393,6 +401,72 @@
             <p class="operations-help">Al guardar la conexión, la HMI la vuelve a validar automáticamente cada vez que inicia. También puedes definir <code>AUTOPACK_DSN</code> en el entorno para administrar la conexión desde el servidor. Las migraciones se ejecutan manualmente y no se aplican al conectar.</p>
           </details>
         </section>
+      </section>
+      <section id="settings-view-sim" class="subview" role="tabpanel" aria-labelledby="settings-tab-sim" tabindex="0" hidden>
+        <section class="panel settings-category-panel" aria-labelledby="settings-sim-title">
+          <div class="operations-connection-heading"><div><p class="operations-eyebrow">Parámetros del proceso</p><h2 id="settings-sim-title">Configuración de simulación</h2></div></div>
+          <p class="operations-help">Edita aquí los tiempos, vueltas y presiones que anteriormente se modificaban en <code>datos/simulacion_hmi.csv</code>. Los cambios se guardan en tu carpeta de datos persistente.</p>
+          <form id="settings-sim-form" class="connection-form">
+            <div><label for="sim-vueltas">Vueltas de emplaye</label><input id="sim-vueltas" name="vueltas" type="number" min="1" max="20" step="1" value="5" required></div>
+            <div><label for="sim-umbral-presion">Umbral de presión (SP)</label><input id="sim-umbral-presion" name="umbral_presion" type="number" min="100" max="3000" step="10" value="900" required></div>
+            <div><label for="sim-presion-simulada">Presión simulada</label><input id="sim-presion-simulada" name="presion_simulada" type="number" min="100" max="3000" step="10" value="950" required></div>
+            <div><label for="sim-entrada">Entrada IR1 (s)</label><input id="sim-entrada" name="entrada_ir1_s" type="number" min="0.1" max="30" step="0.1" value="1" required></div>
+            <div><label for="sim-centrado">Centrado IR2 (s)</label><input id="sim-centrado" name="centrado_ir2_s" type="number" min="0.1" max="30" step="0.1" value="2" required></div>
+            <div><label for="sim-presion-s">Presión SP (s)</label><input id="sim-presion-s" name="presion_sp_s" type="number" min="0.1" max="30" step="0.1" value="2" required></div>
+            <div><label for="sim-intervalo">Intervalo IR7 por vuelta (s)</label><input id="sim-intervalo" name="intervalo_ir7_s" type="number" min="0.1" max="10" step="0.1" value="1" required></div>
+            <div><label for="sim-bajada">Bajada IR2 (s)</label><input id="sim-bajada" name="bajada_ir2_s" type="number" min="0.1" max="30" step="0.1" value="2" required></div>
+            <div><label for="sim-salida">Salida IR6 (s)</label><input id="sim-salida" name="salida_ir6_s" type="number" min="0.1" max="30" step="0.1" value="2" required></div>
+            <div class="settings-form-actions">
+              <button type="submit" class="boton inicio">Guardar parámetros</button>
+              <button type="button" id="settings-sim-reset" class="boton secundario">Restaurar CSV por defecto</button>
+            </div>
+          </form>
+          <p id="settings-sim-status" class="operations-help" role="status" aria-live="polite"></p>
+        </section>
+      </section>
+      <section id="settings-view-vision" class="subview" role="tabpanel" aria-labelledby="settings-tab-vision" tabindex="0" hidden>
+        <section class="panel settings-category-panel" aria-labelledby="settings-vision-title">
+          <div class="operations-connection-heading"><div><p class="operations-eyebrow">Clasificación y modelos</p><h2 id="settings-vision-title">Visión IA y perfiles</h2></div></div>
+          <p class="operations-help">Selecciona el perfil de modelo entrenado que utilizará la webcam y ajusta el nivel mínimo de confianza para aceptar una clasificación.</p>
+          <form id="settings-vision-form" class="settings-vision-form">
+            <div>
+              <label for="settings-vision-profile">Perfil de modelo activo</label>
+              <select id="settings-vision-profile" name="active_profile"><option value="default">Modelo base (demo por defecto)</option></select>
+              <p id="settings-vision-categories" class="operations-help"></p>
+            </div>
+            <div>
+              <div class="settings-slider-header"><label for="settings-confidence">Nivel de confianza mínimo</label><strong id="settings-confidence-value">80 %</strong></div>
+              <input id="settings-confidence" name="confidence_threshold" type="range" min="0.50" max="0.99" step="0.01" value="0.80">
+            </div>
+            <div class="settings-form-actions">
+              <button type="submit" class="boton inicio">Aplicar configuración IA</button>
+            </div>
+          </form>
+          <p id="settings-vision-status" class="operations-help" role="status" aria-live="polite"></p>
+        </section>
+      </section>
+      <section id="settings-view-remote" class="subview" role="tabpanel" aria-labelledby="settings-tab-remote" tabindex="0" hidden>
+        <section class="panel settings-category-panel" aria-labelledby="settings-remote-title">
+          <div class="operations-connection-heading">
+            <div><p class="operations-eyebrow">Monitoreo desde celular</p><h2 id="settings-remote-title">Acceso remoto seguro (HTTPS)</h2></div>
+            <span id="settings-remote-badge" class="connection-badge" data-state="disconnected">Solo local (127.0.0.1)</span>
+          </div>
+          <p class="operations-help">El túnel utiliza Cloudflare Quick Tunnel (gratuito, sin cuenta ni tarjeta) protegido con un PIN de 6 dígitos por sesión. Por seguridad, solo se activa o detiene desde el icono de AutoPack junto al reloj de Windows.</p>
+          <div id="settings-remote-details" class="settings-remote-box" hidden>
+            <div><span>Enlace HTTPS activo</span><a id="settings-remote-url" href="#" target="_blank" rel="noopener"></a></div>
+            <div id="settings-remote-pin-wrap"><span>PIN de 6 dígitos (solo visible en esta PC)</span><strong id="settings-remote-pin" class="settings-pin-code">—</strong></div>
+            <div class="settings-form-actions">
+              <button type="button" id="settings-remote-copy" class="boton inicio">Copiar enlace y PIN</button>
+              <button type="button" id="settings-remote-refresh" class="boton secundario">Actualizar estado</button>
+            </div>
+          </div>
+          <div id="settings-remote-empty" class="settings-remote-empty">
+            <p class="operations-help">El acceso remoto está desactivado. Haz clic derecho en el icono de <strong>AutoPack</strong> en la bandeja del sistema y elige <strong>Acceso remoto (celular)…</strong> para generar un enlace HTTPS temporal con PIN.</p>
+          </div>
+          <p id="settings-remote-status" class="operations-help" role="status" aria-live="polite"></p>
+        </section>
+      </section>
+    </div>
   </section>
   <footer><span>Sin conexión al prototipo físico</span><details id="process-operating-help"><summary>Ayuda del proceso</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
   <section id="diagnostics-view" role="tabpanel" aria-labelledby="diagnostics-tab" tabindex="0" hidden>
@@ -520,4 +594,4 @@
       </section>
     </div>
   </section>
-</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/station-diagram.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script><script src="/walkthrough.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/station-diagram.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script><script src="/walkthrough.js"></script><script src="/settings.js"></script></body></html>

@@ -25,6 +25,15 @@ from autopack import experiments
 from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUEST
 from autopack.runtime import runtime_snapshot
 from autopack.paths import get_data_root
+from autopack.settings import (
+    VERSION_ID_RE,
+    list_vision_profiles,
+    load_settings,
+    save_settings,
+    settings_path,
+    simulation_defaults,
+    validate_simulation,
+)
 
 BASE = Path(__file__).resolve().parent
 
@@ -65,7 +74,13 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                    config_path=BASE / "datos/simulacion_hmi.csv",
                    boxes_path=BASE / "datos/cajas_simulacion.csv", calibration_base=None):
     data_root = Path(calibration_base) if calibration_base is not None else get_data_root()
-    sistema = SistemaHMI(carpeta_registros or data_root / "registros")
+    app_settings = load_settings(data_root, config_path)
+    sistema = SistemaHMI(
+        carpeta_registros or data_root / "registros",
+        data_root=data_root,
+        confidence_threshold=app_settings["vision"]["confidence_threshold"],
+        active_profile=app_settings["vision"]["active_profile"],
+    )
     diagnostics = Diagnostics(sistema.carpeta, config_path)
     experiment_slot = threading.Lock()
     calibracion = Calibracion(data_root)
@@ -554,6 +569,30 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     imagen = sistema.camara.imagen() if sistema.camara else None
                 self.responder(200 if imagen else 204, imagen or b"", "image/jpeg")
                 return
+            if ruta == "/api/settings":
+                with remote_lock:
+                    r_enabled = bool(remote_state["enabled"])
+                    r_host = remote_state["host"] if r_enabled else None
+                    r_pin = remote_state["pin"] if (r_enabled and access == "local") else None
+                with cerrojo:
+                    payload = {
+                        "simulation": dict(app_settings["simulation"]),
+                        "simulation_defaults": simulation_defaults(config_path),
+                        "vision": {
+                            "confidence_threshold": app_settings["vision"]["confidence_threshold"],
+                            "active_profile": app_settings["vision"]["active_profile"],
+                            "profiles": list_vision_profiles(data_root),
+                        },
+                        "remote": {
+                            "enabled": r_enabled,
+                            "host": r_host,
+                            "url": f"https://{r_host}" if r_host else None,
+                            "pin": r_pin,
+                            "can_manage": access == "local",
+                        },
+                    }
+                self.responder(200, payload)
+                return
             if ruta == "/api/estado":
                 with cerrojo:
                     estado = sistema.estado()
@@ -571,6 +610,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         "/diagnostics.js": ("diagnostics.js", "text/javascript"),
                         "/theme.js": ("theme.js", "text/javascript"),
                         "/themes.css": ("themes.css", "text/css"),
+                        "/settings.js": ("settings.js", "text/javascript"),
                         "/experiments.js": ("experiments.js", "text/javascript"),
                         "/navigation.js": ("navigation.js", "text/javascript"),
                         "/walkthrough.js": ("walkthrough.js", "text/javascript")}
@@ -697,6 +737,50 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     self.quality_request(self.path, datos)
                     return
                 with cerrojo:
+                    if self.path == "/api/settings/simulation":
+                        if sistema.activo:
+                            raise ValueError("Detén el ciclo antes de cambiar parámetros de simulación")
+                        defaults = simulation_defaults(config_path)
+                        if datos.get("reset") is True:
+                            app_settings["simulation"] = dict(defaults)
+                        else:
+                            app_settings["simulation"] = validate_simulation(datos, app_settings["simulation"])
+                        save_settings(data_root, app_settings)
+                        self.responder(200, {"simulation": dict(app_settings["simulation"])})
+                        return
+                    if self.path == "/api/settings/vision":
+                        if sistema.activo:
+                            raise ValueError("Detén el ciclo antes de cambiar la configuración de visión IA")
+                        if "confidence_threshold" in datos:
+                            raw_t = datos["confidence_threshold"]
+                            if isinstance(raw_t, bool):
+                                raise ValueError("El umbral de confianza debe ser numérico")
+                            threshold = round(float(raw_t), 2)
+                            if not 0.50 <= threshold <= 0.99:
+                                raise ValueError("El umbral de confianza debe estar entre 0.50 y 0.99")
+                            app_settings["vision"]["confidence_threshold"] = threshold
+                        if "active_profile" in datos:
+                            profile = str(datos["active_profile"]).strip()
+                            if profile != "default" and not VERSION_ID_RE.fullmatch(profile):
+                                raise ValueError("Perfil de modelo IA no válido")
+                            available_ids = {item["id"] for item in list_vision_profiles(data_root) if item["available"]}
+                            if profile not in available_ids:
+                                raise ValueError("El perfil de modelo seleccionado no está disponible")
+                            app_settings["vision"]["active_profile"] = profile
+                        save_settings(data_root, app_settings)
+                        sistema.confidence_threshold = app_settings["vision"]["confidence_threshold"]
+                        sistema.active_vision_profile = app_settings["vision"]["active_profile"]
+                        if sistema.usar_ia:
+                            sistema.configurar_ia(False)
+                            sistema.configurar_ia(True)
+                        self.responder(200, {
+                            "vision": {
+                                "confidence_threshold": app_settings["vision"]["confidence_threshold"],
+                                "active_profile": app_settings["vision"]["active_profile"],
+                                "profiles": list_vision_profiles(data_root),
+                            }
+                        })
+                        return
                     if self.path.startswith("/api/calibracion/"):
                         if sistema.activo:
                             raise ValueError("Detén el ciclo antes de calibrar")
@@ -710,6 +794,12 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         if accion == "aplicar":
                             sistema.configurar_ia(False)
                             destino.aplicar()
+                            if not es_calidad:
+                                active_ver = destino.estado().get("version_activa")
+                                if active_ver and VERSION_ID_RE.fullmatch(active_ver):
+                                    app_settings["vision"]["active_profile"] = active_ver
+                                    sistema.active_vision_profile = active_ver
+                                    save_settings(data_root, app_settings)
                         elif accion in acciones:
                             acciones[accion](datos)
                         else:
@@ -724,8 +814,10 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     elif self.path == "/api/iniciar":
                         sistema.iniciar(datos.get("cliente"), usar_ia=datos.get("ia"))
                     elif self.path == "/api/simular":
+                        override = app_settings["simulation"] if settings_path(data_root).is_file() else None
                         sistema.iniciar(datos.get("cliente"), config_path,
-                                        usar_ia=datos.get("ia"), ruta_cajas=boxes_path)
+                                        usar_ia=datos.get("ia"), ruta_cajas=boxes_path,
+                                        parametros_override=override)
                     elif self.path == "/api/vision":
                         sistema.configurar_ia(datos.get("ia"))
                     elif self.path == "/api/contacto":

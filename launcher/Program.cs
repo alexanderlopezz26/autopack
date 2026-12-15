@@ -1218,6 +1218,7 @@ internal sealed class RemoteTunnelHost : IDisposable
 
         var process = new Process { StartInfo = start };
         var urlFound = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Inspect(string? line)
         {
             if (string.IsNullOrWhiteSpace(line))
@@ -1225,6 +1226,8 @@ internal sealed class RemoteTunnelHost : IDisposable
             var match = TunnelUrlRegex.Match(line);
             if (match.Success)
                 urlFound.TrySetResult(match.Value);
+            if (line.Contains("Registered tunnel connection", StringComparison.OrdinalIgnoreCase))
+                registered.TrySetResult(true);
         }
         process.OutputDataReceived += (_, e) => Inspect(e.Data);
         process.ErrorDataReceived += (_, e) => Inspect(e.Data);
@@ -1244,7 +1247,28 @@ internal sealed class RemoteTunnelHost : IDisposable
         var host = new Uri(remoteUrl).Host;
         var pin = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
         ConfigureServer(localUrl, adminToken, enabled: true, host: host, pin: pin);
+
+        // Wait briefly for Cloudflare edge registration & DNS propagation before showing the link.
+        registered.Task.Wait(TimeSpan.FromSeconds(15));
+        WaitForPublicDnsReady(remoteUrl, TimeSpan.FromSeconds(25));
         return new RemoteTunnelHost(process, remoteUrl, host, pin);
+    }
+
+    private static void WaitForPublicDnsReady(string remoteUrl, TimeSpan maxWait)
+    {
+        var deadline = DateTime.UtcNow + maxWait;
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                using var response = client.GetAsync(remoteUrl + "/remote-login").GetAwaiter().GetResult();
+                if (response.StatusCode == HttpStatusCode.OK)
+                    return;
+            }
+            catch { }
+            Thread.Sleep(1500);
+        }
     }
 
     public void Stop(string? localUrl, string? adminToken)

@@ -13,6 +13,7 @@ from autopack.vision import VisionSimulada, CamaraIA, CATEGORIAS
 from autopack.quality import Inspection
 from autopack.inventario import Inventario
 from autopack.paths import APP_ROOT, get_data_root
+from autopack.settings import resolve_vision_model_dir
 from autopack.simulacion import SimulacionCSV, leer_cajas, leer_configuracion
 
 
@@ -32,10 +33,14 @@ class SistemaHMI:
     COLORES = ("rojo", "azul", "verde", "sin_etiqueta", "desconocido")
     HEARTBEAT_TIMEOUT = 5.0
 
-    def __init__(self, carpeta, reloj=time.monotonic, consola=False, fabrica_camara=CamaraIA):
+    def __init__(self, carpeta, reloj=time.monotonic, consola=False, fabrica_camara=CamaraIA, *,
+                 data_root=None, confidence_threshold=0.80, active_profile="default"):
         self.carpeta = Path(carpeta)
+        self.data_root = Path(data_root) if data_root is not None else get_data_root()
         self.consola = consola
         self.fabrica_camara = fabrica_camara
+        self.confidence_threshold = float(confidence_threshold)
+        self.active_vision_profile = active_profile or "default"
         self.camara = None
         self.usar_ia = False
         self.esperando_retiro = False
@@ -82,13 +87,16 @@ class SistemaHMI:
             self.sensores[nombre].actualizar(100 if self.valores[nombre] else 3000)
         self.sensores["SP"].actualizar(self.presion)
 
-    def iniciar(self, cliente, ruta_csv=None, usar_ia=None, ruta_registro=None, *, ruta_cajas=None):
+    def iniciar(self, cliente, ruta_csv=None, usar_ia=None, ruta_registro=None, *, ruta_cajas=None, parametros_override=None):
         if self.activo or self.emergencia or self.control is not None:
             raise ValueError("Restablece el sistema antes de iniciar otro ciclo")
         if not isinstance(cliente, str) or not 1 <= len(cliente) <= 100:
             raise ValueError("Identificador de pantalla inválido")
         # Reviso el CSV completo antes de arrancar.
-        parametros = leer_configuracion(ruta_csv) if ruta_csv else None
+        if parametros_override is not None:
+            parametros = dict(parametros_override)
+        else:
+            parametros = leer_configuracion(ruta_csv) if ruta_csv else None
         elegida = bool(parametros["usar_ia"]) if parametros else self.usar_ia
         if usar_ia is not None:
             if type(usar_ia) is not bool:
@@ -165,11 +173,17 @@ class SistemaHMI:
             self.camara = None
         self.usar_ia = False
         if activar:
-            modelo = get_data_root() / "modelos" / "cajas"
-            fallback = APP_ROOT / "modelos" / "cajas"
-            if not (modelo / "labels.txt").is_file() and (fallback / "labels.txt").is_file():
-                modelo = fallback
-            self.camara = self.fabrica_camara(modelo)
+            modelo, use_active = resolve_vision_model_dir(
+                self.data_root, self.active_vision_profile, app_root=APP_ROOT
+            )
+            if self.fabrica_camara is CamaraIA:
+                self.camara = CamaraIA(
+                    modelo,
+                    confidence_threshold=self.confidence_threshold,
+                    use_active=use_active,
+                )
+            else:
+                self.camara = self.fabrica_camara(modelo)
             self.usar_ia = True
 
     def nueva_caja(self, tiempo):

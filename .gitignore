@@ -48,7 +48,11 @@ htmlcov/
 *.log
 /registros/
 /calibracion/
-/modelos/
+/modelos/*
+!/modelos/cajas/
+/modelos/cajas/*
+!/modelos/cajas/keras_model.h5
+!/modelos/cajas/labels.txt
 /datasets/
 /CONTEXTO_PORTAFOLIO_Y_AUTOPACK.md
 /AUTOPACK_CODEX_MASTER_PROMPT.md
