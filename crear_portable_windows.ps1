@@ -43,6 +43,19 @@ function Invoke-WindowsApp {
     }
 }
 
+function Invoke-DownloadFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Url,
+        [Parameter(Mandatory = $true)][string]$Destination
+    )
+    $curl = Get-Command "curl.exe" -ErrorAction SilentlyContinue
+    if ($curl) {
+        & $curl.Source -fSL --retry 5 --retry-all-errors --retry-delay 2 --speed-limit 10000 --speed-time 30 -o $Destination $Url
+        if ($LASTEXITCODE -eq 0) { return }
+    }
+    Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+}
+
 function Get-VerifiedDownload {
     param(
         [Parameter(Mandatory = $true)][string]$Url,
@@ -50,7 +63,7 @@ function Get-VerifiedDownload {
         [Parameter(Mandatory = $true)][string]$ExpectedSha256
     )
     Write-Host ("Descargando y verificando {0}..." -f [IO.Path]::GetFileName($Destination)) -ForegroundColor Cyan
-    Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+    Invoke-DownloadFile -Url $Url -Destination $Destination
     $actual = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actual -ne $ExpectedSha256) {
         Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
@@ -226,7 +239,7 @@ try {
     Invoke-WindowsApp -FilePath $launcherExe -ArgumentList @("--self-test") -Description "Autoprueba del lanzador compilado"
 
     Write-Host "Preparando runtime oficial de Microsoft Visual C++ (solo se ejecuta si se necesita)..." -ForegroundColor Cyan
-    Invoke-WebRequest -Uri $vcRedistUrl -OutFile $vcRedist -UseBasicParsing
+    Invoke-DownloadFile -Url $vcRedistUrl -Destination $vcRedist
     $signature = Get-AuthenticodeSignature -LiteralPath $vcRedist
     if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "CN=Microsoft Corporation") {
         throw "El redistribuible de Visual C++ no tiene una firma válida de Microsoft."
