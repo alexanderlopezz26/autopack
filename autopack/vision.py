@@ -8,6 +8,46 @@ CATEGORIAS = {"rojo": "medicamentos en caja", "azul": "ampolletas",
               "verde": "soluciones", "sin_etiqueta": "caja sin etiqueta"}
 
 
+def load_keras_model(path):
+    """Load Keras H5 models exported from Keras 2 / Teachable Machine under Keras 3."""
+    import tensorflow as tf
+
+    class _CompatDepthwiseConv2D(tf.keras.layers.DepthwiseConv2D):
+        def __init__(self, *args, groups=1, **kwargs):
+            super().__init__(*args, **kwargs)
+
+    custom_objects = {"DepthwiseConv2D": _CompatDepthwiseConv2D}
+    try:
+        return tf.keras.models.load_model(path, compile=False, custom_objects=custom_objects)
+    except ValueError as error:
+        if "named input(s)" not in str(error):
+            raise
+        import h5py
+        from keras.src.legacy.saving import legacy_h5_format, saving_utils
+
+        with h5py.File(path, "r") as handle:
+            cfg = json.loads(handle.attrs["model_config"])
+            layers = [item for item in cfg["config"]["layers"] if item.get("class_name") != "InputLayer"]
+            if len(layers) != 2:
+                raise
+            submodels = []
+            for sub_cfg in layers:
+                sub_layers = [item for item in sub_cfg["config"]["layers"] if item.get("class_name") != "InputLayer"]
+                input_layer = next((item for item in sub_cfg["config"]["layers"] if item.get("class_name") == "InputLayer"), None)
+                shape = tuple(input_layer["config"]["batch_input_shape"][1:]) if input_layer else (1280,)
+                inp = tf.keras.Input(shape=shape)
+                x = inp
+                for layer_cfg in sub_layers:
+                    layer = saving_utils.model_from_config(layer_cfg, custom_objects=custom_objects)
+                    x = layer(x)
+                    if isinstance(x, (list, tuple)):
+                        x = x[0]
+                submodels.append(tf.keras.Model(inp, x, name=sub_cfg["config"]["name"]))
+            model = tf.keras.Sequential([tf.keras.Input(shape=(224, 224, 3)), *submodels], name=cfg["config"]["name"])
+            legacy_h5_format.load_weights_from_hdf5_group(handle["model_weights"], model)
+            return model
+
+
 class VisionSimulada:
     def clasificar(self, muestra):
         return muestra["etiqueta_demo"], "clasificación recibida por el controlador"
@@ -46,7 +86,7 @@ class ModeloCajas:
         if len(nombres) < 2 or len(set(nombres)) != len(nombres) or set(nombres) != set(equivalencias):
             raise ValueError("Las etiquetas no coinciden con las categorías del modelo")
         self.etiquetas = [equivalencias[nombre] for nombre in nombres]
-        self.modelo = tf.keras.models.load_model(carpeta / "keras_model.h5", compile=False)
+        self.modelo = load_keras_model(carpeta / "keras_model.h5")
         if self.modelo.input_shape[1:] != (224, 224, 3) or self.modelo.output_shape[-1] != len(nombres):
             raise ValueError("La entrada o el número de salidas del modelo no coincide con las etiquetas")
         if categorias:

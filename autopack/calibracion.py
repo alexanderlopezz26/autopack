@@ -150,10 +150,11 @@ class Calibracion:
             import numpy as np
             import tensorflow as tf
             from PIL import Image, ImageOps
+            from autopack.vision import load_keras_model
             base_model_path = self.base / "modelos/cajas/keras_model.h5"
             if not base_model_path.is_file() and (APP_ROOT / "modelos/cajas/keras_model.h5").is_file():
                 base_model_path = APP_ROOT / "modelos/cajas/keras_model.h5"
-            original = tf.keras.models.load_model(base_model_path, compile=False)
+            original = load_keras_model(base_model_path)
             base = original.layers[0]
             if base.output_shape[-1] != 1280:
                 raise ValueError("La base local no corresponde al extractor esperado de MobileNetV2")

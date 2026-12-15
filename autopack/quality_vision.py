@@ -40,7 +40,8 @@ class QualityModel:
             raise ValueError("El clasificador debe incluir Conforme y etiquetas consistentes")
         self.labels = labels
         self.version = self.version_directory.name
-        self.model = tf.keras.models.load_model(self.version_directory / "keras_model.h5", compile=False)
+        from autopack.vision import load_keras_model
+        self.model = load_keras_model(self.version_directory / "keras_model.h5")
         if self.model.input_shape[1:] != (224, 224, 3) or self.model.output_shape[-1] != len(labels):
             raise ValueError("La entrada o las clases del modelo no coinciden con su manifiesto")
 
