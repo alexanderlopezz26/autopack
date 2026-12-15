@@ -85,6 +85,8 @@ Para un hostname estable, un túnel nombrado requiere una cuenta Cloudflare y un
 
 AutoPack todavía no inicia Cloudflare Tunnel ni publica la HMI. Antes de habilitarlo habrá que integrar autenticación de extremo a extremo, validación de Host/Origin apropiada para proxy, política de acceso, controles CSRF y un apagado seguro del túnel. El modo local seguirá siendo el predeterminado. La conexión no debe exponerse directamente con la validación local actual.
 
+Para una etapa futura con despliegue remoto permanente (fuera del alcance actual, sin desplegar nada todavía), las opciones gratuitas más viables dependen del rol del servidor: servicios PaaS con capa gratuita como Render o Koyeb (con suspensión por inactividad y límites de memoria incompatibles con TensorFlow pesado), o un túnel desde el equipo local cuando el cómputo de visión/hardware debe permanecer en sitio. En ningún caso debe exponerse PostgreSQL local a Internet ni desplegarse un backend remoto sin autenticación previa.
+
 ## Crear el portable en el equipo de desarrollo
 
 Requisitos del equipo de construcción:

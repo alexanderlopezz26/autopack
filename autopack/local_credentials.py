@@ -11,7 +11,11 @@ from pathlib import Path
 from autopack.paths import get_local_data_root
 
 
-CONFIG_PATH = get_local_data_root() / "postgres-connection.dpapi"
+def _default_config_path() -> Path:
+    return get_local_data_root() / "postgres-connection.dpapi"
+
+
+CONFIG_PATH = _default_config_path()
 
 
 class _DataBlob(ctypes.Structure):
@@ -121,8 +125,9 @@ def _decode_connections(payload: bytes | None) -> list[dict[str, str]]:
             and isinstance(item.get("dsn"), str)]
 
 
-def save_dsn(dsn: str, path: Path = CONFIG_PATH, preserve_id: str | None = None) -> None:
-    connections = _decode_connections(_read_protected(path))
+def save_dsn(dsn: str, path: Path | None = None, preserve_id: str | None = None) -> None:
+    target = path if path is not None else _default_config_path()
+    connections = _decode_connections(_read_protected(target))
     previous = next((item for item in connections if item["dsn"] == dsn), None)
     record = {"id": previous["id"] if previous else uuid4().hex,
               "dsn": dsn, **_connection_metadata(dsn)}
@@ -135,33 +140,37 @@ def save_dsn(dsn: str, path: Path = CONFIG_PATH, preserve_id: str | None = None)
         connections = [record, *remaining][:5]
     payload = json.dumps({"version": 1, "connections": connections}, ensure_ascii=False,
                          separators=(",", ":")).encode("utf-8")
-    _write_protected(payload, path)
+    _write_protected(payload, target)
 
 
-def load_dsn(path: Path = CONFIG_PATH) -> str | None:
-    connections = _decode_connections(_read_protected(path))
+def load_dsn(path: Path | None = None) -> str | None:
+    target = path if path is not None else _default_config_path()
+    connections = _decode_connections(_read_protected(target))
     return connections[0]["dsn"] if connections else None
 
 
-def list_connections(path: Path = CONFIG_PATH) -> list[dict[str, str]]:
+def list_connections(path: Path | None = None) -> list[dict[str, str]]:
+    target = path if path is not None else _default_config_path()
     return [{key: value for key, value in item.items() if key != "dsn"}
-            for item in _decode_connections(_read_protected(path))]
+            for item in _decode_connections(_read_protected(target))]
 
 
-def load_connection(connection_id: str, path: Path = CONFIG_PATH) -> str | None:
-    return next((item["dsn"] for item in _decode_connections(_read_protected(path))
+def load_connection(connection_id: str, path: Path | None = None) -> str | None:
+    target = path if path is not None else _default_config_path()
+    return next((item["dsn"] for item in _decode_connections(_read_protected(target))
                  if item["id"] == connection_id), None)
 
 
-def forget_dsn(path: Path = CONFIG_PATH, connection_id: str | None = None) -> None:
+def forget_dsn(path: Path | None = None, connection_id: str | None = None) -> None:
+    target = path if path is not None else _default_config_path()
     if connection_id is None:
-        path.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
         return
-    connections = [item for item in _decode_connections(_read_protected(path))
+    connections = [item for item in _decode_connections(_read_protected(target))
                    if item["id"] != connection_id]
     if not connections:
-        path.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
         return
     payload = json.dumps({"version": 1, "connections": connections}, ensure_ascii=False,
                          separators=(",", ":")).encode("utf-8")
-    _write_protected(payload, path)
+    _write_protected(payload, target)

@@ -89,3 +89,26 @@ def test_unreadable_dpapi_blob_is_quarantined_without_deleting_the_ciphertext(tm
     assert not path.exists()
     assert backup.name.startswith("postgres-connection.dpapi.unreadable-")
     assert backup.read_bytes() == ciphertext
+
+
+def test_local_credentials_resolve_data_root_dynamically_without_reload(monkeypatch, tmp_path):
+    import autopack.local_credentials as credentials
+
+    first = tmp_path / "first-data"
+    second = tmp_path / "second-data"
+    monkeypatch.setenv("AUTOPACK_DATA_DIR", str(first))
+    assert credentials._default_config_path() == first / "postgres-connection.dpapi"
+    assert credentials.load_dsn() is None
+
+    monkeypatch.setenv("AUTOPACK_DATA_DIR", str(second))
+    assert credentials._default_config_path() == second / "postgres-connection.dpapi"
+    assert credentials.load_dsn() is None
+
+
+def test_launcher_does_not_leak_secrets_in_command_line_or_smoke_diagnostics():
+    launcher = (paths.APP_ROOT / "launcher" / "Program.cs").read_text(encoding="utf-8")
+
+    assert 'start.Environment.Remove(name);' in launcher
+    assert 'start.Environment["AUTOPACK_SHUTDOWN_TOKEN"] = token;' in launcher
+    assert 'WriteDiagnostic("TOKEN' not in launcher
+    assert '--shutdown-token' not in launcher

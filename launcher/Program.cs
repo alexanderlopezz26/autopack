@@ -36,17 +36,13 @@ internal static class Program
 
         if (args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
         {
-            var dataArgument = Array.IndexOf(args, "--data-dir");
-            var dataRoot = dataArgument >= 0 && dataArgument + 1 < args.Length
-                ? args[dataArgument + 1]
-                : Environment.GetEnvironmentVariable("AUTOPACK_DATA_DIR");
+            var dataRoot = FindArgumentValue(args, "--data-dir")
+                ?? Environment.GetEnvironmentVariable("AUTOPACK_DATA_DIR");
             if (string.IsNullOrWhiteSpace(dataRoot))
                 dataRoot = Path.Combine(Path.GetTempPath(), "AutoPack-Smoke-" + Guid.NewGuid().ToString("N"));
 
-            var logArgument = Array.IndexOf(args, "--smoke-log");
-            var diagnosticPath = logArgument >= 0 && logArgument + 1 < args.Length
-                ? args[logArgument + 1]
-                : Path.Combine(Path.GetTempPath(), "AutoPack-smoke-test.log");
+            var diagnosticPath = FindArgumentValue(args, "--smoke-log")
+                ?? Path.Combine(Path.GetTempPath(), "AutoPack-smoke-test.log");
             return ServerHost.SmokeTest(portableRoot, dataRoot, diagnosticPath);
         }
 
@@ -65,6 +61,12 @@ internal static class Program
 
         Application.Run(new TrayApplicationContext(portableRoot, settings));
         return 0;
+    }
+
+    private static string? FindArgumentValue(string[] args, string flag)
+    {
+        var index = Array.FindIndex(args, item => string.Equals(item, flag, StringComparison.OrdinalIgnoreCase));
+        return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
     }
 }
 
@@ -347,15 +349,14 @@ internal static class LegacyDataMigration
             CopyDirectoryIfPresent(Path.Combine(legacyRoot, name), Path.Combine(destination, name));
 
         var local = Path.Combine(legacyRoot, ".autopack-local");
-        if (!Directory.Exists(local))
-            return;
+        var localSource = Directory.Exists(local) ? local : legacyRoot;
 
-        var protectedDsn = Path.Combine(local, "postgres-connection.dpapi");
+        var protectedDsn = Path.Combine(localSource, "postgres-connection.dpapi");
         var targetDsn = Path.Combine(destination, "postgres-connection.dpapi");
         CopyFileIfMissing(protectedDsn, targetDsn);
 
         foreach (var name in new[] { "mqtt", "demo-images" })
-            CopyDirectoryIfPresent(Path.Combine(local, name), Path.Combine(destination, name));
+            CopyDirectoryIfPresent(Path.Combine(localSource, name), Path.Combine(destination, name));
     }
 
     private static void CopyDirectoryIfPresent(string source, string destination)
@@ -588,6 +589,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application", "msedge.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", "chrome.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Google", "Chrome", "Application", "chrome.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "Application", "chrome.exe")
         };
         return candidates.FirstOrDefault(File.Exists);
@@ -820,7 +823,11 @@ internal static class ServerHost
             }
         }
         process.OutputDataReceived += (_, e) => WriteLog(e.Data);
-        process.ErrorDataReceived += (_, e) => WriteLog("ERR " + e.Data);
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is not null)
+                WriteLog("ERR " + e.Data);
+        };
         if (!process.Start())
             throw new InvalidOperationException("Windows no pudo iniciar el servicio de AutoPack.");
         process.BeginOutputReadLine();
@@ -847,10 +854,11 @@ internal static class ServerHost
         throw new TimeoutException("La HMI no respondió en 30 segundos. Revisa el registro:\n" + logPath);
     }
 
-    public static void Stop(Process process, string? url, string? token)
+    public static int? Stop(Process process, string? url, string? token)
     {
         if (process.HasExited)
-            return;
+            return null;
+        int? shutdownStatus = null;
         if (!string.IsNullOrWhiteSpace(url) && !string.IsNullOrWhiteSpace(token))
         {
             var rootUrl = url.Split("/?")[0];
@@ -858,7 +866,8 @@ internal static class ServerHost
             {
                 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
                 using var content = new StringContent(JsonSerializer.Serialize(new { token }), Encoding.UTF8, "application/json");
-                client.PostAsync(rootUrl + "/api/shutdown", content).GetAwaiter().GetResult();
+                using var response = client.PostAsync(rootUrl + "/api/shutdown", content).GetAwaiter().GetResult();
+                shutdownStatus = (int)response.StatusCode;
             }
             catch
             {
@@ -871,25 +880,37 @@ internal static class ServerHost
             try { process.Kill(true); } catch { }
             process.WaitForExit(3000);
         }
+        return shutdownStatus;
     }
 
     public static int SmokeTest(string root, string dataRoot, string diagnosticPath)
     {
         var effectiveDataRoot = Path.GetFullPath(dataRoot);
+        var fullDiagnosticPath = Path.GetFullPath(diagnosticPath);
         var recordsDirectory = Path.Combine(effectiveDataRoot, "registros");
         void WriteDiagnostic(string message)
         {
+            Console.Error.WriteLine(message);
             try
             {
-                File.AppendAllText(diagnosticPath, message + Environment.NewLine);
+                var diagnosticDir = Path.GetDirectoryName(fullDiagnosticPath);
+                if (!string.IsNullOrEmpty(diagnosticDir))
+                    Directory.CreateDirectory(diagnosticDir);
+                File.AppendAllText(fullDiagnosticPath, message + Environment.NewLine, Encoding.UTF8);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("DIAGNOSTIC_WRITE_ERROR=" + ex.Message);
+            }
         }
 
         try
         {
-            if (File.Exists(diagnosticPath))
-                File.Delete(diagnosticPath);
+            var diagnosticDir = Path.GetDirectoryName(fullDiagnosticPath);
+            if (!string.IsNullOrEmpty(diagnosticDir))
+                Directory.CreateDirectory(diagnosticDir);
+            if (File.Exists(fullDiagnosticPath))
+                File.Delete(fullDiagnosticPath);
             Directory.CreateDirectory(effectiveDataRoot);
             foreach (var folder in new[] { "logs", "registros", "modelos", "calibracion", "mqtt" })
                 Directory.CreateDirectory(Path.Combine(effectiveDataRoot, folder));
@@ -903,15 +924,27 @@ internal static class ServerHost
                 return 10;
             }
 
-            var process = Start(root, effectiveDataRoot, out _, out var token, out var url);
+            var process = Start(root, effectiveDataRoot, out var port, out var token, out var url);
             using (process)
             {
+                WriteDiagnostic("LISTEN_URL=" + url);
+                WriteDiagnostic("SERVER_PID=" + process.Id);
+                using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) })
+                using (var response = client.GetAsync($"http://127.0.0.1:{port}/").GetAwaiter().GetResult())
+                {
+                    WriteDiagnostic("HTTP_STATUS=" + (int)response.StatusCode);
+                    if (response.StatusCode != HttpStatusCode.OK)
+                        return 14;
+                }
                 WriteDiagnostic("RECORDS_AFTER_START=" + Directory.Exists(recordsDirectory));
-                Stop(process, url, token);
+                var shutdownStatus = Stop(process, url, token);
+                WriteDiagnostic("SHUTDOWN_HTTP_STATUS=" + (shutdownStatus?.ToString() ?? "NONE"));
                 WriteDiagnostic("SERVER_EXITED=" + process.HasExited + "; EXIT_CODE=" + process.ExitCode);
                 WriteDiagnostic("RECORDS_AFTER_STOP=" + Directory.Exists(recordsDirectory));
                 if (!Directory.Exists(recordsDirectory))
                     return 13;
+                if (shutdownStatus != (int)HttpStatusCode.OK)
+                    return 15;
                 return process.HasExited && process.ExitCode == 0 ? 0 : 11;
             }
         }
@@ -919,10 +952,6 @@ internal static class ServerHost
         {
             WriteDiagnostic("SMOKE_EXCEPTION=" + ex);
             return 12;
-        }
-        finally
-        {
-            // The CI caller owns and removes its data directory.
         }
     }
 

@@ -139,27 +139,38 @@ jobs:
           & $python -m pip check
           if ($LASTEXITCODE -ne 0) { throw "pip check falló en el runtime embebido." }
 
-          & (Join-Path $package "AutoPack.exe") --self-test
-          if ($LASTEXITCODE -ne 0) {
+          function Invoke-WindowsApp {
+            param([string]$FilePath, [string[]]$ArgumentList)
+            $psi = [System.Diagnostics.ProcessStartInfo]::new($FilePath)
+            $psi.UseShellExecute = $false
+            foreach ($arg in $ArgumentList) { $null = $psi.ArgumentList.Add($arg) }
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            $proc.WaitForExit()
+            return $proc.ExitCode
+          }
+
+          $launcher = Join-Path $package "AutoPack.exe"
+          $selfExit = Invoke-WindowsApp -FilePath $launcher -ArgumentList @("--self-test")
+          if ($selfExit -ne 0) {
             $diagnostic = Join-Path $env:TEMP "AutoPack-self-test.log"
             if (Test-Path -LiteralPath $diagnostic) { Get-Content -LiteralPath $diagnostic | ForEach-Object { Write-Host $_ } }
-            throw "La autoprueba de dependencias del portable falló."
+            throw "La autoprueba de dependencias del portable falló (código $selfExit)."
           }
-          if ($LASTEXITCODE -ne 0) { throw "La autoprueba de dependencias del portable falló." }
 
           $smokeLog = Join-Path $data "smoke-test.log"
-          & (Join-Path $package "AutoPack.exe") --smoke-test --data-dir $data --smoke-log $smokeLog
-          $smokeExit = $LASTEXITCODE
+          $smokeExit = Invoke-WindowsApp -FilePath $launcher -ArgumentList @("--smoke-test", "--data-dir", $data, "--smoke-log", $smokeLog)
           if (Test-Path -LiteralPath $smokeLog) {
-            Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ }
+            $smokeLines = @(Get-Content -LiteralPath $smokeLog)
+            $smokeLines | ForEach-Object { Write-Host $_ }
           } else {
             Write-Host "No se encontró el registro de diagnóstico en: $smokeLog"
+            $smokeLines = @()
           }
           if ($smokeExit -ne 0) {
             throw "El lanzador no pudo iniciar la HMI y detener su proceso controladamente (código $smokeExit)."
           }
 
-          $reportedDataRoot = Get-Content -LiteralPath $smokeLog |
+          $reportedDataRoot = $smokeLines |
             Where-Object { $_ -like "DATA_ROOT=*" } |
             Select-Object -First 1
           if (-not $reportedDataRoot) { throw "El smoke test no informó su directorio de datos." }
@@ -167,6 +178,22 @@ jobs:
           $expectedPath = [IO.Path]::GetFullPath($data).TrimEnd("\\")
           if (-not [string]::Equals($reportedPath, $expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
             throw "El portable utilizó '$reportedPath' pero CI esperaba '$expectedPath'."
+          }
+          if (-not ($smokeLines -contains "HTTP_STATUS=200")) {
+            throw "El smoke test no confirmó respuesta HTTP 200."
+          }
+          if (-not ($smokeLines | Where-Object { $_ -like "LISTEN_URL=http://127.0.0.1:*" })) {
+            throw "El servidor no confirmó escucha exclusiva en loopback 127.0.0.1."
+          }
+          if (-not ($smokeLines -contains "SHUTDOWN_HTTP_STATUS=200")) {
+            throw "El servidor no confirmó cierre autorizado mediante /api/shutdown."
+          }
+          $pidLine = $smokeLines | Where-Object { $_ -like "SERVER_PID=*" } | Select-Object -First 1
+          if ($pidLine) {
+            $serverPid = [int]$pidLine.Substring("SERVER_PID=".Length)
+            if (Get-Process -Id $serverPid -ErrorAction SilentlyContinue) {
+              throw "El proceso servidor Python ($serverPid) siguió activo tras el cierre."
+            }
           }
           if (-not (Test-Path -LiteralPath (Join-Path $data "registros"))) {
             throw "El portable no creó el directorio persistente de registros esperado."

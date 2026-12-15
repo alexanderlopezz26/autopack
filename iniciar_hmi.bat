@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 set "AUTOPACK_PY=%~dp0.venv-core\Scripts\python.exe"
 if not exist "%AUTOPACK_PY%" (
-  echo AutoPack no esta instalado. Ejecuta AutoPack-Setup-x64.exe o crea .venv-core para desarrollo. 1>&2
+  echo AutoPack no encontro .venv-core. Usa AutoPack-portable-x64.zip (AutoPack.exe) o crea .venv-core para desarrollo. 1>&2
   pause
   exit /b 1
 )

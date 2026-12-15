@@ -18,12 +18,12 @@ BASE = Path(__file__).resolve().parent
 
 def main(ruta_configuracion=BASE / "datos/simulacion_hmi.csv",
          ruta_cajas=BASE / "datos/cajas_simulacion.csv",
-         carpeta_registros=get_data_root() / "registros"):
+         carpeta_registros=None):
     registro = controlador = None
     try:
         parametros = leer_configuracion(Path(ruta_configuracion))
         cajas = leer_cajas(Path(ruta_cajas))
-        carpeta = Path(carpeta_registros)
+        carpeta = Path(carpeta_registros) if carpeta_registros is not None else get_data_root() / "registros"
         registro = Registro(carpeta / "ultima_ejecucion.csv")
         inventario = Inventario(carpeta / "inventario.csv")
         print(f"AutoPack | Lote: {len(cajas)} cajas | sin webcam ni hardware")

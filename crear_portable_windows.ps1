@@ -1,6 +1,7 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot "dist")
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot "dist"),
+    [string]$PythonPath = ""
 )
 
 Set-StrictMode -Version Latest
@@ -23,6 +24,22 @@ function Invoke-Checked {
     $code = $LASTEXITCODE
     if ($code -ne 0) {
         throw ("{0} terminó con código {1}." -f $Description, $code)
+    }
+}
+
+function Invoke-WindowsApp {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [Parameter(Mandatory = $true)][string[]]$ArgumentList,
+        [Parameter(Mandatory = $true)][string]$Description
+    )
+    $psi = [System.Diagnostics.ProcessStartInfo]::new($FilePath)
+    $psi.UseShellExecute = $false
+    foreach ($arg in $ArgumentList) { $null = $psi.ArgumentList.Add($arg) }
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $proc.WaitForExit()
+    if ($proc.ExitCode -ne 0) {
+        throw ("{0} terminó con código {1}." -f $Description, $proc.ExitCode)
     }
 }
 
@@ -69,9 +86,19 @@ foreach ($line in $treeLines) {
     }
 }
 
-$pythonCommand = Get-Command "python.exe" -ErrorAction SilentlyContinue
-if (-not $pythonCommand) { throw "Se necesita Python x64 3.10 o posterior con pip en el equipo de construcción." }
-$buildPython = $pythonCommand.Source
+if (-not [string]::IsNullOrWhiteSpace($PythonPath)) {
+    $buildPython = $PythonPath
+} else {
+    $pythonCandidates = @(Get-Command "python.exe" -All -ErrorAction SilentlyContinue |
+        Where-Object { $_.Source -notlike "*\WindowsApps\*" })
+    if ($pythonCandidates.Count -gt 0) {
+        $buildPython = $pythonCandidates[0].Source
+    } else {
+        $pythonCommand = Get-Command "python.exe" -ErrorAction SilentlyContinue
+        if (-not $pythonCommand) { throw "Se necesita Python x64 3.10 o posterior con pip en el equipo de construcción." }
+        $buildPython = $pythonCommand.Source
+    }
+}
 $buildVersion = (& $buildPython -I -c "import sys; print('.'.join(map(str, sys.version_info[:3])))").Trim()
 if ($LASTEXITCODE -ne 0 -or $buildVersion -notmatch '^3\.(10|11|12|13|14|15)\.') {
     throw ("Se requiere Python 3.10+ x64 para preparar el portable. Se detectó {0}." -f $buildVersion)
@@ -196,7 +223,7 @@ try {
     if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf)) {
         throw "No se generó AutoPack.exe."
     }
-    Invoke-Checked -FilePath $launcherExe -ArgumentList @("--self-test") -Description "Autoprueba del lanzador compilado"
+    Invoke-WindowsApp -FilePath $launcherExe -ArgumentList @("--self-test") -Description "Autoprueba del lanzador compilado"
 
     Write-Host "Preparando runtime oficial de Microsoft Visual C++ (solo se ejecuta si se necesita)..." -ForegroundColor Cyan
     Invoke-WebRequest -Uri $vcRedistUrl -OutFile $vcRedist -UseBasicParsing

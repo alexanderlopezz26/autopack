@@ -61,9 +61,11 @@ def test_persistent_data_is_outside_the_portable_application_and_legacy_import_i
     assert "registros" in launcher and "modelos" in launcher and "calibracion" in launcher
     assert "File.Copy(source, temporary, false)" in launcher
     assert "File.Move(temporary, destination, false)" in launcher
-    assert 'Array.IndexOf(args, "--data-dir")' in launcher
+    assert 'FindArgumentValue(args, "--data-dir")' in launcher
     assert "AutoPack-smoke-test.log" in launcher
-    assert 'Array.IndexOf(args, "--smoke-log")' in launcher
+    assert 'FindArgumentValue(args, "--smoke-log")' in launcher
+    assert "HTTP_STATUS=" in launcher
+    assert "SHUTDOWN_HTTP_STATUS=" in launcher
     assert "Directory.Delete" not in launcher
     assert "Uninstall.exe" not in launcher
 
@@ -74,14 +76,20 @@ def test_legacy_nsis_installer_is_removed_from_source_and_ci():
     assert not (ROOT / "docs" / "windows-installation.md").exists()
 
     workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
+    builder = (ROOT / "crear_portable_windows.ps1").read_text(encoding="utf-8")
     assert "windows-portable" in workflow
     assert "setup-dotnet@" in workflow
+    assert "Invoke-WindowsApp" in workflow
+    assert "Invoke-WindowsApp" in builder
     assert "--self-test" in workflow
     assert "--smoke-test" in workflow
-    assert "--data-dir $data --smoke-log $smokeLog" in workflow
+    assert '"--data-dir", $data, "--smoke-log", $smokeLog' in workflow
     assert "DATA_ROOT=" in workflow
-    assert "--data-dir $data" in workflow
+    assert "HTTP_STATUS=200" in workflow
+    assert "SHUTDOWN_HTTP_STATUS=200" in workflow
     assert "AutoPack-Setup-x64.exe" not in workflow
+    assert "AutoPack-Setup-x64.exe" not in (ROOT / "iniciar_hmi.bat").read_text(encoding="utf-8")
+    assert "AutoPack-Setup-x64.exe" not in (ROOT / "python_autopack.bat").read_text(encoding="utf-8")
     assert "nsis-dev/setup-nsis@" not in workflow
     assert "upload-artifact@" not in workflow
 
