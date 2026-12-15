@@ -176,6 +176,18 @@ try {
         }
     }
 
+    # Include the local default box classification model (kept outside Git) when present on the build machine.
+    $localModelDir = Join-Path $repositoryRoot "modelos\cajas"
+    $localH5 = Join-Path $localModelDir "keras_model.h5"
+    $localLabels = Join-Path $localModelDir "labels.txt"
+    if ((Test-Path -LiteralPath $localH5 -PathType Leaf) -and (Test-Path -LiteralPath $localLabels -PathType Leaf)) {
+        $bundledModelDir = Join-Path $appRoot "modelos\cajas"
+        New-Item -ItemType Directory -Path $bundledModelDir -Force | Out-Null
+        Copy-Item -LiteralPath $localH5 -Destination (Join-Path $bundledModelDir "keras_model.h5") -Force
+        Copy-Item -LiteralPath $localLabels -Destination (Join-Path $bundledModelDir "labels.txt") -Force
+        Write-Host "Modelo de visión por defecto incluido en app\modelos\cajas\." -ForegroundColor Cyan
+    }
+
     Get-VerifiedDownload -Url $embedUrl -Destination $embedPackage -ExpectedSha256 $embedSha256
     Expand-Archive -LiteralPath $embedPackage -DestinationPath $runtimeRoot -Force
 

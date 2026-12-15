@@ -13,8 +13,11 @@ def test_portable_launcher_is_self_contained_and_does_not_install_system_service
     assert "<TargetFramework>net10.0-windows</TargetFramework>" in project
     assert "<SelfContained>true</SelfContained>" in project
     assert "<PublishSingleFile>true</PublishSingleFile>" in project
+    assert "<ApplicationIcon>AutoPack.ico</ApplicationIcon>" in project
+    assert (ROOT / "launcher" / "AutoPack.ico").is_file()
     assert 'requestedExecutionLevel level="asInvoker"' in manifest
     assert "NotifyIcon" in launcher
+    assert "AppIcon.Load()" in launcher
     assert "AutoScaleMode = AutoScaleMode.Dpi" in launcher
     assert "AutoSizeMode = AutoSizeMode.GrowAndShrink" in launcher
     assert '"--app=" + _url' in launcher
@@ -27,7 +30,9 @@ def test_portable_launcher_is_self_contained_and_does_not_install_system_service
     assert "File.Move(temporary, destination, false)" in launcher
     assert "if (!Directory.Exists(path))" in launcher
     assert "explorer.ArgumentList.Add(path)" in launcher
-    assert "cloudflared" not in launcher.lower()
+    assert "OpenOrStartRemoteAccess" in launcher
+    assert "/api/remote/configure" in launcher
+    assert "Get-AuthenticodeSignature" in launcher
 
 
 def test_portable_runtime_bundles_python_and_repairs_only_its_own_packages():

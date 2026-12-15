@@ -4,10 +4,14 @@ import base64
 import hmac
 import json
 import os
+import re
+import secrets
 import sqlite3
 import threading
+import time
 import webbrowser
 from dataclasses import asdict
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -69,6 +73,10 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
     # El reloj y los botones comparten este bloqueo.
     cerrojo = threading.Lock()
     release_enabled = bool(release_token) and release_token not in (quality_token, order_token)
+    remote_lock = threading.Lock()
+    remote_state = {"enabled": False, "host": None, "pin": None, "secret": None, "failures": []}
+    remote_cookie_name = "autopack_remote_session"
+    remote_host_pattern = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
 
     class Peticion(BaseHTTPRequestHandler):
         timeout = 4
@@ -76,7 +84,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
         def log_message(self, formato, *args):
             pass
 
-        def responder(self, codigo, contenido, tipo="application/json; charset=utf-8"):
+        def responder(self, codigo, contenido, tipo="application/json; charset=utf-8", extra_headers=None):
             if isinstance(contenido, dict):
                 contenido = json.dumps(contenido, ensure_ascii=False, default=str).encode("utf-8")
             try:
@@ -85,6 +93,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 self.send_header("Content-Length", str(len(contenido)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
+                for header_name, header_value in (extra_headers or ()):
+                    self.send_header(header_name, header_value)
                 self.end_headers()
                 self.wfile.write(contenido)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
@@ -94,8 +104,60 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             port = self.server.server_port
             return {f"127.0.0.1:{port}", f"localhost:{port}"}
 
+        def normalized_host(self):
+            raw = (self.headers.get("Host") or "").strip().lower()
+            return raw[:-4] if raw.endswith(":443") else raw
+
+        def is_local_request(self):
+            return self.headers.get("Host") in self.local_hosts()
+
+        def active_remote_host(self):
+            with remote_lock:
+                if not remote_state["enabled"] or not remote_state["host"]:
+                    return None
+                return remote_state["host"]
+
+        def is_remote_request(self):
+            active_host = self.active_remote_host()
+            return bool(active_host) and self.normalized_host() == active_host
+
+        def expected_remote_cookie(self):
+            with remote_lock:
+                if not remote_state["enabled"] or not remote_state["secret"] or not remote_state["host"]:
+                    return None
+                return hmac.new(remote_state["secret"], remote_state["host"].encode("utf-8"), "sha256").hexdigest()
+
+        def has_remote_session(self):
+            expected = self.expected_remote_cookie()
+            if not expected:
+                return False
+            raw_cookie = self.headers.get("Cookie") or ""
+            jar = SimpleCookie()
+            try:
+                jar.load(raw_cookie)
+            except Exception:
+                return False
+            morsel = jar.get(remote_cookie_name)
+            return bool(morsel) and hmac.compare_digest(morsel.value, expected)
+
+        def require_access(self, *, allow_public_remote=False):
+            if self.is_local_request():
+                return "local"
+            if self.is_remote_request():
+                if allow_public_remote or self.has_remote_session():
+                    return "remote"
+                ruta = urlsplit(self.path).path
+                if self.command == "GET" and not ruta.startswith("/api/"):
+                    self.responder(302, b"", "text/plain; charset=utf-8",
+                                   extra_headers=[("Location", "/remote-login")])
+                else:
+                    self.responder(401, {"error": "Autenticación remota requerida"})
+                return None
+            self.responder(403, {"error": "Host no permitido"})
+            return None
+
         def require_local_host(self):
-            if self.headers.get("Host") in self.local_hosts():
+            if self.is_local_request():
                 return True
             self.responder(403, {"error": "Host no permitido"})
             return False
@@ -408,9 +470,14 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 self.responder(503, {"error": "No se pudo acceder al registro o a la receta de diagnóstico."})
 
         def do_GET(self):
-            if not self.require_local_host():
-                return
             ruta = urlsplit(self.path).path
+            public_remote = ruta in ("/remote-login", "/autopack-logo.png", "/theme.js")
+            access = self.require_access(allow_public_remote=public_remote)
+            if not access:
+                return
+            if ruta == "/remote-login":
+                self.responder(200, (BASE / "hmi" / "remote-login.html").read_bytes(), "text/html; charset=utf-8")
+                return
             if ruta == "/api/diagnostics" or ruta.startswith("/api/diagnostics/"):
                 self.diagnostic_request(ruta)
                 return
@@ -515,13 +582,27 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             self.responder(200, (BASE / "hmi" / nombre).read_bytes(), tipo_respuesta)
 
         def do_POST(self):
-            if not self.require_local_host():
-                return
+            ruta = urlsplit(self.path).path
+            if ruta in ("/api/shutdown", "/api/remote/configure"):
+                if not self.require_local_host():
+                    return
+                access = "local"
+            else:
+                access = self.require_access(allow_public_remote=(ruta == "/api/remote/login"))
+                if not access:
+                    return
             try:
                 origen = self.headers.get("Origin")
-                permitidos = {f"http://{host}" for host in self.local_hosts()}
+                if access == "local":
+                    permitidos = {f"http://{host}" for host in self.local_hosts()}
+                else:
+                    active_host = self.active_remote_host()
+                    permitidos = {f"https://{active_host}"} if active_host else set()
                 if origen and origen not in permitidos:
                     self.responder(403, {"error": "Origen no permitido"})
+                    return
+                if access == "remote" and not origen:
+                    self.responder(403, {"error": "Origen requerido para acceso remoto"})
                     return
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Se requiere JSON")
@@ -543,6 +624,56 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         return
                     self.responder(200, {"status": "stopping"})
                     threading.Thread(target=self.server.shutdown, daemon=True).start()
+                    return
+                if self.path == "/api/remote/configure":
+                    supplied = datos.get("token")
+                    if (not shutdown_token or not isinstance(supplied, str)
+                            or not hmac.compare_digest(supplied, shutdown_token)):
+                        self.responder(403, {"error": "Token de administración no válido"})
+                        return
+                    enabled = bool(datos.get("enabled", False))
+                    if not enabled:
+                        with remote_lock:
+                            remote_state.update({"enabled": False, "host": None, "pin": None, "secret": None, "failures": []})
+                        self.responder(200, {"enabled": False})
+                        return
+                    host = str(datos.get("host", "")).strip().lower()
+                    pin = str(datos.get("pin", "")).strip()
+                    if not remote_host_pattern.fullmatch(host) or len(pin) < 6 or len(pin) > 32:
+                        self.responder(400, {"error": "Host remoto o PIN no válido"})
+                        return
+                    with remote_lock:
+                        remote_state.update({
+                            "enabled": True,
+                            "host": host,
+                            "pin": pin,
+                            "secret": secrets.token_bytes(32),
+                            "failures": [],
+                        })
+                    self.responder(200, {"enabled": True, "host": host})
+                    return
+                if self.path == "/api/remote/login":
+                    now = time.monotonic()
+                    supplied_pin = str(datos.get("pin", "")).strip()
+                    with remote_lock:
+                        remote_state["failures"] = [ts for ts in remote_state["failures"] if now - ts < 300]
+                        if len(remote_state["failures"]) >= 5:
+                            self.responder(429, {"error": "Demasiados intentos. Espera 5 minutos."})
+                            return
+                        expected_pin = remote_state["pin"]
+                        valid = bool(remote_state["enabled"] and expected_pin) and hmac.compare_digest(supplied_pin, expected_pin)
+                        if not valid:
+                            remote_state["failures"].append(now)
+                            self.responder(401, {"error": "PIN incorrecto"})
+                            return
+                        remote_state["failures"].clear()
+                    signature = self.expected_remote_cookie()
+                    cookie = f"{remote_cookie_name}={signature}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=43200"
+                    self.responder(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie)])
+                    return
+                if self.path == "/api/remote/logout":
+                    cookie = f"{remote_cookie_name}=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+                    self.responder(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie)])
                     return
                 if self.path.startswith("/api/diagnostics/"):
                     self.diagnostic_request(self.path, datos)

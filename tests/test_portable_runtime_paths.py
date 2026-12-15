@@ -112,3 +112,128 @@ def test_launcher_does_not_leak_secrets_in_command_line_or_smoke_diagnostics():
     assert 'start.Environment["AUTOPACK_SHUTDOWN_TOKEN"] = token;' in launcher
     assert 'WriteDiagnostic("TOKEN' not in launcher
     assert '--shutdown-token' not in launcher
+
+
+def test_hmi_vision_falls_back_to_bundled_default_model(monkeypatch, tmp_path):
+    from autopack.hmi import SistemaHMI
+
+    user_data = tmp_path / "user-data"
+    bundled_root = tmp_path / "bundled-app"
+    bundled_model = bundled_root / "modelos" / "cajas"
+    bundled_model.mkdir(parents=True)
+    (bundled_model / "labels.txt").write_text("0 Rojo\n", encoding="utf-8")
+    (bundled_model / "keras_model.h5").write_bytes(b"placeholder")
+
+    monkeypatch.setenv("AUTOPACK_DATA_DIR", str(user_data))
+    monkeypatch.setattr("autopack.hmi.APP_ROOT", bundled_root)
+
+    captured = []
+
+    class DummyCamera:
+        def cerrar(self):
+            pass
+
+    def factory(model_dir):
+        captured.append(model_dir)
+        return DummyCamera()
+
+    system = SistemaHMI(tmp_path / "records", fabrica_camara=factory)
+    try:
+        system.configurar_ia(True)
+        assert captured == [bundled_model]
+    finally:
+        system.cerrar()
+
+
+def test_remote_tunnel_pin_authentication_csrf_and_shutdown_isolation(tmp_path):
+    from http.client import HTTPConnection
+    from servidor_hmi import crear_servidor
+
+    admin_token = "admin-only-loopback-token"
+    remote_host = "demo-autopack.trycloudflare.com"
+    pin = "654321"
+    server, system, stop, lock = crear_servidor(
+        0, tmp_path / "records", calibration_base=tmp_path, shutdown_token=admin_token
+    )
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_port
+    try:
+        # 1. Remote host rejected before enabling
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("GET", "/api/estado", headers={"Host": remote_host})
+        assert conn.getresponse().status == 403
+        conn.close()
+
+        # 2. Configure remote tunnel from loopback with admin token
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        body = json.dumps({"token": admin_token, "enabled": True, "host": remote_host, "pin": pin}).encode()
+        conn.request("POST", "/api/remote/configure", body=body,
+                     headers={"Host": f"127.0.0.1:{port}", "Content-Type": "application/json"})
+        assert conn.getresponse().status == 200
+        conn.close()
+
+        # 3. Unauthenticated remote GET / redirects to /remote-login; /api/estado returns 401
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("GET", "/", headers={"Host": remote_host})
+        resp = conn.getresponse()
+        assert resp.status == 302
+        assert resp.getheader("Location") == "/remote-login"
+        conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("GET", "/api/estado", headers={"Host": remote_host})
+        assert conn.getresponse().status == 401
+        conn.close()
+
+        # 4. Wrong PIN returns 401; valid PIN returns 200 + HttpOnly Secure session cookie
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/remote/login", body=json.dumps({"pin": "000000"}).encode(),
+                     headers={"Host": remote_host, "Origin": f"https://{remote_host}", "Content-Type": "application/json"})
+        assert conn.getresponse().status == 401
+        conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/remote/login", body=json.dumps({"pin": pin}).encode(),
+                     headers={"Host": remote_host, "Origin": f"https://{remote_host}", "Content-Type": "application/json"})
+        resp = conn.getresponse()
+        assert resp.status == 200
+        set_cookie = resp.getheader("Set-Cookie") or ""
+        assert "autopack_remote_session=" in set_cookie
+        assert "HttpOnly" in set_cookie and "Secure" in set_cookie
+        cookie_pair = set_cookie.split(";", 1)[0]
+        conn.close()
+
+        # 5. Authenticated remote GET succeeds
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("GET", "/api/estado", headers={"Host": remote_host, "Cookie": cookie_pair})
+        assert conn.getresponse().status == 200
+        conn.close()
+
+        # 6. Remote POST to /api/shutdown is ALWAYS blocked (403)
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("POST", "/api/shutdown", body=json.dumps({"token": admin_token}).encode(),
+                     headers={"Host": remote_host, "Origin": f"https://{remote_host}",
+                              "Cookie": cookie_pair, "Content-Type": "application/json"})
+        assert conn.getresponse().status == 403
+        conn.close()
+
+        # 7. Disabling remote tunnel immediately blocks previous session
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        body = json.dumps({"token": admin_token, "enabled": False}).encode()
+        conn.request("POST", "/api/remote/configure", body=body,
+                     headers={"Host": f"127.0.0.1:{port}", "Content-Type": "application/json"})
+        assert conn.getresponse().status == 200
+        conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("GET", "/api/estado", headers={"Host": remote_host, "Cookie": cookie_pair})
+        assert conn.getresponse().status == 403
+        conn.close()
+    finally:
+        server.shutdown()
+        thread.join(timeout=3)
+        stop.set()
+        with lock:
+            system.cerrar()
+        server.server_close()

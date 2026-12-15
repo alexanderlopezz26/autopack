@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using System.Windows.Forms;
 
@@ -234,6 +235,7 @@ internal sealed class FirstRunForm : Form
     public FirstRunForm(string defaultData, string? legacyInstall)
     {
         Text = "Configuración inicial de AutoPack";
+        Icon = AppIcon.Load();
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -453,7 +455,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly string _appRoot;
     private readonly string _dataRoot;
     private readonly NotifyIcon _tray;
+    private readonly ToolStripMenuItem _remoteToggleItem;
+    private readonly ToolStripMenuItem _remoteStopItem;
     private Process? _server;
+    private RemoteTunnelHost? _remoteTunnel;
     private int _port;
     private string? _token;
     private string? _url;
@@ -475,6 +480,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add("Abrir AutoPack", null, (_, _) => OpenHmi());
         menu.Items.Add("Reiniciar servicio", null, (_, _) => RestartServer());
         menu.Items.Add(new ToolStripSeparator());
+        _remoteToggleItem = new ToolStripMenuItem("Acceso remoto (celular)…", null, (_, _) => OpenOrStartRemoteAccess());
+        _remoteStopItem = new ToolStripMenuItem("Detener acceso remoto", null, (_, _) => StopRemoteAccess()) { Visible = false };
+        menu.Items.Add(_remoteToggleItem);
+        menu.Items.Add(_remoteStopItem);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Abrir carpeta de datos", null, (_, _) => OpenPath(_dataRoot));
         menu.Items.Add("Ver registro", null, (_, _) => OpenPath(Path.Combine(_dataRoot, "logs")));
         menu.Items.Add(new ToolStripSeparator());
@@ -482,7 +492,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _tray = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = AppIcon.Load(),
             Text = "AutoPack - iniciando",
             ContextMenuStrip = menu,
             Visible = true
@@ -570,6 +580,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void StopServer()
     {
+        StopRemoteAccess(quiet: true);
         if (_server is null)
             return;
         try
@@ -593,6 +604,97 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _url = null;
         _token = null;
         SetTrayStatus("AutoPack - detenido");
+    }
+
+    private void OpenOrStartRemoteAccess()
+    {
+        if (_server is null || _server.HasExited || string.IsNullOrWhiteSpace(_url) || string.IsNullOrWhiteSpace(_token))
+        {
+            MessageBox.Show("Inicia primero el servicio de AutoPack antes de activar el acceso remoto.", "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        if (_remoteTunnel is { IsRunning: true })
+        {
+            ShowRemoteDetails(_remoteTunnel);
+            return;
+        }
+
+        var cloudflared = RemoteTunnelHost.FindExecutable(_portableRoot);
+        if (cloudflared is null)
+        {
+            var confirm = MessageBox.Show(
+                "El acceso remoto utiliza Cloudflare Quick Tunnel (gratuito, sin cuenta ni tarjeta) para generar un enlace HTTPS temporal protegido con un PIN de 6 dígitos.\n\n" +
+                "Se descargará el ejecutable oficial firmado de cloudflared en tu carpeta local de usuario (%LOCALAPPDATA%\\AutoPack\\tools). ¿Continuar?",
+                "AutoPack: acceso remoto seguro", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (confirm != DialogResult.Yes)
+                return;
+            try
+            {
+                SetTrayStatus("AutoPack - descargando cloudflared");
+                cloudflared = RemoteTunnelHost.DownloadOfficialExecutable();
+            }
+            catch (Exception ex)
+            {
+                SetTrayStatus("AutoPack - en ejecución");
+                MessageBox.Show("No se pudo descargar o verificar cloudflared.\n\n" + ex.Message, "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+        }
+
+        try
+        {
+            SetTrayStatus("AutoPack - abriendo túnel HTTPS");
+            _remoteTunnel = RemoteTunnelHost.Start(cloudflared, _port, _url, _token);
+            _remoteToggleItem.Text = "Ver enlace remoto / PIN…";
+            _remoteStopItem.Visible = true;
+            SetTrayStatus("AutoPack - remoto activo");
+            ShowRemoteDetails(_remoteTunnel);
+        }
+        catch (Exception ex)
+        {
+            StopRemoteAccess(quiet: true);
+            SetTrayStatus("AutoPack - en ejecución");
+            MessageBox.Show("No se pudo iniciar el acceso remoto.\n\n" + ex.Message, "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void StopRemoteAccess(bool quiet = false)
+    {
+        if (_remoteTunnel is null)
+            return;
+        try
+        {
+            _remoteTunnel.Stop(_url, _token);
+        }
+        catch { }
+        _remoteTunnel.Dispose();
+        _remoteTunnel = null;
+        _remoteToggleItem.Text = "Acceso remoto (celular)…";
+        _remoteStopItem.Visible = false;
+        if (!_closing && _server is { HasExited: false })
+            SetTrayStatus("AutoPack - en ejecución");
+        if (!quiet)
+            _tray.ShowBalloonTip(2500, "Acceso remoto detenido", "AutoPack volvió al modo local exclusivo (127.0.0.1).", ToolTipIcon.Info);
+    }
+
+    private static void ShowRemoteDetails(RemoteTunnelHost tunnel)
+    {
+        var copy = MessageBox.Show(
+            "Acceso remoto HTTPS activo para monitorear desde tu celular:\n\n" +
+            "Enlace: " + tunnel.Url + "\n" +
+            "PIN de 6 dígitos: " + tunnel.Pin + "\n\n" +
+            "El enlace es temporal y se desactiva automáticamente al cerrar AutoPack o elegir 'Detener acceso remoto'.\n\n" +
+            "¿Copiar enlace y PIN al portapapeles?",
+            "AutoPack: acceso remoto activo", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+        if (copy == DialogResult.Yes)
+        {
+            try
+            {
+                Clipboard.SetText($"AutoPack Remoto\nEnlace: {tunnel.Url}\nPIN: {tunnel.Pin}");
+            }
+            catch { }
+        }
     }
 
     private void OpenHmi()
@@ -774,7 +876,8 @@ internal static class PortableRuntime
 
 internal static class ProcessRunner
 {
-    public static CommandResult Run(string executable, IEnumerable<string> arguments, string workingDirectory, TimeSpan timeout)
+    public static CommandResult Run(string executable, IEnumerable<string> arguments, string workingDirectory, TimeSpan timeout,
+                                    IDictionary<string, string>? environment = null)
     {
         var start = new ProcessStartInfo(executable)
         {
@@ -786,6 +889,11 @@ internal static class ProcessRunner
         };
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
+        if (environment is not null)
+        {
+            foreach (var pair in environment)
+                start.Environment[pair.Key] = pair.Value;
+        }
 
         try
         {
@@ -1000,5 +1108,177 @@ internal static class ServerHost
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
         return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    }
+}
+
+internal static class AppIcon
+{
+    public static Icon Load()
+    {
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
+            {
+                var icon = Icon.ExtractAssociatedIcon(exePath);
+                if (icon is not null)
+                    return icon;
+            }
+        }
+        catch { }
+        return SystemIcons.Application;
+    }
+}
+
+internal sealed class RemoteTunnelHost : IDisposable
+{
+    private static readonly Regex TunnelUrlRegex = new(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private readonly Process _process;
+
+    public string Url { get; }
+    public string Host { get; }
+    public string Pin { get; }
+    public bool IsRunning => !_process.HasExited;
+
+    private RemoteTunnelHost(Process process, string url, string host, string pin)
+    {
+        _process = process;
+        Url = url;
+        Host = host;
+        Pin = pin;
+    }
+
+    public static string? FindExecutable(string portableRoot)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(portableRoot, "prerequisites", "cloudflared.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AutoPack", "tools", "cloudflared.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "cloudflared", "cloudflared.exe")
+        };
+        foreach (var path in candidates)
+        {
+            if (File.Exists(path))
+                return path;
+        }
+        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(dir.Trim(), "cloudflared.exe");
+            if (File.Exists(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
+    public static string DownloadOfficialExecutable()
+    {
+        var toolsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AutoPack", "tools");
+        Directory.CreateDirectory(toolsDir);
+        var target = Path.Combine(toolsDir, "cloudflared.exe");
+        var temp = target + ".downloading-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) })
+            {
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("AutoPack-Portable/1.0");
+                using var stream = client.GetStreamAsync("https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe").GetAwaiter().GetResult();
+                using var file = File.Create(temp);
+                stream.CopyTo(file);
+            }
+            var sigCheck = ProcessRunner.Run(
+                "powershell.exe",
+                new[] { "-NoProfile", "-NonInteractive", "-Command",
+                        "$s = Get-AuthenticodeSignature -LiteralPath $env:CF_PATH; if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Cloudflare') { exit 1 }" },
+                toolsDir, TimeSpan.FromSeconds(30),
+                new Dictionary<string, string> { ["CF_PATH"] = temp });
+            if (!sigCheck.Success)
+                throw new InvalidOperationException("El ejecutable descargado de cloudflared no pasó la verificación de firma digital de Cloudflare.");
+            File.Move(temp, target, true);
+            return target;
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
+    }
+
+    public static RemoteTunnelHost Start(string cloudflaredPath, int port, string localUrl, string adminToken)
+    {
+        var start = new ProcessStartInfo(cloudflaredPath)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (var arg in new[] { "tunnel", "--no-autoupdate", "--url", $"http://127.0.0.1:{port}" })
+            start.ArgumentList.Add(arg);
+
+        var process = new Process { StartInfo = start };
+        var urlFound = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Inspect(string? line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                return;
+            var match = TunnelUrlRegex.Match(line);
+            if (match.Success)
+                urlFound.TrySetResult(match.Value);
+        }
+        process.OutputDataReceived += (_, e) => Inspect(e.Data);
+        process.ErrorDataReceived += (_, e) => Inspect(e.Data);
+        if (!process.Start())
+            throw new InvalidOperationException("No se pudo iniciar cloudflared.");
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        if (!urlFound.Task.Wait(TimeSpan.FromSeconds(30)))
+        {
+            try { process.Kill(true); } catch { }
+            process.Dispose();
+            throw new TimeoutException("Cloudflare Quick Tunnel no devolvió un enlace HTTPS en 30 segundos. Verifica tu conexión a Internet.");
+        }
+
+        var remoteUrl = urlFound.Task.Result;
+        var host = new Uri(remoteUrl).Host;
+        var pin = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        ConfigureServer(localUrl, adminToken, enabled: true, host: host, pin: pin);
+        return new RemoteTunnelHost(process, remoteUrl, host, pin);
+    }
+
+    public void Stop(string? localUrl, string? adminToken)
+    {
+        if (!string.IsNullOrWhiteSpace(localUrl) && !string.IsNullOrWhiteSpace(adminToken))
+        {
+            try { ConfigureServer(localUrl, adminToken, enabled: false, host: null, pin: null); } catch { }
+        }
+        try
+        {
+            if (!_process.HasExited)
+            {
+                _process.Kill(true);
+                _process.WaitForExit(3000);
+            }
+        }
+        catch { }
+    }
+
+    private static void ConfigureServer(string localUrl, string adminToken, bool enabled, string? host, string? pin)
+    {
+        var rootUrl = localUrl.Split("/?")[0];
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        using var content = new StringContent(
+            JsonSerializer.Serialize(new { token = adminToken, enabled, host, pin }),
+            Encoding.UTF8, "application/json");
+        using var response = client.PostAsync(rootUrl + "/api/remote/configure", content).GetAwaiter().GetResult();
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException("El servidor local rechazó la configuración de acceso remoto (" + (int)response.StatusCode + ").");
+    }
+
+    public void Dispose()
+    {
+        try { if (!_process.HasExited) _process.Kill(true); } catch { }
+        _process.Dispose();
     }
 }

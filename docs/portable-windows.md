@@ -77,15 +77,16 @@ PostgreSQL es opcional y externo. El portable no instala, detiene, actualiza, ca
 
 La HMI local no habilita acceso remoto por sí sola. No abras el puerto del servidor en el router ni cambies el enlace de escucha a `0.0.0.0`.
 
-### Acceso desde el teléfono en una etapa futura
+### Acceso remoto opcional desde el teléfono (Cloudflare Quick Tunnel + PIN)
 
-Cloudflare Quick Tunnels puede generar una URL HTTPS temporal `trycloudflare.com` para un servicio local sin cuenta de Cloudflare ni dominio propio ([documentación oficial](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)). La opción `--allowed-mail` permite limitar el acceso mediante un PIN enviado por correo; requiere `cloudflared` 2026.9.2 o posterior. Sin esa protección, cualquiera que obtenga el enlace podría acceder. El nombre cambia al volver a iniciar y no hay garantía de disponibilidad; la documentación limita cada túnel a 200 solicitudes simultáneas y no admite SSE.
+El modo local (`127.0.0.1`) sigue siendo el predeterminado y el acceso remoto **nunca** se activa automáticamente al iniciar. Cuando quieras monitorear desde el celular mientras la PC mantiene AutoPack encendido, abre el menú del icono de bandeja y elige **Acceso remoto (celular)…**:
 
-Para un hostname estable, un túnel nombrado requiere una cuenta Cloudflare y un dominio alojado en Cloudflare ([prerrequisitos oficiales](https://developers.cloudflare.com/tunnel/get-started/)). Además, crear una organización Zero Trust Free exige introducir datos de pago aunque el plan no cobre ([guía oficial](https://developers.cloudflare.com/cloudflare-one/setup/)); no se debe asumir que esa variante es cardless.
+- Usa **Cloudflare Quick Tunnel** ([documentación oficial](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)), que es gratuito y no requiere cuenta de Cloudflare, dominio ni tarjeta bancaria. Si `cloudflared.exe` no está instalado aún, el lanzador pide permiso para descargar el binario oficial firmado de Cloudflare en `%LOCALAPPDATA%\AutoPack\tools\cloudflared.exe` y verifica su firma Authenticode.
+- Genera un enlace HTTPS temporal `https://<subdominio>.trycloudflare.com` y un **PIN aleatorio de 6 dígitos** válido solo durante esa sesión.
+- El servidor valida exactamente el `Host` del túnel activo, exige iniciar sesión con el PIN en `/remote-login` (cookie `HttpOnly; SameSite=Lax; Secure` firmada con HMAC y límite de 5 intentos fallidos cada 5 minutos), exige `Origin` HTTPS en `POST` (protección CSRF) y bloquea `/api/shutdown` y `/api/remote/configure` desde el exterior.
+- Al elegir **Detener acceso remoto** o **Detener AutoPack y salir**, `cloudflared.exe` se detiene y todas las sesiones remotas quedan invalidadas de inmediato.
 
-AutoPack todavía no inicia Cloudflare Tunnel ni publica la HMI. Antes de habilitarlo habrá que integrar autenticación de extremo a extremo, validación de Host/Origin apropiada para proxy, política de acceso, controles CSRF y un apagado seguro del túnel. El modo local seguirá siendo el predeterminado. La conexión no debe exponerse directamente con la validación local actual.
-
-Para una etapa futura con despliegue remoto permanente (fuera del alcance actual, sin desplegar nada todavía), las opciones gratuitas más viables dependen del rol del servidor: servicios PaaS con capa gratuita como Render o Koyeb (con suspensión por inactividad y límites de memoria incompatibles con TensorFlow pesado), o un túnel desde el equipo local cuando el cómputo de visión/hardware debe permanecer en sitio. En ningún caso debe exponerse PostgreSQL local a Internet ni desplegarse un backend remoto sin autenticación previa.
+Para un hostname permanente en una etapa futura, un túnel nombrado requiere cuenta Cloudflare y dominio alojado en Cloudflare ([prerrequisitos oficiales](https://developers.cloudflare.com/tunnel/get-started/)); además, crear una organización Zero Trust Free exige datos de pago aunque el plan no cobre ([guía oficial](https://developers.cloudflare.com/cloudflare-one/setup/)). En ningún caso debe exponerse PostgreSQL local a Internet.
 
 ## Crear el portable en el equipo de desarrollo
 

@@ -8,6 +8,7 @@
     <AssemblyName>AutoPack</AssemblyName>
     <RootNamespace>AutoPack.Launcher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>AutoPack.ico</ApplicationIcon>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>

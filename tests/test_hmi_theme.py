@@ -16,10 +16,15 @@ def test_theme_selector_and_assets_are_served(tmp_path):
 
         assert html.index('src="/theme.js"') < html.index('href="/styles.css"')
         assert html.index('href="/styles.css"') < html.index('href="/themes.css"')
+        assert '<link rel="icon" type="image/png" href="/autopack-logo.png">' in html
         assert 'id="theme-select"' in html
         assert '<option value="system">Sistema</option>' in html
         assert '<option value="light">Claro</option>' in html
         assert '<option value="dark">Oscuro</option>' in html
+
+        with urlopen(f"{base}/styles.css", timeout=3) as response:
+            styles_css = response.read().decode("utf-8")
+        assert ".controles-hmi { position: static; top: auto;" in styles_css
 
         with urlopen(f"{base}/theme.js", timeout=3) as response:
             theme_js = response.read().decode("utf-8")
@@ -35,6 +40,7 @@ def test_theme_selector_and_assets_are_served(tmp_path):
             theme_css = response.read().decode("utf-8")
             assert "text/css" in response.headers.get("Content-Type", "")
         assert 'html[data-theme="light"]' in theme_css
+        assert 'html[data-theme="light"] .pestanas button[aria-selected="true"] svg' in theme_css
         assert "--diag-ground: #f3f6f9" in theme_css
         assert "prefers-reduced-motion" in theme_css
     finally:
