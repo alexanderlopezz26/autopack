@@ -15,6 +15,8 @@ def test_portable_launcher_is_self_contained_and_does_not_install_system_service
     assert "<PublishSingleFile>true</PublishSingleFile>" in project
     assert 'requestedExecutionLevel level="asInvoker"' in manifest
     assert "NotifyIcon" in launcher
+    assert "AutoScaleMode = AutoScaleMode.Dpi" in launcher
+    assert "AutoSizeMode = AutoSizeMode.GrowAndShrink" in launcher
     assert '"--app=" + _url' in launcher
     assert "CreateNoWindow = true" in launcher
     assert "AUTOPACK_DATA_DIR" in launcher
@@ -40,6 +42,9 @@ def test_portable_runtime_bundles_python_and_repairs_only_its_own_packages():
     assert ".sha256" in builder
     assert "git archive" in builder
     assert "--platform" in builder and "win_amd64" in builder
+    assert "--no-compile" in builder
+    assert "tensorflow\\include" in builder
+    assert '$maxRelativeLength -gt 155' in builder
     assert '$pipVersion = "26.3"' in builder
     assert '("pip==" + $pipVersion)' in builder
     assert "Get-AuthenticodeSignature" in builder

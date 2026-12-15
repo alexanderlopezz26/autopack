@@ -239,27 +239,33 @@ internal sealed class FirstRunForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         ShowInTaskbar = true;
-        ClientSize = new Size(690, 350);
-        Font = new Font("Segoe UI", 9F);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Segoe UI", 9.5F);
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        Padding = new Padding(4);
 
+        var contentWidth = LogicalToDeviceUnits(620);
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Padding = new Padding(18),
-            ColumnCount = 3,
-            RowCount = 8
+            ColumnCount = 2,
+            RowCount = 8,
+            MinimumSize = new Size(contentWidth + LogicalToDeviceUnits(36), 0)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 8));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         for (var i = 0; i < 8; i++)
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var heading = new Label
         {
             Text = "Bienvenido a AutoPack",
-            Font = new Font("Segoe UI Semibold", 16F),
-            AutoSize = true
+            Font = new Font("Segoe UI Semibold", 15F),
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 6)
         };
         layout.Controls.Add(heading, 0, 0);
         layout.SetColumnSpan(heading, 2);
@@ -268,25 +274,42 @@ internal sealed class FirstRunForm : Form
         {
             Text = "Esta configuración se guarda en este usuario de Windows. La aplicación puede estar en cualquier disco; tus datos permanecerán fuera de la carpeta portable y no se borrarán al actualizarla.",
             AutoSize = true,
-            MaximumSize = new Size(625, 0),
-            Margin = new Padding(0, 8, 0, 14)
+            MaximumSize = new Size(contentWidth, 0),
+            Margin = new Padding(0, 4, 0, 14)
         };
         layout.Controls.Add(description, 0, 1);
         layout.SetColumnSpan(description, 2);
 
-        layout.Controls.Add(new Label { Text = "Carpeta persistente de datos", AutoSize = true }, 0, 2);
+        layout.Controls.Add(new Label { Text = "Carpeta persistente de datos", AutoSize = true, Margin = new Padding(0, 0, 0, 4) }, 0, 2);
         _dataPath.Text = defaultData;
+        _dataPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _dataPath.Margin = new Padding(0, 2, 8, 10);
         layout.Controls.Add(_dataPath, 0, 3);
-        var browseData = new Button { Text = "Examinar…", Dock = DockStyle.Fill };
+        var browseData = new Button
+        {
+            Text = "Examinar…",
+            AutoSize = true,
+            Padding = new Padding(8, 2, 8, 2),
+            Margin = new Padding(0, 0, 0, 10)
+        };
         browseData.Click += (_, _) => Browse(_dataPath);
         layout.Controls.Add(browseData, 1, 3);
 
         _import.Checked = !string.IsNullOrWhiteSpace(legacyInstall) && Directory.Exists(legacyInstall);
+        _import.Margin = new Padding(0, 2, 0, 4);
         layout.Controls.Add(_import, 0, 4);
         layout.SetColumnSpan(_import, 2);
         _legacyPath.Text = legacyInstall ?? "";
+        _legacyPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _legacyPath.Margin = new Padding(0, 2, 8, 8);
         layout.Controls.Add(_legacyPath, 0, 5);
-        var browseLegacy = new Button { Text = "Origen…", Dock = DockStyle.Fill };
+        var browseLegacy = new Button
+        {
+            Text = "Origen…",
+            AutoSize = true,
+            Padding = new Padding(8, 2, 8, 2),
+            Margin = new Padding(0, 0, 0, 8)
+        };
         browseLegacy.Click += (_, _) => Browse(_legacyPath);
         layout.Controls.Add(browseLegacy, 1, 5);
 
@@ -294,9 +317,9 @@ internal sealed class FirstRunForm : Form
         {
             Text = "En otra PC aparecerá este asistente de nuevo. Vuelve a validar PostgreSQL en Configuración → Conexión PostgreSQL porque DPAPI está ligada al usuario de Windows. Para reutilizar la visión IA, copia tu modelo a modelos\\cajas dentro de esta carpeta de datos. AutoPack no instala ni modifica PostgreSQL.",
             AutoSize = true,
-            MaximumSize = new Size(625, 0),
+            MaximumSize = new Size(contentWidth, 0),
             ForeColor = Color.DimGray,
-            Margin = new Padding(0, 12, 0, 12)
+            Margin = new Padding(0, 8, 0, 14)
         };
         layout.Controls.Add(note, 0, 6);
         layout.SetColumnSpan(note, 2);
@@ -305,10 +328,27 @@ internal sealed class FirstRunForm : Form
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.RightToLeft,
-            AutoSize = true
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Margin = new Padding(0, 4, 0, 0)
         };
-        var start = new Button { Text = "Guardar y continuar", AutoSize = true, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Cancelar", AutoSize = true, DialogResult = DialogResult.Cancel };
+        var start = new Button
+        {
+            Text = "Guardar y continuar",
+            AutoSize = true,
+            Padding = new Padding(12, 5, 12, 5),
+            Margin = new Padding(8, 0, 0, 0),
+            DialogResult = DialogResult.OK
+        };
+        var cancel = new Button
+        {
+            Text = "Cancelar",
+            AutoSize = true,
+            Padding = new Padding(12, 5, 12, 5),
+            Margin = new Padding(0),
+            DialogResult = DialogResult.Cancel
+        };
         buttons.Controls.Add(start);
         buttons.Controls.Add(cancel);
         layout.Controls.Add(buttons, 0, 7);

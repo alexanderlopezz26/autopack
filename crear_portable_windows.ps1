@@ -208,17 +208,32 @@ try {
 
     Write-Host "Instalando dependencias en el runtime embebido, sin modificar Python del equipo..." -ForegroundColor Cyan
     $installArguments = @("-m", "pip", "install", "--no-index", "--find-links", $wheelhouse,
-        "--target", $sitePackages) + $targetArguments + @(
+        "--no-compile", "--target", $sitePackages) + $targetArguments + @(
         "-r", (Join-Path $appRoot "requirements-core.txt"),
         ("pip==" + $pipVersion)
     )
     Invoke-Checked -FilePath $buildPython -ArgumentList $installArguments -Description "Instalación cruzada en el runtime embebido"
 
+    Write-Host "Eliminando cabeceras C++ de compilación y cachés para evitar rutas >260 caracteres en Windows..." -ForegroundColor Cyan
+    foreach ($pruneRel in @("tensorflow\include", "tensorflow\xla_aot_runtime_src")) {
+        $prunePath = Join-Path $sitePackages $pruneRel
+        if (Test-Path -LiteralPath $prunePath) {
+            Remove-Item -LiteralPath $prunePath -Recurse -Force
+        }
+    }
+
     $portablePython = Join-Path $runtimeRoot "python.exe"
-    Invoke-Checked -FilePath $portablePython -ArgumentList @(
-        "-c", "import sys, pip, tensorflow, cv2, numpy, PIL, psycopg; assert sys.version_info[:3] == (3,14,11); print('Python', sys.version.split()[0], 'TensorFlow', tensorflow.__version__)"
-    ) -Description "Verificación del runtime embebido"
-    Invoke-Checked -FilePath $portablePython -ArgumentList @("-m", "pip", "check") -Description "Verificación de dependencias del portable"
+    $previousDontWriteBytecode = $env:PYTHONDONTWRITEBYTECODE
+    $env:PYTHONDONTWRITEBYTECODE = "1"
+    try {
+        Invoke-Checked -FilePath $portablePython -ArgumentList @(
+            "-B", "-c", "import sys, pip, tensorflow, cv2, numpy, PIL, psycopg; assert sys.version_info[:3] == (3,14,11); print('Python', sys.version.split()[0], 'TensorFlow', tensorflow.__version__)"
+        ) -Description "Verificación del runtime embebido"
+        Invoke-Checked -FilePath $portablePython -ArgumentList @("-B", "-m", "pip", "check") -Description "Verificación de dependencias del portable"
+    }
+    finally {
+        $env:PYTHONDONTWRITEBYTECODE = $previousDontWriteBytecode
+    }
 
     Write-Host "Publicando el lanzador WinForms autocontenido..." -ForegroundColor Cyan
     $launcherPublish = Join-Path $stage "launcher-publish"
@@ -230,13 +245,39 @@ try {
     ) -Description "Publicación de AutoPack.exe"
 
     foreach ($entry in Get-ChildItem -LiteralPath $launcherPublish -Force) {
+        if ($entry.Extension -ieq ".pdb") { continue }
         Copy-Item -LiteralPath $entry.FullName -Destination $packageRoot -Recurse -Force
     }
     $launcherExe = Join-Path $packageRoot "AutoPack.exe"
     if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf)) {
         throw "No se generó AutoPack.exe."
     }
-    Invoke-WindowsApp -FilePath $launcherExe -ArgumentList @("--self-test") -Description "Autoprueba del lanzador compilado"
+    $previousDontWriteBytecode = $env:PYTHONDONTWRITEBYTECODE
+    $env:PYTHONDONTWRITEBYTECODE = "1"
+    try {
+        Invoke-WindowsApp -FilePath $launcherExe -ArgumentList @("--self-test") -Description "Autoprueba del lanzador compilado"
+    }
+    finally {
+        $env:PYTHONDONTWRITEBYTECODE = $previousDontWriteBytecode
+    }
+
+    Get-ChildItem -LiteralPath $sitePackages -Directory -Filter "__pycache__" -Recurse -ErrorAction SilentlyContinue |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
+    $maxRelativeLength = 0
+    $longestRelative = ""
+    $stagePrefixLength = $stage.Length + 1
+    Get-ChildItem -LiteralPath $packageRoot -Recurse -File | ForEach-Object {
+        $rel = $_.FullName.Substring($stagePrefixLength)
+        if ($rel.Length -gt $maxRelativeLength) {
+            $maxRelativeLength = $rel.Length
+            $longestRelative = $rel
+        }
+    }
+    Write-Host ("Ruta relativa más larga en el ZIP: {0} caracteres ({1})" -f $maxRelativeLength, $longestRelative) -ForegroundColor Cyan
+    if ($maxRelativeLength -gt 155) {
+        throw ("Se detectó una ruta interna demasiado larga ({0} > 155) que podría fallar en el Explorador de Windows: {1}" -f $maxRelativeLength, $longestRelative)
+    }
 
     Write-Host "Preparando runtime oficial de Microsoft Visual C++ (solo se ejecuta si se necesita)..." -ForegroundColor Cyan
     Invoke-DownloadFile -Url $vcRedistUrl -Destination $vcRedist
