@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -45,6 +48,12 @@ internal static class Program
             var diagnosticPath = FindArgumentValue(args, "--smoke-log")
                 ?? Path.Combine(Path.GetTempPath(), "AutoPack-smoke-test.log");
             return ServerHost.SmokeTest(portableRoot, dataRoot, diagnosticPath);
+        }
+
+        if (args.Contains("--test-tray-menu", StringComparer.OrdinalIgnoreCase))
+        {
+            var previewDir = FindArgumentValue(args, "--menu-preview-dir");
+            return ModernTrayMenu.RunSelfVerification(previewDir);
         }
 
         using var mutex = new Mutex(true, @"Local\AutoPack.Launcher.v1", out var createdNew);
@@ -454,6 +463,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly string _portableRoot;
     private readonly string _appRoot;
     private readonly string _dataRoot;
+    private readonly SynchronizationContext _uiContext;
+    private readonly ModernTrayMenu _menu;
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _remoteToggleItem;
     private readonly ToolStripMenuItem _remoteStopItem;
@@ -462,6 +473,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private int _port;
     private string? _token;
     private string? _url;
+    private bool _remoteStarting;
     private bool _closing;
 
     public TrayApplicationContext(string portableRoot, LauncherSettings settings)
@@ -469,6 +481,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _portableRoot = Path.GetFullPath(portableRoot);
         _appRoot = Path.Combine(_portableRoot, "app");
         _dataRoot = Path.GetFullPath(settings.DataDirectory);
+        _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
         Directory.CreateDirectory(Path.Combine(_dataRoot, "logs"));
         Directory.CreateDirectory(Path.Combine(_dataRoot, "registros"));
@@ -476,30 +489,47 @@ internal sealed class TrayApplicationContext : ApplicationContext
         Directory.CreateDirectory(Path.Combine(_dataRoot, "calibracion"));
         Directory.CreateDirectory(Path.Combine(_dataRoot, "mqtt"));
 
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("Abrir AutoPack", null, (_, _) => OpenHmi());
-        menu.Items.Add("Reiniciar servicio", null, (_, _) => RestartServer());
-        menu.Items.Add(new ToolStripSeparator());
-        _remoteToggleItem = new ToolStripMenuItem("Acceso remoto (celular)…", null, (_, _) => OpenOrStartRemoteAccess());
-        _remoteStopItem = new ToolStripMenuItem("Detener acceso remoto", null, (_, _) => StopRemoteAccess()) { Visible = false };
-        menu.Items.Add(_remoteToggleItem);
-        menu.Items.Add(_remoteStopItem);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Abrir carpeta de datos", null, (_, _) => OpenPath(_dataRoot));
-        menu.Items.Add("Ver registro", null, (_, _) => OpenPath(Path.Combine(_dataRoot, "logs")));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Detener AutoPack y salir", null, (_, _) => ExitApplication());
+        _menu = new ModernTrayMenu();
+        _menu.AddAction("Abrir AutoPack", TrayGlyph.Launch, () => DispatchAction(OpenHmi), isPrimary: true);
+        _menu.AddAction("Reiniciar servicio", TrayGlyph.Restart, () => DispatchAction(RestartServer));
+        _menu.AddSeparator();
+        _remoteToggleItem = _menu.AddAction("Acceso remoto (celular)…", TrayGlyph.Remote, () => DispatchAction(OpenOrStartRemoteAccess));
+        _remoteStopItem = _menu.AddAction("Detener acceso remoto", TrayGlyph.Disconnect, () => DispatchAction(() => StopRemoteAccess()));
+        _remoteStopItem.Visible = false;
+        _menu.AddSeparator();
+        _menu.AddAction("Abrir carpeta de datos", TrayGlyph.Folder, () => DispatchAction(() => OpenPath(_dataRoot)));
+        _menu.AddAction("Ver registro", TrayGlyph.Log, () => DispatchAction(() => OpenPath(Path.Combine(_dataRoot, "logs"))));
+        _menu.AddSeparator();
+        _menu.AddAction("Detener AutoPack y salir", TrayGlyph.Exit, () => DispatchAction(ExitApplication), isDestructive: true);
 
         _tray = new NotifyIcon
         {
             Icon = AppIcon.Load(),
             Text = "AutoPack - iniciando",
-            ContextMenuStrip = menu,
             Visible = true
         };
         _tray.DoubleClick += (_, _) => OpenHmi();
+        _tray.MouseUp += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right)
+                return;
+            if (_menu.Visible)
+                _menu.Close(ToolStripDropDownCloseReason.AppClicked);
+            else
+                _menu.ShowAtCursor();
+        };
 
         StartServer(openAfterStart: true);
+    }
+
+    private void DispatchAction(Action action)
+    {
+        _menu.Close(ToolStripDropDownCloseReason.ItemClicked);
+        _uiContext.Post(_ =>
+        {
+            if (!_closing || action == ExitApplication)
+                action();
+        }, null);
     }
 
     private void StartServer(bool openAfterStart)
@@ -620,8 +650,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return;
         }
 
+        if (_remoteStarting)
+        {
+            MessageBox.Show("El túnel remoto de Cloudflare se está iniciando y verificando. Espera unos segundos.", "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
         var cloudflared = RemoteTunnelHost.FindExecutable(_portableRoot);
-        if (cloudflared is null)
+        var needDownload = cloudflared is null;
+        if (needDownload)
         {
             var confirm = MessageBox.Show(
                 "El acceso remoto utiliza Cloudflare Quick Tunnel (gratuito, sin cuenta ni tarjeta) para generar un enlace HTTPS temporal protegido con un PIN de 6 dígitos.\n\n" +
@@ -629,48 +666,85 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 "AutoPack: acceso remoto seguro", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (confirm != DialogResult.Yes)
                 return;
+        }
+
+        _remoteStarting = true;
+        _remoteToggleItem.Text = "Iniciando acceso remoto…";
+        _remoteToggleItem.Enabled = false;
+        SetTrayStatus(needDownload ? "AutoPack - descargando cloudflared" : "AutoPack - abriendo túnel HTTPS");
+
+        var port = _port;
+        var localUrl = _url!;
+        var token = _token!;
+        var logFile = Path.Combine(_dataRoot, "logs", "launcher.log");
+
+        Task.Run(() =>
+        {
             try
             {
-                SetTrayStatus("AutoPack - descargando cloudflared");
-                cloudflared = RemoteTunnelHost.DownloadOfficialExecutable();
+                var exePath = cloudflared ?? RemoteTunnelHost.DownloadOfficialExecutable();
+                _uiContext.Post(_ => SetTrayStatus("AutoPack - verificando túnel HTTPS"), null);
+                var tunnel = RemoteTunnelHost.Start(exePath, port, localUrl, token, logFile);
+                _uiContext.Post(_ =>
+                {
+                    _remoteStarting = false;
+                    _remoteToggleItem.Enabled = true;
+                    if (_closing || _server is null || _server.HasExited)
+                    {
+                        tunnel.Stop(localUrl, token);
+                        tunnel.Dispose();
+                        return;
+                    }
+                    _remoteTunnel = tunnel;
+                    _remoteToggleItem.Text = "Ver enlace remoto / PIN…";
+                    _menu.SetRemoteActive(true);
+                    _remoteStopItem.Visible = true;
+                    SetTrayStatus(tunnel.ExternalVerified ? "AutoPack - remoto activo" : "AutoPack - esperando DNS remoto");
+                    if (!tunnel.ExternalVerified)
+                    {
+                        tunnel.StartBackgroundVerification(verifiedTunnel =>
+                        {
+                            _uiContext.Post(_ =>
+                            {
+                                if (_closing || !ReferenceEquals(_remoteTunnel, verifiedTunnel) || !verifiedTunnel.IsRunning)
+                                    return;
+                                SetTrayStatus("AutoPack - remoto activo");
+                                _tray.ShowBalloonTip(
+                                    4000,
+                                    "Acceso remoto verificado (HTTPS 200)",
+                                    $"El enlace ya responde externamente ({verifiedTunnel.VerifiedExternalMs} ms). Ya puedes abrirlo desde el celular.",
+                                    ToolTipIcon.Info);
+                            }, null);
+                        }, logFile);
+                    }
+                    ShowRemoteDetails(tunnel);
+                }, null);
             }
             catch (Exception ex)
             {
-                SetTrayStatus("AutoPack - en ejecución");
-                MessageBox.Show("No se pudo descargar o verificar cloudflared.\n\n" + ex.Message, "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
+                _uiContext.Post(_ =>
+                {
+                    _remoteStarting = false;
+                    _remoteToggleItem.Enabled = true;
+                    StopRemoteAccess(quiet: true);
+                    if (!_closing && _server is { HasExited: false })
+                        SetTrayStatus("AutoPack - en ejecución");
+                    MessageBox.Show("No se pudo iniciar el acceso remoto.\n\n" + ex.Message, "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }, null);
             }
-        }
-
-        try
-        {
-            SetTrayStatus("AutoPack - abriendo túnel HTTPS");
-            _remoteTunnel = RemoteTunnelHost.Start(cloudflared, _port, _url, _token);
-            _remoteToggleItem.Text = "Ver enlace remoto / PIN…";
-            _remoteStopItem.Visible = true;
-            SetTrayStatus("AutoPack - remoto activo");
-            ShowRemoteDetails(_remoteTunnel);
-        }
-        catch (Exception ex)
-        {
-            StopRemoteAccess(quiet: true);
-            SetTrayStatus("AutoPack - en ejecución");
-            MessageBox.Show("No se pudo iniciar el acceso remoto.\n\n" + ex.Message, "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
+        });
     }
 
     private void StopRemoteAccess(bool quiet = false)
     {
-        if (_remoteTunnel is null)
-            return;
-        try
+        if (_remoteTunnel is not null)
         {
-            _remoteTunnel.Stop(_url, _token);
+            try { _remoteTunnel.Stop(_url, _token); } catch { }
+            _remoteTunnel.Dispose();
+            _remoteTunnel = null;
         }
-        catch { }
-        _remoteTunnel.Dispose();
-        _remoteTunnel = null;
         _remoteToggleItem.Text = "Acceso remoto (celular)…";
+        _menu.SetRemoteActive(false);
         _remoteStopItem.Visible = false;
         if (!_closing && _server is { HasExited: false })
             SetTrayStatus("AutoPack - en ejecución");
@@ -680,10 +754,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private static void ShowRemoteDetails(RemoteTunnelHost tunnel)
     {
+        var verificationNote = tunnel.ExternalVerified
+            ? $"Estado: verificado externamente ({tunnel.VerifiedExternalMs} ms, HTTP 200)."
+            : "Estado: túnel iniciado, pero el DNS público de Cloudflare aún está propagándose. Si el navegador muestra error DNS, reintenta en 15-30 segundos.";
         var copy = MessageBox.Show(
             "Acceso remoto HTTPS activo para monitorear desde tu celular:\n\n" +
             "Enlace: " + tunnel.Url + "\n" +
-            "PIN de 6 dígitos: " + tunnel.Pin + "\n\n" +
+            "PIN de 6 dígitos: " + tunnel.Pin + "\n" +
+            verificationNote + "\n\n" +
             "El enlace es temporal y se desactiva automáticamente al cerrar AutoPack o elegir 'Detener acceso remoto'.\n\n" +
             "¿Copiar enlace y PIN al portapapeles?",
             "AutoPack: acceso remoto activo", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
@@ -742,6 +820,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         _closing = true;
         StopServer();
+        _menu.Close();
+        _menu.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         ExitThread();
@@ -753,6 +833,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             _closing = true;
             StopServer();
+            _menu.Close();
+            _menu.Dispose();
             _tray.Visible = false;
             _tray.Dispose();
         }
@@ -1133,19 +1215,54 @@ internal static class AppIcon
 internal sealed class RemoteTunnelHost : IDisposable
 {
     private static readonly Regex TunnelUrlRegex = new(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly string[] CloudflareAuthoritativeNs = { "kevin.ns.cloudflare.com", "marjory.ns.cloudflare.com" };
     private readonly Process _process;
+    private readonly CancellationTokenSource _monitorCts = new();
+    private volatile bool _externalVerified;
+    private long _verifiedExternalMs;
 
     public string Url { get; }
     public string Host { get; }
     public string Pin { get; }
+    public bool ExternalVerified => _externalVerified;
+    public long VerifiedExternalMs => Interlocked.Read(ref _verifiedExternalMs);
     public bool IsRunning => !_process.HasExited;
 
-    private RemoteTunnelHost(Process process, string url, string host, string pin)
+    private RemoteTunnelHost(Process process, string url, string host, string pin, bool externalVerified, long verifiedExternalMs)
     {
         _process = process;
         Url = url;
         Host = host;
         Pin = pin;
+        _externalVerified = externalVerified;
+        Interlocked.Exchange(ref _verifiedExternalMs, verifiedExternalMs);
+    }
+
+    public void StartBackgroundVerification(Action<RemoteTunnelHost> onVerified, string? logPath = null)
+    {
+        if (_externalVerified)
+            return;
+        var ct = _monitorCts.Token;
+        Task.Run(() =>
+        {
+            if (!WaitForAuthoritativeDns(Host, TimeSpan.FromMinutes(4), ct) || ct.IsCancellationRequested || !IsRunning)
+                return;
+            var (verified, elapsedMs) = ProbeExternalLogin(Url, TimeSpan.FromSeconds(20), ct);
+            if (!verified || ct.IsCancellationRequested || !IsRunning)
+                return;
+            Interlocked.Exchange(ref _verifiedExternalMs, elapsedMs);
+            _externalVerified = true;
+            if (!string.IsNullOrWhiteSpace(logPath))
+            {
+                try
+                {
+                    File.AppendAllText(logPath,
+                        DateTimeOffset.UtcNow.ToString("O") + $" [RemoteTunnel] Background verification passed: HTTP 200 ({elapsedMs} ms) for {Host}" + Environment.NewLine);
+                }
+                catch { }
+            }
+            onVerified(this);
+        }, ct);
     }
 
     public static string? FindExecutable(string portableRoot)
@@ -1203,8 +1320,16 @@ internal sealed class RemoteTunnelHost : IDisposable
         }
     }
 
-    public static RemoteTunnelHost Start(string cloudflaredPath, int port, string localUrl, string adminToken)
+    public static RemoteTunnelHost Start(string cloudflaredPath, int port, string localUrl, string adminToken, string? logPath = null)
     {
+        void Log(string message)
+        {
+            if (string.IsNullOrWhiteSpace(logPath))
+                return;
+            try { File.AppendAllText(logPath, DateTimeOffset.UtcNow.ToString("O") + " [RemoteTunnel] " + message + Environment.NewLine); }
+            catch { }
+        }
+
         var start = new ProcessStartInfo(cloudflaredPath)
         {
             UseShellExecute = false,
@@ -1213,12 +1338,14 @@ internal sealed class RemoteTunnelHost : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        foreach (var arg in new[] { "tunnel", "--no-autoupdate", "--url", $"http://127.0.0.1:{port}" })
+        foreach (var arg in new[] { "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", $"http://127.0.0.1:{port}" })
             start.ArgumentList.Add(arg);
 
-        var process = new Process { StartInfo = start };
+        var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         var urlFound = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exited = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lastError = "";
         void Inspect(string? line)
         {
             if (string.IsNullOrWhiteSpace(line))
@@ -1228,51 +1355,143 @@ internal sealed class RemoteTunnelHost : IDisposable
                 urlFound.TrySetResult(match.Value);
             if (line.Contains("Registered tunnel connection", StringComparison.OrdinalIgnoreCase))
                 registered.TrySetResult(true);
+            if (line.Contains("429", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("ERR ", StringComparison.OrdinalIgnoreCase))
+            {
+                lastError = line.Trim();
+            }
         }
         process.OutputDataReceived += (_, e) => Inspect(e.Data);
         process.ErrorDataReceived += (_, e) => Inspect(e.Data);
+        process.Exited += (_, _) => exited.TrySetResult(process.ExitCode);
         if (!process.Start())
             throw new InvalidOperationException("No se pudo iniciar cloudflared.");
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        if (!urlFound.Task.Wait(TimeSpan.FromSeconds(30)))
+        var first = Task.WhenAny(urlFound.Task, exited.Task, Task.Delay(TimeSpan.FromSeconds(30))).GetAwaiter().GetResult();
+        if (first != urlFound.Task)
         {
-            try { process.Kill(true); } catch { }
+            try { if (!process.HasExited) process.Kill(true); } catch { }
             process.Dispose();
-            throw new TimeoutException("Cloudflare Quick Tunnel no devolvió un enlace HTTPS en 30 segundos. Verifica tu conexión a Internet.");
+            Log("Start failed: " + lastError);
+            if (lastError.Contains("429", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Cloudflare limitó temporalmente la creación de túneles rápidos (HTTP 429). Espera 1-2 minutos e inténtalo de nuevo.");
+            throw new TimeoutException(string.IsNullOrWhiteSpace(lastError)
+                ? "Cloudflare Quick Tunnel no devolvió un enlace HTTPS en 30 segundos. Verifica tu conexión a Internet."
+                : "Cloudflare Quick Tunnel no pudo iniciar: " + lastError);
         }
 
         var remoteUrl = urlFound.Task.Result;
         var host = new Uri(remoteUrl).Host;
         var pin = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
         ConfigureServer(localUrl, adminToken, enabled: true, host: host, pin: pin);
+        Log("Tunnel URL assigned: " + remoteUrl);
 
-        // Wait briefly for Cloudflare edge registration & DNS propagation before showing the link.
-        registered.Task.Wait(TimeSpan.FromSeconds(15));
-        WaitForPublicDnsReady(remoteUrl, TimeSpan.FromSeconds(25));
-        return new RemoteTunnelHost(process, remoteUrl, host, pin);
+        Task.WhenAny(registered.Task, exited.Task, Task.Delay(TimeSpan.FromSeconds(15))).GetAwaiter().GetResult();
+        if (process.HasExited)
+        {
+            ConfigureServer(localUrl, adminToken, enabled: false, host: null, pin: null);
+            process.Dispose();
+            throw new InvalidOperationException("cloudflared terminó inesperadamente durante la conexión: " + lastError);
+        }
+
+        // Poll Cloudflare authoritative NS directly (RD=0) so Windows/ISP DNS never caches NXDOMAIN prematurely.
+        var dnsReady = WaitForAuthoritativeDns(host, TimeSpan.FromSeconds(25), CancellationToken.None);
+        Log($"Initial authoritative DNS ready={dnsReady} for {host}");
+
+        var (verified, elapsedMs) = dnsReady
+            ? ProbeExternalLogin(remoteUrl, TimeSpan.FromSeconds(15), CancellationToken.None)
+            : (false, 0L);
+        Log($"Initial external HTTPS probe verified={verified} ({elapsedMs} ms)");
+        return new RemoteTunnelHost(process, remoteUrl, host, pin, verified, elapsedMs);
     }
 
-    private static void WaitForPublicDnsReady(string remoteUrl, TimeSpan maxWait)
+    private static bool WaitForAuthoritativeDns(string host, TimeSpan maxWait, CancellationToken ct)
     {
-        var deadline = DateTime.UtcNow + maxWait;
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-        while (DateTime.UtcNow < deadline)
+        var nsIps = new List<IPAddress>();
+        foreach (var ns in CloudflareAuthoritativeNs)
         {
             try
             {
-                using var response = client.GetAsync(remoteUrl + "/remote-login").GetAwaiter().GetResult();
-                if (response.StatusCode == HttpStatusCode.OK)
-                    return;
+                var ip = Dns.GetHostAddresses(ns).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+                if (ip is not null)
+                    nsIps.Add(ip);
             }
             catch { }
-            Thread.Sleep(1500);
         }
+        if (nsIps.Count == 0)
+            return false;
+
+        var query = BuildDnsAQuery(host);
+        var deadline = DateTime.UtcNow + maxWait;
+        while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested)
+        {
+            foreach (var nsIp in nsIps)
+            {
+                if (ct.IsCancellationRequested)
+                    return false;
+                try
+                {
+                    using var udp = new UdpClient();
+                    udp.Client.ReceiveTimeout = 2000;
+                    udp.Send(query, query.Length, new IPEndPoint(nsIp, 53));
+                    IPEndPoint? remote = null;
+                    var resp = udp.Receive(ref remote);
+                    if (resp.Length >= 12)
+                    {
+                        var rcode = resp[3] & 0x0F;
+                        var ancount = (resp[6] << 8) | resp[7];
+                        if (rcode == 0 && ancount > 0)
+                            return true;
+                    }
+                }
+                catch { }
+            }
+            try { Task.Delay(2500, ct).GetAwaiter().GetResult(); } catch { return false; }
+        }
+        return false;
+    }
+
+    private static byte[] BuildDnsAQuery(string host)
+    {
+        using var ms = new MemoryStream();
+        ms.Write(new byte[] { 0x42, 0x42, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
+        foreach (var label in host.Split('.'))
+        {
+            var bytes = Encoding.ASCII.GetBytes(label);
+            ms.WriteByte((byte)bytes.Length);
+            ms.Write(bytes);
+        }
+        ms.WriteByte(0x00);
+        ms.Write(new byte[] { 0x00, 0x01, 0x00, 0x01 }); // QTYPE=A, QCLASS=IN
+        return ms.ToArray();
+    }
+
+    private static (bool Verified, long ElapsedMs) ProbeExternalLogin(string remoteUrl, TimeSpan maxWait, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow + maxWait;
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using var response = client.GetAsync(remoteUrl + "/remote-login", ct).GetAwaiter().GetResult();
+                sw.Stop();
+                if (response.StatusCode == HttpStatusCode.OK)
+                    return (true, sw.ElapsedMilliseconds);
+            }
+            catch { }
+            try { Task.Delay(1500, ct).GetAwaiter().GetResult(); } catch { return (false, 0); }
+        }
+        return (false, 0);
     }
 
     public void Stop(string? localUrl, string? adminToken)
     {
+        try { _monitorCts.Cancel(); } catch { }
         if (!string.IsNullOrWhiteSpace(localUrl) && !string.IsNullOrWhiteSpace(adminToken))
         {
             try { ConfigureServer(localUrl, adminToken, enabled: false, host: null, pin: null); } catch { }
@@ -1302,7 +1521,449 @@ internal sealed class RemoteTunnelHost : IDisposable
 
     public void Dispose()
     {
+        try { _monitorCts.Cancel(); } catch { }
         try { if (!_process.HasExited) _process.Kill(true); } catch { }
         _process.Dispose();
+        _monitorCts.Dispose();
+    }
+}
+
+internal enum TrayGlyph { Launch, Restart, Remote, Disconnect, Folder, Log, Exit }
+
+internal sealed record TrayItemMeta(TrayGlyph Glyph, bool IsPrimary, bool IsDestructive);
+
+internal sealed record TrayMenuPalette(
+    bool IsDark,
+    Color Surface,
+    Color Border,
+    Color Text,
+    Color MutedText,
+    Color HoverFill,
+    Color Separator,
+    Color Accent,
+    Color DestructiveText,
+    Color DestructiveHoverFill);
+
+internal static class TrayNativeMethods
+{
+    private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaWindowCornerPreference = 33;
+    private const int DwmwcpRound = 2;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    public static void ApplyWindows11Frame(IntPtr handle, bool isDark)
+    {
+        if (handle == IntPtr.Zero)
+            return;
+        try
+        {
+            var dark = isDark ? 1 : 0;
+            DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
+            var corner = DwmwcpRound;
+            DwmSetWindowAttribute(handle, DwmwaWindowCornerPreference, ref corner, sizeof(int));
+        }
+        catch { }
+    }
+
+    public static bool IsWindowsDarkTheme()
+    {
+        try
+        {
+            var value = Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 0);
+            return value is int i && i == 0;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+}
+
+internal sealed class ModernTrayMenu : ContextMenuStrip
+{
+    private bool _remoteActive;
+    private TrayMenuPalette _palette;
+
+    public TrayMenuPalette Palette => _palette;
+
+    public ModernTrayMenu()
+    {
+        ShowImageMargin = false;
+        ShowCheckMargin = false;
+        DropShadowEnabled = true;
+        AutoClose = true;
+        Padding = new Padding(0, 6, 0, 6);
+        _palette = CreatePalette(TrayNativeMethods.IsWindowsDarkTheme());
+        Renderer = new ModernTrayMenuRenderer(this);
+        ApplyTheme();
+    }
+
+    public ToolStripMenuItem AddAction(string text, TrayGlyph glyph, Action onClick, bool isPrimary = false, bool isDestructive = false)
+    {
+        var item = new ToolStripMenuItem(text)
+        {
+            Tag = new TrayItemMeta(glyph, isPrimary, isDestructive),
+            AutoSize = false,
+            Size = new Size(LogicalToDeviceUnits(256), LogicalToDeviceUnits(34)),
+            Padding = new Padding(0)
+        };
+        item.Click += (_, _) => onClick();
+        Items.Add(item);
+        return item;
+    }
+
+    public void AddSeparator()
+    {
+        Items.Add(new ToolStripSeparator { AutoSize = false, Size = new Size(LogicalToDeviceUnits(256), LogicalToDeviceUnits(11)) });
+    }
+
+    public void SetRemoteActive(bool active)
+    {
+        _remoteActive = active;
+        Invalidate();
+    }
+
+    public bool RemoteActive => _remoteActive;
+
+    public void ApplyTheme(bool? forceDark = null)
+    {
+        var isDark = forceDark ?? TrayNativeMethods.IsWindowsDarkTheme();
+        _palette = CreatePalette(isDark);
+        BackColor = _palette.Surface;
+        ForeColor = _palette.Text;
+
+        var fontFamily = HasFont("Segoe UI Variable Text") ? "Segoe UI Variable Text" : "Segoe UI";
+        Font = new Font(fontFamily, 9.5F, FontStyle.Regular);
+        var primaryFont = new Font(fontFamily, 9.5F, FontStyle.Bold);
+        var itemWidth = LogicalToDeviceUnits(310);
+        foreach (ToolStripItem item in Items)
+        {
+            if (item is ToolStripSeparator)
+                continue;
+            var meta = item.Tag as TrayItemMeta;
+            var f = meta is { IsPrimary: true } ? primaryFont : Font;
+            var measured = TextRenderer.MeasureText(item.Text ?? "", f).Width + LogicalToDeviceUnits(96);
+            if (measured > itemWidth)
+                itemWidth = measured;
+        }
+        MinimumSize = new Size(itemWidth, 0);
+        var itemHeight = LogicalToDeviceUnits(36);
+        var sepHeight = LogicalToDeviceUnits(11);
+
+        foreach (ToolStripItem item in Items)
+        {
+            if (item is ToolStripSeparator)
+            {
+                item.Size = new Size(itemWidth, sepHeight);
+                continue;
+            }
+            item.Size = new Size(itemWidth, itemHeight);
+            var meta = item.Tag as TrayItemMeta;
+            item.Font = meta is { IsPrimary: true } ? primaryFont : Font;
+            item.ForeColor = meta is { IsDestructive: true } ? _palette.DestructiveText : _palette.Text;
+        }
+
+        if (IsHandleCreated)
+            TrayNativeMethods.ApplyWindows11Frame(Handle, isDark);
+        Invalidate();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        TrayNativeMethods.ApplyWindows11Frame(Handle, _palette.IsDark);
+    }
+
+    public void ShowAtCursor()
+    {
+        ApplyTheme();
+        PerformLayout();
+        var cursor = Cursor.Position;
+        var workingArea = Screen.FromPoint(cursor).WorkingArea;
+        var location = ComputeClampedLocation(cursor, GetPreferredSize(Size.Empty), workingArea);
+        Show(location);
+        TrayNativeMethods.SetForegroundWindow(Handle);
+    }
+
+    public static Point ComputeClampedLocation(Point anchor, Size menuSize, Rectangle workingArea)
+    {
+        const int margin = 8;
+        var x = anchor.X;
+        var y = anchor.Y - menuSize.Height;
+
+        if (y < workingArea.Top + margin)
+            y = anchor.Y;
+        if (x + menuSize.Width > workingArea.Right - margin)
+            x = workingArea.Right - menuSize.Width - margin;
+        if (x < workingArea.Left + margin)
+            x = workingArea.Left + margin;
+        if (y + menuSize.Height > workingArea.Bottom - margin)
+            y = workingArea.Bottom - menuSize.Height - margin;
+        if (y < workingArea.Top + margin)
+            y = workingArea.Top + margin;
+
+        return new Point(x, y);
+    }
+
+    private static bool HasFont(string name)
+    {
+        using var family = new FontFamily(name);
+        return string.Equals(family.Name, name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static TrayMenuPalette CreatePalette(bool isDark)
+    {
+        return isDark
+            ? new TrayMenuPalette(
+                IsDark: true,
+                Surface: Color.FromArgb(30, 36, 43),
+                Border: Color.FromArgb(52, 63, 75),
+                Text: Color.FromArgb(238, 243, 248),
+                MutedText: Color.FromArgb(143, 160, 178),
+                HoverFill: Color.FromArgb(44, 55, 68),
+                Separator: Color.FromArgb(50, 60, 72),
+                Accent: Color.FromArgb(56, 189, 129),
+                DestructiveText: Color.FromArgb(255, 168, 176),
+                DestructiveHoverFill: Color.FromArgb(66, 36, 43))
+            : new TrayMenuPalette(
+                IsDark: false,
+                Surface: Color.FromArgb(252, 253, 255),
+                Border: Color.FromArgb(212, 222, 232),
+                Text: Color.FromArgb(28, 40, 54),
+                MutedText: Color.FromArgb(92, 111, 130),
+                HoverFill: Color.FromArgb(235, 242, 249),
+                Separator: Color.FromArgb(222, 230, 238),
+                Accent: Color.FromArgb(22, 128, 88),
+                DestructiveText: Color.FromArgb(180, 35, 54),
+                DestructiveHoverFill: Color.FromArgb(252, 234, 237));
+    }
+
+    public static int RunSelfVerification(string? previewDir)
+    {
+        var results = new List<string>();
+        try
+        {
+            // 1. Clamping tests: bottom/top/left/right taskbar & multi-monitor negative coordinates
+            var size = new Size(256, 240);
+            var primary = new Rectangle(0, 0, 1920, 1032);
+            var pBottom = ComputeClampedLocation(new Point(1860, 1030), size, primary);
+            if (!primary.Contains(new Rectangle(pBottom, size))) throw new InvalidOperationException("Bottom taskbar clamp failed");
+
+            var topTaskbar = new Rectangle(0, 48, 1920, 1032);
+            var pTop = ComputeClampedLocation(new Point(1860, 50), size, topTaskbar);
+            if (!topTaskbar.Contains(new Rectangle(pTop, size))) throw new InvalidOperationException("Top taskbar clamp failed");
+
+            var leftMonitor = new Rectangle(-1920, 0, 1920, 1040);
+            var pMulti = ComputeClampedLocation(new Point(-10, 1035), size, leftMonitor);
+            if (!leftMonitor.Contains(new Rectangle(pMulti, size))) throw new InvalidOperationException("Multi-monitor clamp failed");
+            results.Add("CLAMPING_CHECKS=PASS");
+
+            using var menu = new ModernTrayMenu();
+            var clickCount = 0;
+            var openItem = menu.AddAction("Abrir AutoPack", TrayGlyph.Launch, () => clickCount++, isPrimary: true);
+            menu.AddAction("Reiniciar servicio", TrayGlyph.Restart, () => { });
+            menu.AddSeparator();
+            var remoteItem = menu.AddAction("Acceso remoto (celular)…", TrayGlyph.Remote, () => { });
+            var stopRemote = menu.AddAction("Detener acceso remoto", TrayGlyph.Disconnect, () => { });
+            stopRemote.Visible = false;
+            menu.AddSeparator();
+            menu.AddAction("Abrir carpeta de datos", TrayGlyph.Folder, () => { });
+            menu.AddAction("Ver registro", TrayGlyph.Log, () => { });
+            menu.AddSeparator();
+            menu.AddAction("Detener AutoPack y salir", TrayGlyph.Exit, () => { }, isDestructive: true);
+
+            // 2. Render both Dark & Light theme previews if requested
+            if (!string.IsNullOrWhiteSpace(previewDir))
+            {
+                Directory.CreateDirectory(previewDir);
+                foreach (var (isDark, fileName) in new[] { (true, "tray-menu-dark.png"), (false, "tray-menu-light.png") })
+                {
+                    menu.ApplyTheme(isDark);
+                    menu.SetRemoteActive(isDark);
+                    remoteItem.Text = isDark ? "Ver enlace remoto / PIN…" : "Acceso remoto (celular)…";
+                    stopRemote.Visible = isDark;
+                    menu.Show(new Point(200, 200));
+                    Application.DoEvents();
+                    using var bmp = new Bitmap(menu.Width, menu.Height);
+                    menu.DrawToBitmap(bmp, new Rectangle(Point.Empty, menu.Size));
+                    bmp.Save(Path.Combine(previewDir, fileName), System.Drawing.Imaging.ImageFormat.Png);
+                    menu.Close();
+                    Application.DoEvents();
+                }
+                remoteItem.Text = "Acceso remoto (celular)…";
+                stopRemote.Visible = false;
+                menu.SetRemoteActive(false);
+                results.Add("THEME_PREVIEWS=SAVED");
+            }
+
+            // 3. 35 consecutive rapid open/close cycles (alternating theme, Escape, item click, toggle)
+            for (var i = 0; i < 35; i++)
+            {
+                menu.ApplyTheme(i % 2 == 0);
+                menu.Show(new Point(120 + (i % 5) * 10, 120 + (i % 5) * 10));
+                Application.DoEvents();
+                if (!menu.Visible)
+                    throw new InvalidOperationException($"Menu failed to open on cycle {i + 1}");
+                if (i % 3 == 0)
+                    openItem.PerformClick();
+                else
+                    menu.Close(ToolStripDropDownCloseReason.Keyboard);
+                Application.DoEvents();
+                if (menu.Visible)
+                    throw new InvalidOperationException($"Menu failed to close on cycle {i + 1}");
+            }
+            results.Add($"OPEN_CLOSE_CYCLES=35_PASS; ITEM_CLICKS={clickCount}");
+            Console.WriteLine(string.Join(Environment.NewLine, results));
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("TRAY_MENU_VERIFY_ERROR=" + ex);
+            return 1;
+        }
+    }
+}
+
+internal sealed class ModernTrayMenuRenderer : ToolStripRenderer
+{
+    private readonly ModernTrayMenu _menu;
+
+    public ModernTrayMenuRenderer(ModernTrayMenu menu) => _menu = menu;
+
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+    {
+        using var brush = new SolidBrush(_menu.Palette.Surface);
+        e.Graphics.FillRectangle(brush, e.AffectedBounds);
+    }
+
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+    {
+        using var pen = new Pen(_menu.Palette.Border, 1f);
+        var rect = new Rectangle(0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
+        e.Graphics.DrawRectangle(pen, rect);
+    }
+
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (!e.Item.Selected || !e.Item.Enabled)
+            return;
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var meta = e.Item.Tag as TrayItemMeta;
+        var fill = meta is { IsDestructive: true } ? _menu.Palette.DestructiveHoverFill : _menu.Palette.HoverFill;
+        var rect = new Rectangle(6, 2, e.Item.Width - 12, e.Item.Height - 4);
+        using var path = RoundedRect(rect, 6);
+        using var brush = new SolidBrush(fill);
+        g.FillPath(brush, path);
+    }
+
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var meta = e.Item.Tag as TrayItemMeta;
+        var iconSize = _menu.LogicalToDeviceUnits(15);
+        var iconX = _menu.LogicalToDeviceUnits(16);
+        var iconY = (e.Item.Height - iconSize) / 2;
+        var textColor = !e.Item.Enabled
+            ? _menu.Palette.MutedText
+            : meta is { IsDestructive: true } ? _menu.Palette.DestructiveText : _menu.Palette.Text;
+
+        if (meta is not null)
+            DrawGlyph(g, meta.Glyph, new Rectangle(iconX, iconY, iconSize, iconSize), textColor);
+
+        var textX = iconX + iconSize + _menu.LogicalToDeviceUnits(12);
+        var textRect = new Rectangle(textX, 0, e.Item.Width - textX - _menu.LogicalToDeviceUnits(14), e.Item.Height);
+        TextRenderer.DrawText(g, e.Text, e.TextFont, textRect, textColor,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+        if (meta is { Glyph: TrayGlyph.Remote } && _menu.RemoteActive)
+        {
+            var dotSize = _menu.LogicalToDeviceUnits(7);
+            var dotX = e.Item.Width - _menu.LogicalToDeviceUnits(20);
+            var dotY = (e.Item.Height - dotSize) / 2;
+            using var dotBrush = new SolidBrush(_menu.Palette.Accent);
+            g.FillEllipse(dotBrush, dotX, dotY, dotSize, dotSize);
+        }
+    }
+
+    protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+    {
+        var y = e.Item.Height / 2;
+        using var pen = new Pen(_menu.Palette.Separator, 1f);
+        e.Graphics.DrawLine(pen, 12, y, e.Item.Width - 12, y);
+    }
+
+    private static void DrawGlyph(Graphics g, TrayGlyph glyph, Rectangle r, Color color)
+    {
+        using var pen = new Pen(color, Math.Max(1.4f, r.Width / 10f))
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round,
+            LineJoin = LineJoin.Round
+        };
+        var l = r.Left + 1;
+        var t = r.Top + 1;
+        var w = r.Width - 2;
+        var h = r.Height - 2;
+        switch (glyph)
+        {
+            case TrayGlyph.Launch:
+                g.DrawRectangle(pen, l, t + h / 4, w * 3 / 4, h * 3 / 4);
+                g.DrawLine(pen, l + w / 2, t + h / 2, l + w, t);
+                g.DrawLine(pen, l + w * 2 / 3, t, l + w, t);
+                g.DrawLine(pen, l + w, t, l + w, t + h / 3);
+                break;
+            case TrayGlyph.Restart:
+                g.DrawArc(pen, l, t, w, h, 35, 290);
+                g.DrawLine(pen, l + w - 1, t + 1, l + w - 1, t + h / 3 + 1);
+                g.DrawLine(pen, l + w - 1, t + h / 3 + 1, l + w * 2 / 3, t + h / 3 + 1);
+                break;
+            case TrayGlyph.Remote:
+                g.DrawEllipse(pen, l, t, w, h);
+                g.DrawLine(pen, l, t + h / 2, l + w, t + h / 2);
+                g.DrawEllipse(pen, l + w / 4, t, w / 2, h);
+                break;
+            case TrayGlyph.Disconnect:
+                g.DrawEllipse(pen, l, t, w, h);
+                g.DrawLine(pen, l + 2, t + 2, l + w - 2, t + h - 2);
+                break;
+            case TrayGlyph.Folder:
+                g.DrawPolygon(pen, new[]
+                {
+                    new Point(l, t + 2), new Point(l + w * 2 / 5, t + 2), new Point(l + w / 2, t + h / 4),
+                    new Point(l + w, t + h / 4), new Point(l + w, t + h), new Point(l, t + h)
+                });
+                break;
+            case TrayGlyph.Log:
+                g.DrawRectangle(pen, l + 1, t, w - 2, h);
+                g.DrawLine(pen, l + 4, t + h / 3, l + w - 4, t + h / 3);
+                g.DrawLine(pen, l + 4, t + h * 2 / 3, l + w - 5, t + h * 2 / 3);
+                break;
+            case TrayGlyph.Exit:
+                g.DrawArc(pen, l, t + 1, w, h - 1, -55, 290);
+                g.DrawLine(pen, l + w / 2, t, l + w / 2, t + h / 2);
+                break;
+        }
+    }
+
+    private static GraphicsPath RoundedRect(Rectangle rect, int radius)
+    {
+        var d = radius * 2;
+        var path = new GraphicsPath();
+        path.AddArc(rect.Left, rect.Top, d, d, 180, 90);
+        path.AddArc(rect.Right - d, rect.Top, d, d, 270, 90);
+        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+        path.AddArc(rect.Left, rect.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 }
