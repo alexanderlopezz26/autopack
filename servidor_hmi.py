@@ -26,6 +26,8 @@ from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUES
 from autopack.runtime import runtime_snapshot
 from autopack.paths import get_data_root
 from autopack.settings import (
+    VALID_LANGUAGES,
+    VALID_THEMES,
     VERSION_ID_RE,
     list_vision_profiles,
     load_settings,
@@ -94,6 +96,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
     remote_state = {"enabled": False, "host": None, "pin": None, "secret": None, "failures": []}
     remote_cookie_name = "autopack_remote_session"
     remote_host_pattern = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+    pg_recovery_lock = threading.Lock()
+    pg_last_recovery = {"ts": 0.0}
 
     class Peticion(BaseHTTPRequestHandler):
         timeout = 4
@@ -110,6 +114,15 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 self.send_header("Content-Length", str(len(contenido)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")
+                if tipo.startswith("text/html"):
+                    self.send_header(
+                        "Content-Security-Policy",
+                        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+                        "script-src 'self'; frame-ancestors 'none'; base-uri 'self'",
+                    )
                 for header_name, header_value in (extra_headers or ()):
                     self.send_header(header_name, header_value)
                 self.end_headers()
@@ -488,7 +501,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
 
         def do_GET(self):
             ruta = urlsplit(self.path).path
-            public_remote = ruta in ("/remote-login", "/autopack-logo.png", "/theme.js")
+            public_remote = ruta in ("/remote-login", "/remote-login.js", "/autopack-logo.png", "/theme.js", "/i18n.js")
             access = self.require_access(allow_public_remote=public_remote)
             if not access:
                 return
@@ -509,6 +522,9 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 "/hmi/app.js", "/tests/test_diagnostics.py", "/tests/test_experiments.py",
             }
             if ruta in architecture_sources:
+                if access != "local":
+                    self.responder(403, {"error": "Recurso disponible solo en modo local"})
+                    return
                 self.responder(200, (BASE / ruta[1:]).read_bytes(), "text/plain; charset=utf-8")
                 return
             if ruta in ("/api/quality/holds", "/api/quality/reworks", "/api/quality/releases"):
@@ -527,8 +543,29 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         self.responder(409, {"code": "schema_missing", "missing": error.missing,
                                              "error": "Falta el esquema de AutoPack. Cierra la HMI y aplica las migraciones indicadas en la guía."})
                     elif isinstance(error, operations.database_error):
-                        self.responder(503, {"code": "database_unavailable",
-                                             "error": "PostgreSQL no responde. Comprueba que el servidor esté disponible."})
+                        recovered = False
+                        dsn = getattr(operations, "dsn", None)
+                        now = time.monotonic()
+                        with pg_recovery_lock:
+                            can_recover = bool(dsn) and (now - pg_last_recovery["ts"] >= 15.0)
+                            if can_recover:
+                                pg_last_recovery["ts"] = now
+                        if can_recover and dsn:
+                            try:
+                                from autopack.postgres_service import connect_with_recovery
+                                connect_with_recovery(dsn, operations.check_schema, max_attempts=3, base_delay=0.4)
+                                recovered = True
+                            except SchemaNotReady as schema_err:
+                                self.responder(409, {"code": "schema_missing", "missing": schema_err.missing,
+                                                     "error": "Falta el esquema de AutoPack. Cierra la HMI y aplica las migraciones indicadas en la guía."})
+                                return
+                            except Exception:
+                                recovered = False
+                        if recovered:
+                            self.responder(200, {"connected": True, "recovered": True})
+                        else:
+                            self.responder(503, {"code": "database_unavailable",
+                                                 "error": "PostgreSQL no responde. Comprueba que el servidor esté disponible."})
                     else:
                         raise
                 return
@@ -592,6 +629,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                             "pin": r_pin,
                             "can_manage": access == "local",
                         },
+                        "ui": dict(app_settings["ui"]),
                     }
                 self.responder(200, payload)
                 return
@@ -610,6 +648,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         "/station-diagram.js": ("station-diagram.js", "text/javascript"),
                         "/autopack-logo.png": ("autopack-logo.png", "image/png"),
                         "/diagnostics.js": ("diagnostics.js", "text/javascript"),
+                        "/i18n.js": ("i18n.js", "text/javascript"),
+                        "/remote-login.js": ("remote-login.js", "text/javascript"),
                         "/theme.js": ("theme.js", "text/javascript"),
                         "/themes.css": ("themes.css", "text/css"),
                         "/settings.js": ("settings.js", "text/javascript"),
@@ -739,6 +779,20 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     self.quality_request(self.path, datos)
                     return
                 with cerrojo:
+                    if self.path == "/api/settings/ui":
+                        if "language" in datos:
+                            lang = str(datos["language"]).strip().lower()
+                            if lang not in VALID_LANGUAGES:
+                                raise ValueError("Idioma no válido")
+                            app_settings["ui"]["language"] = lang
+                        if "theme" in datos:
+                            theme = str(datos["theme"]).strip().lower()
+                            if theme not in VALID_THEMES:
+                                raise ValueError("Tema no válido")
+                            app_settings["ui"]["theme"] = theme
+                        save_settings(data_root, app_settings)
+                        self.responder(200, {"ui": dict(app_settings["ui"])})
+                        return
                     if self.path == "/api/settings/simulation":
                         if sistema.activo:
                             raise ValueError("Detén el ciclo antes de cambiar parámetros de simulación")
@@ -882,11 +936,13 @@ def main():
         except OSError:
             print("No se pudo recuperar la conexión PostgreSQL cifrada para este usuario de Windows.", flush=True)
     if dsn:
-        ensure_postgres_for_dsn(dsn)
         from autopack.operations import Operations
+        from autopack.postgres_service import connect_with_recovery
         operations = Operations(dsn)
         try:
-            operations.check_schema()
+            _, pg_result = connect_with_recovery(dsn, operations.check_schema, max_attempts=4, base_delay=0.6)
+            if pg_result.message:
+                print(f"[PostgreSQL] {pg_result.message}", flush=True)
         except Exception:
             # Keep the HMI available so Settings can repair an unavailable DB or schema.
             pass

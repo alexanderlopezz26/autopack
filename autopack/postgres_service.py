@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
 import shutil
 import socket
@@ -15,7 +16,9 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, TypeVar
+
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -81,10 +84,13 @@ def _port_is_open(host: str, port: int) -> bool:
 
 
 def _powershell(script: str, variables: dict[str, str] | None = None, timeout: float = 12.0) -> str:
-    executable = shutil.which("powershell.exe") or shutil.which("powershell")
+    executable = shutil.which("pwsh") or shutil.which("powershell.exe") or shutil.which("powershell")
     if not executable:
         raise RuntimeError("Windows PowerShell no está disponible.")
     environment = os.environ.copy()
+    if Path(executable).name.lower() == "powershell.exe":
+        # Avoid PowerShell 7 PSModulePath leaking into Windows PowerShell 5.1.
+        environment.pop("PSModulePath", None)
     environment.update(variables or {})
     command = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + script
     result = subprocess.run(
@@ -387,3 +393,59 @@ def ensure_local_postgres(dsn: str) -> PostgresServiceResult:
         f"en el puerto {requested_port}.",
         service_name=instance.name, requested_port=requested_port,
     )
+
+
+def _is_transient_db_error(error: Exception) -> bool:
+    """Return True for startup/network errors where bounded retry is safe."""
+    text = str(error).lower()
+    non_transient = (
+        "password authentication failed",
+        "authentication failed",
+        "does not exist",
+        "permission denied",
+        "ssl is required",
+        "no pg_hba.conf entry",
+    )
+    if any(token in text for token in non_transient):
+        return False
+    transient = (
+        "starting up",
+        "in recovery mode",
+        "connection refused",
+        "could not connect",
+        "connection failed",
+        "timeout",
+        "timed out",
+        "server closed the connection",
+        "connection reset",
+        "network is unreachable",
+        "cannot assign requested address",
+    )
+    return any(token in text for token in transient) or error.__class__.__name__ == "OperationalError"
+
+
+def connect_with_recovery(
+    dsn: str,
+    check_fn: Callable[[], T],
+    *,
+    max_attempts: int = 4,
+    base_delay: float = 0.5,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> tuple[T, PostgresServiceResult]:
+    """Ensure local PostgreSQL is running and retry transient startup/network errors with backoff."""
+    attempts = max(1, int(max_attempts))
+    service_result = ensure_local_postgres(dsn)
+    last_error: Exception | None = None
+    for attempt in range(attempts):
+        try:
+            return check_fn(), service_result
+        except Exception as error:
+            last_error = error
+            if attempt + 1 >= attempts or not _is_transient_db_error(error):
+                raise
+            if attempt == 0 and service_result.status not in {"port_mismatch", "ambiguous", "dsn_unreadable"}:
+                service_result = ensure_local_postgres(dsn)
+            delay = base_delay * (2 ** attempt) + random.uniform(0.0, 0.25)
+            sleep_fn(delay)
+    assert last_error is not None
+    raise last_error

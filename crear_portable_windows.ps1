@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot "dist"),
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot "artifacts\portable"),
     [string]$PythonPath = ""
 )
 
@@ -123,11 +123,22 @@ $buildBits = (& $buildPython -I -c "import struct; print(struct.calcsize('P') * 
 if ($LASTEXITCODE -ne 0 -or $buildBits -ne "64") { throw "La construcción requiere Python x64." }
 Invoke-Checked -FilePath $buildPython -ArgumentList @("-m", "pip", "--version") -Description "Comprobación de pip"
 
-$dotnet = Get-Command "dotnet.exe" -ErrorAction SilentlyContinue
-if (-not $dotnet) { $dotnet = Get-Command "dotnet" -ErrorAction SilentlyContinue }
-if (-not $dotnet) { throw "Falta .NET 10 SDK. Instala el SDK gratuito de .NET 10 y vuelve a ejecutar este script." }
-$sdks = & $dotnet.Source --list-sdks
-if ($LASTEXITCODE -ne 0 -or -not (@($sdks) | Where-Object { $_ -match '^10\.' })) {
+$dotnetCandidates = @(
+    (Join-Path $env:LOCALAPPDATA "Microsoft\dotnet\dotnet.exe"),
+    (Join-Path $env:ProgramFiles "dotnet\dotnet.exe")
+)
+foreach ($cmd in @(Get-Command "dotnet.exe" -All -ErrorAction SilentlyContinue; Get-Command "dotnet" -All -ErrorAction SilentlyContinue)) {
+    if ($cmd -and $cmd.Source) { $dotnetCandidates += $cmd.Source }
+}
+$dotnetExe = $null
+foreach ($candidate in ($dotnetCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)) {
+    $sdks = & $candidate --list-sdks 2>$null
+    if ($LASTEXITCODE -eq 0 -and (@($sdks) | Where-Object { $_ -match '^10\.' })) {
+        $dotnetExe = $candidate
+        break
+    }
+}
+if (-not $dotnetExe) {
     throw "Se requiere .NET 10 SDK para compilar AutoPack.exe. El equipo donde se usa el portable no necesita .NET."
 }
 
@@ -252,7 +263,7 @@ try {
 
     Write-Host "Publicando el lanzador WinForms autocontenido..." -ForegroundColor Cyan
     $launcherPublish = Join-Path $stage "launcher-publish"
-    Invoke-Checked -FilePath $dotnet.Source -ArgumentList @(
+    Invoke-Checked -FilePath $dotnetExe -ArgumentList @(
         "publish", (Join-Path $repositoryRoot "launcher\AutoPack.Launcher.csproj"),
         "-c", "Release", "-r", "win-x64", "--self-contained", "true",
         "-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true",
@@ -305,16 +316,27 @@ try {
     Copy-Item -LiteralPath $vcRedist -Destination (Join-Path $prerequisites "VC_redist.x64.exe") -Force
 
     $quickStart = @"
-AUTOPACK PORTABLE - WINDOWS x64
+AUTOPACK PORTABLE - WINDOWS x64 (ESPAÑOL / ENGLISH)
+===================================================
 
+[ESPAÑOL]
 1. Extrae toda la carpeta AutoPack-portable-x64 desde este ZIP. No ejecutes AutoPack.exe desde dentro del ZIP.
-2. Abre AutoPack.exe. La primera ejecución te pedirá elegir dónde conservar modelos, calibraciones, conexiones y registros.
+2. Abre AutoPack.exe. La primera ejecución te pedirá elegir idioma y dónde conservar modelos, calibraciones, conexiones y registros.
 3. AutoPack abrirá la HMI en una ventana independiente y permanecerá en segundo plano junto al reloj de Windows.
-4. Cierra la aplicación desde el menú del icono de bandeja: Detener AutoPack y salir.
+4. Cambia idioma (Español / English) y tema (Sistema / Claro / Oscuro) en la HMI o desde el icono de bandeja.
+5. Cierra la aplicación desde el menú del icono de bandeja: Detener AutoPack y salir.
+
+[ENGLISH]
+1. Extract the full AutoPack-portable-x64 folder from this ZIP. Do not run AutoPack.exe from inside the ZIP.
+2. Open AutoPack.exe. First run lets you choose the language and where to store models, calibrations, connections, and logs.
+3. AutoPack opens the HMI in a standalone window and stays running in the Windows system tray.
+4. Switch language (Español / English) and theme (System / Light / Dark) in the HMI or from the tray icon.
+5. Close the app from the tray icon menu: Stop AutoPack and exit.
 
 El equipo destino no necesita Python, Git, Node, .NET ni NSIS. PostgreSQL sigue siendo opcional y externo.
-La reparación de dependencias, si se necesita, afecta solo a runtime\ y requiere Internet.
+The target PC does not need Python, Git, Node, .NET, or NSIS. PostgreSQL remains optional and external.
 La carpeta de datos está fuera del portable y se conserva al sustituir o actualizar esta carpeta.
+The data folder lives outside the portable directory and is preserved across updates.
 "@
     [IO.File]::WriteAllText((Join-Path $packageRoot "LEEME-PRIMERO.txt"), $quickStart, (New-Object System.Text.UTF8Encoding($true)))
 
@@ -328,6 +350,19 @@ La carpeta de datos está fuera del portable y se conserva al sustituir o actual
 
     Move-Item -LiteralPath $stagedZip -Destination $zipPath -Force
     Move-Item -LiteralPath $stagedChecksum -Destination $checksumPath -Force
+
+    $metadata = [ordered]@{
+        product = "AutoPack"
+        commit = $commit
+        built_at_utc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+        embedded_python = $pythonVersion
+        zip_file = [IO.Path]::GetFileName($zipPath)
+        sha256 = $hash
+        size_bytes = (Get-Item -LiteralPath $zipPath).Length
+        max_relative_path_length = $maxRelativeLength
+    }
+    $metadataPath = Join-Path $outputRoot "build-metadata.json"
+    [IO.File]::WriteAllText($metadataPath, ($metadata | ConvertTo-Json -Depth 4) + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
 
     $sizeMb = [math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 1)
     Write-Host ""

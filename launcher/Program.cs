@@ -80,7 +80,181 @@ internal static class Program
     }
 }
 
-internal sealed record LauncherSettings(string DataDirectory);
+internal sealed record LauncherSettings(string DataDirectory, string Language = "es", string Theme = "system");
+
+internal static class UiText
+{
+    public static string CurrentLanguage { get; set; } = "es";
+
+    public static string NormalizeLanguage(string? value) =>
+        string.Equals(value?.Trim(), "en", StringComparison.OrdinalIgnoreCase) ? "en" : "es";
+
+    public static string NormalizeTheme(string? value) =>
+        value?.Trim().ToLowerInvariant() switch
+        {
+            "light" => "light",
+            "dark" => "dark",
+            _ => "system"
+        };
+
+    public static bool IsEnglish => string.Equals(CurrentLanguage, "en", StringComparison.OrdinalIgnoreCase);
+
+    public static string Pick(string es, string en) => IsEnglish ? en : es;
+}
+
+internal static class UiPreferencesSync
+{
+    public static (string Language, string Theme) ReadFromDataRoot(string dataRoot, string fallbackLang, string fallbackTheme)
+    {
+        var lang = UiText.NormalizeLanguage(fallbackLang);
+        var theme = UiText.NormalizeTheme(fallbackTheme);
+        try
+        {
+            var path = Path.Combine(dataRoot, "configuracion_hmi.json");
+            if (!File.Exists(path))
+                return (lang, theme);
+            using var doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8));
+            if (doc.RootElement.TryGetProperty("ui", out var ui) && ui.ValueKind == JsonValueKind.Object)
+            {
+                if (ui.TryGetProperty("language", out var l) && l.ValueKind == JsonValueKind.String)
+                    lang = UiText.NormalizeLanguage(l.GetString());
+                if (ui.TryGetProperty("theme", out var t) && t.ValueKind == JsonValueKind.String)
+                    theme = UiText.NormalizeTheme(t.GetString());
+            }
+        }
+        catch { }
+        return (lang, theme);
+    }
+
+    public static void WriteToDataRoot(string dataRoot, string language, string theme)
+    {
+        try
+        {
+            var path = Path.Combine(dataRoot, "configuracion_hmi.json");
+            Dictionary<string, object?> root;
+            if (File.Exists(path))
+            {
+                root = JsonSerializer.Deserialize<Dictionary<string, object?>>(File.ReadAllText(path, Encoding.UTF8))
+                       ?? new Dictionary<string, object?>();
+            }
+            else
+            {
+                root = new Dictionary<string, object?>();
+            }
+            root["ui"] = new Dictionary<string, string>
+            {
+                ["language"] = UiText.NormalizeLanguage(language),
+                ["theme"] = UiText.NormalizeTheme(theme)
+            };
+            Directory.CreateDirectory(dataRoot);
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(root, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
+            File.Move(tmp, path, true);
+        }
+        catch { }
+    }
+}
+
+internal sealed class PreferencesForm : Form
+{
+    private readonly ComboBox _langCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
+    private readonly ComboBox _themeCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
+    private readonly Label _langLabel = new() { AutoSize = true };
+    private readonly Label _themeLabel = new() { AutoSize = true };
+    private readonly Button _saveBtn = new() { AutoSize = true, DialogResult = DialogResult.OK };
+    private readonly Button _cancelBtn = new() { AutoSize = true, DialogResult = DialogResult.Cancel };
+
+    public string SelectedLanguage => _langCombo.SelectedIndex == 1 ? "en" : "es";
+    public string SelectedTheme => _themeCombo.SelectedIndex switch { 1 => "light", 2 => "dark", _ => "system" };
+
+    public PreferencesForm(string currentLanguage, string currentTheme)
+    {
+        Icon = AppIcon.Load();
+        StartPosition = FormStartPosition.CenterScreen;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Segoe UI", 9.5F);
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
+        _langCombo.Items.AddRange(new object[] { "Español", "English" });
+        _langCombo.SelectedIndex = UiText.NormalizeLanguage(currentLanguage) == "en" ? 1 : 0;
+
+        var themeIdx = UiText.NormalizeTheme(currentTheme) switch { "light" => 1, "dark" => 2, _ => 0 };
+        RebuildThemeItems(UiText.NormalizeLanguage(currentLanguage) == "en", themeIdx);
+
+        var layout = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(18),
+            ColumnCount = 2,
+            RowCount = 3
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        _langLabel.Margin = new Padding(0, 6, 12, 10);
+        _langCombo.Margin = new Padding(0, 2, 0, 10);
+        _themeLabel.Margin = new Padding(0, 6, 12, 14);
+        _themeCombo.Margin = new Padding(0, 2, 0, 14);
+
+        layout.Controls.Add(_langLabel, 0, 0);
+        layout.Controls.Add(_langCombo, 1, 0);
+        layout.Controls.Add(_themeLabel, 0, 1);
+        layout.Controls.Add(_themeCombo, 1, 1);
+
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            AutoSize = true,
+            WrapContents = false,
+            Margin = new Padding(0, 4, 0, 0)
+        };
+        _saveBtn.Padding = new Padding(12, 5, 12, 5);
+        _saveBtn.Margin = new Padding(8, 0, 0, 0);
+        _cancelBtn.Padding = new Padding(12, 5, 12, 5);
+        buttons.Controls.Add(_saveBtn);
+        buttons.Controls.Add(_cancelBtn);
+        layout.Controls.Add(buttons, 0, 2);
+        layout.SetColumnSpan(buttons, 2);
+
+        Controls.Add(layout);
+        AcceptButton = _saveBtn;
+        CancelButton = _cancelBtn;
+
+        _langCombo.SelectedIndexChanged += (_, _) =>
+        {
+            var isEn = _langCombo.SelectedIndex == 1;
+            var currentIdx = Math.Max(0, _themeCombo.SelectedIndex);
+            RebuildThemeItems(isEn, currentIdx);
+            ApplyLabels(isEn);
+        };
+
+        ApplyLabels(_langCombo.SelectedIndex == 1);
+    }
+
+    private void RebuildThemeItems(bool isEn, int selectedIndex)
+    {
+        _themeCombo.Items.Clear();
+        _themeCombo.Items.AddRange(isEn
+            ? new object[] { "System", "Light", "Dark" }
+            : new object[] { "Sistema", "Claro", "Oscuro" });
+        _themeCombo.SelectedIndex = Math.Clamp(selectedIndex, 0, 2);
+    }
+
+    private void ApplyLabels(bool isEn)
+    {
+        Text = isEn ? "AutoPack — Language & Theme" : "AutoPack — Idioma y tema";
+        _langLabel.Text = isEn ? "Language:" : "Idioma:";
+        _themeLabel.Text = isEn ? "Theme:" : "Tema:";
+        _saveBtn.Text = isEn ? "Save" : "Guardar";
+        _cancelBtn.Text = isEn ? "Cancel" : "Cancelar";
+    }
+}
 
 internal static class LauncherSettingsStore
 {
@@ -88,6 +262,14 @@ internal static class LauncherSettingsStore
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AutoPack");
 
     private static string SettingsPath => Path.Combine(SettingsDirectory, "launcher.json");
+
+    public static void Save(LauncherSettings settings)
+    {
+        Directory.CreateDirectory(SettingsDirectory);
+        var temporary = SettingsPath + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temporary, SettingsPath, true);
+    }
 
     public static LauncherSettings? LoadOrConfigure(string portableRoot)
     {
@@ -99,6 +281,12 @@ internal static class LauncherSettingsStore
                 var saved = JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(SettingsPath));
                 if (saved is not null && Path.IsPathFullyQualified(saved.DataDirectory))
                 {
+                    saved = saved with
+                    {
+                        Language = UiText.NormalizeLanguage(saved.Language),
+                        Theme = UiText.NormalizeTheme(saved.Theme)
+                    };
+                    UiText.CurrentLanguage = saved.Language;
                     if (IsInside(portableRoot, saved.DataDirectory))
                         throw new IOException("La carpeta de datos no puede estar dentro de la carpeta portable. Elige una ubicación independiente para proteger los datos al actualizar.");
                     if (!Directory.Exists(saved.DataDirectory))
@@ -181,10 +369,10 @@ internal static class LauncherSettingsStore
             if (form.ImportLegacy && !string.IsNullOrWhiteSpace(form.LegacyDirectory))
                 LegacyDataMigration.Copy(form.LegacyDirectory, dataRoot);
 
-            var settings = new LauncherSettings(dataRoot);
-            var temporary = SettingsPath + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(temporary, SettingsPath, true);
+            var settings = new LauncherSettings(dataRoot, form.SelectedLanguage, "system");
+            UiText.CurrentLanguage = settings.Language;
+            Save(settings);
+            UiPreferencesSync.WriteToDataRoot(dataRoot, settings.Language, settings.Theme);
             return settings;
         }
         catch (Exception ex)
@@ -231,6 +419,7 @@ internal sealed class FirstRunForm : Form
 {
     private readonly TextBox _dataPath = new() { Dock = DockStyle.Fill };
     private readonly TextBox _legacyPath = new() { Dock = DockStyle.Fill };
+    private readonly ComboBox _langCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
     private readonly CheckBox _import = new()
     {
         Text = "Copiar datos de una instalación anterior (el original no se elimina)",
@@ -240,6 +429,7 @@ internal sealed class FirstRunForm : Form
     public string DataDirectory => _dataPath.Text.Trim();
     public string LegacyDirectory => _legacyPath.Text.Trim();
     public bool ImportLegacy => _import.Checked;
+    public string SelectedLanguage => _langCombo.SelectedIndex == 1 ? "en" : "es";
 
     public FirstRunForm(string defaultData, string? legacyInstall)
     {
@@ -278,8 +468,12 @@ internal sealed class FirstRunForm : Form
             AutoSize = true,
             Margin = new Padding(0, 0, 0, 6)
         };
+        _langCombo.Items.AddRange(new object[] { "Español", "English" });
+        _langCombo.SelectedIndex = UiText.IsEnglish ? 1 : 0;
+        _langCombo.Anchor = AnchorStyles.Right;
+        _langCombo.Margin = new Padding(0, 4, 0, 6);
         layout.Controls.Add(heading, 0, 0);
-        layout.SetColumnSpan(heading, 2);
+        layout.Controls.Add(_langCombo, 1, 0);
 
         var description = new Label
         {
@@ -291,7 +485,8 @@ internal sealed class FirstRunForm : Form
         layout.Controls.Add(description, 0, 1);
         layout.SetColumnSpan(description, 2);
 
-        layout.Controls.Add(new Label { Text = "Carpeta persistente de datos", AutoSize = true, Margin = new Padding(0, 0, 0, 4) }, 0, 2);
+        var dataFolderLabel = new Label { Text = "Carpeta persistente de datos", AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
+        layout.Controls.Add(dataFolderLabel, 0, 2);
         _dataPath.Text = defaultData;
         _dataPath.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _dataPath.Margin = new Padding(0, 2, 8, 10);
@@ -364,6 +559,30 @@ internal sealed class FirstRunForm : Form
         buttons.Controls.Add(cancel);
         layout.Controls.Add(buttons, 0, 7);
         layout.SetColumnSpan(buttons, 2);
+
+        void ApplyFirstRunLanguage()
+        {
+            var isEn = _langCombo.SelectedIndex == 1;
+            Text = isEn ? "AutoPack Initial Setup" : "Configuración inicial de AutoPack";
+            heading.Text = isEn ? "Welcome to AutoPack" : "Bienvenido a AutoPack";
+            description.Text = isEn
+                ? "This configuration is saved for this Windows user. The app can run from any drive; your data stays outside the portable folder and is preserved across updates."
+                : "Esta configuración se guarda en este usuario de Windows. La aplicación puede estar en cualquier disco; tus datos permanecerán fuera de la carpeta portable y no se borrarán al actualizarla.";
+            dataFolderLabel.Text = isEn ? "Persistent data folder" : "Carpeta persistente de datos";
+            browseData.Text = isEn ? "Browse…" : "Examinar…";
+            _import.Text = isEn
+                ? "Copy data from a previous installation (the original is preserved)"
+                : "Copiar datos de una instalación anterior (el original no se elimina)";
+            browseLegacy.Text = isEn ? "Source…" : "Origen…";
+            note.Text = isEn
+                ? "On another PC this wizard will appear again. Re-validate PostgreSQL under Settings → PostgreSQL Connection because DPAPI is bound to the Windows user. To reuse AI vision, copy your model into modelos\\cajas inside this data folder. AutoPack does not install or modify PostgreSQL."
+                : "En otra PC aparecerá este asistente de nuevo. Vuelve a validar PostgreSQL en Configuración → Conexión PostgreSQL porque DPAPI está ligada al usuario de Windows. Para reutilizar la visión IA, copia tu modelo a modelos\\cajas dentro de esta carpeta de datos. AutoPack no instala ni modifica PostgreSQL.";
+            start.Text = isEn ? "Save and continue" : "Guardar y continuar";
+            cancel.Text = isEn ? "Cancel" : "Cancelar";
+        }
+
+        _langCombo.SelectedIndexChanged += (_, _) => ApplyFirstRunLanguage();
+        ApplyFirstRunLanguage();
 
         Controls.Add(layout);
         AcceptButton = start;
@@ -466,8 +685,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly SynchronizationContext _uiContext;
     private readonly ModernTrayMenu _menu;
     private readonly NotifyIcon _tray;
+    private readonly ToolStripMenuItem _openItem;
+    private readonly ToolStripMenuItem _restartItem;
     private readonly ToolStripMenuItem _remoteToggleItem;
     private readonly ToolStripMenuItem _remoteStopItem;
+    private readonly ToolStripMenuItem _prefsItem;
+    private readonly ToolStripMenuItem _dataFolderItem;
+    private readonly ToolStripMenuItem _logsItem;
+    private readonly ToolStripMenuItem _exitItem;
+    private LauncherSettings _settings;
     private Process? _server;
     private RemoteTunnelHost? _remoteTunnel;
     private int _port;
@@ -483,6 +709,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _dataRoot = Path.GetFullPath(settings.DataDirectory);
         _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
+        var (syncedLang, syncedTheme) = UiPreferencesSync.ReadFromDataRoot(_dataRoot, settings.Language, settings.Theme);
+        _settings = settings with { Language = syncedLang, Theme = syncedTheme };
+        UiText.CurrentLanguage = _settings.Language;
+
         Directory.CreateDirectory(Path.Combine(_dataRoot, "logs"));
         Directory.CreateDirectory(Path.Combine(_dataRoot, "registros"));
         Directory.CreateDirectory(Path.Combine(_dataRoot, "modelos"));
@@ -490,22 +720,25 @@ internal sealed class TrayApplicationContext : ApplicationContext
         Directory.CreateDirectory(Path.Combine(_dataRoot, "mqtt"));
 
         _menu = new ModernTrayMenu();
-        _menu.AddAction("Abrir AutoPack", TrayGlyph.Launch, () => DispatchAction(OpenHmi), isPrimary: true);
-        _menu.AddAction("Reiniciar servicio", TrayGlyph.Restart, () => DispatchAction(RestartServer));
+        _menu.ThemePreference = _settings.Theme;
+        _openItem = _menu.AddAction("", TrayGlyph.Launch, () => DispatchAction(OpenHmi), isPrimary: true);
+        _restartItem = _menu.AddAction("", TrayGlyph.Restart, () => DispatchAction(RestartServer));
         _menu.AddSeparator();
-        _remoteToggleItem = _menu.AddAction("Acceso remoto (celular)…", TrayGlyph.Remote, () => DispatchAction(OpenOrStartRemoteAccess));
-        _remoteStopItem = _menu.AddAction("Detener acceso remoto", TrayGlyph.Disconnect, () => DispatchAction(() => StopRemoteAccess()));
+        _remoteToggleItem = _menu.AddAction("", TrayGlyph.Remote, () => DispatchAction(OpenOrStartRemoteAccess));
+        _remoteStopItem = _menu.AddAction("", TrayGlyph.Disconnect, () => DispatchAction(() => StopRemoteAccess()));
         _remoteStopItem.Visible = false;
         _menu.AddSeparator();
-        _menu.AddAction("Abrir carpeta de datos", TrayGlyph.Folder, () => DispatchAction(() => OpenPath(_dataRoot)));
-        _menu.AddAction("Ver registro", TrayGlyph.Log, () => DispatchAction(() => OpenPath(Path.Combine(_dataRoot, "logs"))));
+        _prefsItem = _menu.AddAction("", TrayGlyph.Settings, () => DispatchAction(OpenPreferences));
+        _dataFolderItem = _menu.AddAction("", TrayGlyph.Folder, () => DispatchAction(() => OpenPath(_dataRoot)));
+        _logsItem = _menu.AddAction("", TrayGlyph.Log, () => DispatchAction(() => OpenPath(Path.Combine(_dataRoot, "logs"))));
         _menu.AddSeparator();
-        _menu.AddAction("Detener AutoPack y salir", TrayGlyph.Exit, () => DispatchAction(ExitApplication), isDestructive: true);
+        _exitItem = _menu.AddAction("", TrayGlyph.Exit, () => DispatchAction(ExitApplication), isDestructive: true);
+        ApplyMenuLabels();
 
         _tray = new NotifyIcon
         {
             Icon = AppIcon.Load(),
-            Text = "AutoPack - iniciando",
+            Text = UiText.Pick("AutoPack - iniciando", "AutoPack - starting"),
             Visible = true
         };
         _tray.DoubleClick += (_, _) => OpenHmi();
@@ -516,10 +749,76 @@ internal sealed class TrayApplicationContext : ApplicationContext
             if (_menu.Visible)
                 _menu.Close(ToolStripDropDownCloseReason.AppClicked);
             else
+            {
+                SyncPreferencesFromDisk();
                 _menu.ShowAtCursor();
+            }
         };
 
         StartServer(openAfterStart: true);
+    }
+
+    private void SyncPreferencesFromDisk()
+    {
+        var (lang, theme) = UiPreferencesSync.ReadFromDataRoot(_dataRoot, _settings.Language, _settings.Theme);
+        if (lang != _settings.Language || theme != _settings.Theme)
+        {
+            _settings = _settings with { Language = lang, Theme = theme };
+            UiText.CurrentLanguage = lang;
+            _menu.ThemePreference = theme;
+            ApplyMenuLabels();
+            try { LauncherSettingsStore.Save(_settings); } catch { }
+        }
+    }
+
+    private void ApplyMenuLabels()
+    {
+        _openItem.Text = UiText.Pick("Abrir AutoPack", "Open AutoPack");
+        _restartItem.Text = UiText.Pick("Reiniciar servicio", "Restart service");
+        if (_remoteStarting)
+            _remoteToggleItem.Text = UiText.Pick("Iniciando acceso remoto…", "Starting remote access…");
+        else if (_remoteTunnel is { IsRunning: true })
+            _remoteToggleItem.Text = UiText.Pick("Ver enlace remoto / PIN…", "View remote link / PIN…");
+        else
+            _remoteToggleItem.Text = UiText.Pick("Acceso remoto (celular)…", "Remote access (mobile)…");
+        _remoteStopItem.Text = UiText.Pick("Detener acceso remoto", "Stop remote access");
+        _prefsItem.Text = UiText.Pick("Idioma y tema…", "Language & theme…");
+        _dataFolderItem.Text = UiText.Pick("Abrir carpeta de datos", "Open data folder");
+        _logsItem.Text = UiText.Pick("Ver registro", "View logs");
+        _exitItem.Text = UiText.Pick("Detener AutoPack y salir", "Stop AutoPack and exit");
+        _menu.ApplyTheme();
+    }
+
+    private void OpenPreferences()
+    {
+        SyncPreferencesFromDisk();
+        using var dialog = new PreferencesForm(_settings.Language, _settings.Theme);
+        if (dialog.ShowDialog() != DialogResult.OK)
+            return;
+        _settings = _settings with { Language = dialog.SelectedLanguage, Theme = dialog.SelectedTheme };
+        UiText.CurrentLanguage = _settings.Language;
+        _menu.ThemePreference = _settings.Theme;
+        ApplyMenuLabels();
+        try { LauncherSettingsStore.Save(_settings); } catch { }
+        UiPreferencesSync.WriteToDataRoot(_dataRoot, _settings.Language, _settings.Theme);
+        if (!string.IsNullOrWhiteSpace(_url))
+        {
+            var rootUrl = _url.Split("/?")[0];
+            var lang = _settings.Language;
+            var theme = _settings.Theme;
+            Task.Run(() =>
+            {
+                try
+                {
+                    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                    using var content = new StringContent(
+                        JsonSerializer.Serialize(new { language = lang, theme }),
+                        Encoding.UTF8, "application/json");
+                    client.PostAsync(rootUrl + "/api/settings/ui", content).GetAwaiter().GetResult();
+                }
+                catch { }
+            });
+        }
     }
 
     private void DispatchAction(Action action)
@@ -590,15 +889,21 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 _token = null;
             };
 
-            SetTrayStatus("AutoPack - en ejecución");
+            SetTrayStatus(UiText.Pick("AutoPack - en ejecución", "AutoPack - running"));
             if (openAfterStart)
                 OpenHmi();
-            _tray.ShowBalloonTip(3500, "AutoPack está listo", "La HMI está abierta en una ventana independiente. AutoPack seguirá en segundo plano junto al reloj.", ToolTipIcon.Info);
+            _tray.ShowBalloonTip(
+                3500,
+                UiText.Pick("AutoPack está listo", "AutoPack is ready"),
+                UiText.Pick(
+                    "La HMI está abierta en una ventana independiente. AutoPack seguirá en segundo plano junto al reloj.",
+                    "The HMI is open in a standalone window. AutoPack will stay running in the system tray."),
+                ToolTipIcon.Info);
         }
         catch (Exception ex)
         {
-            SetTrayStatus("AutoPack - error de inicio");
-            MessageBox.Show(ex.Message, "No se pudo iniciar AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            SetTrayStatus(UiText.Pick("AutoPack - error de inicio", "AutoPack - startup error"));
+            MessageBox.Show(ex.Message, UiText.Pick("No se pudo iniciar AutoPack", "Could not start AutoPack"), MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -669,9 +974,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         _remoteStarting = true;
-        _remoteToggleItem.Text = "Iniciando acceso remoto…";
+        _remoteToggleItem.Text = UiText.Pick("Iniciando acceso remoto…", "Starting remote access…");
         _remoteToggleItem.Enabled = false;
-        SetTrayStatus(needDownload ? "AutoPack - descargando cloudflared" : "AutoPack - abriendo túnel HTTPS");
+        SetTrayStatus(needDownload
+            ? UiText.Pick("AutoPack - descargando cloudflared", "AutoPack - downloading cloudflared")
+            : UiText.Pick("AutoPack - abriendo túnel HTTPS", "AutoPack - opening HTTPS tunnel"));
 
         var port = _port;
         var localUrl = _url!;
@@ -696,10 +1003,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
                         return;
                     }
                     _remoteTunnel = tunnel;
-                    _remoteToggleItem.Text = "Ver enlace remoto / PIN…";
+                    _remoteToggleItem.Text = UiText.Pick("Ver enlace remoto / PIN…", "View remote link / PIN…");
                     _menu.SetRemoteActive(true);
                     _remoteStopItem.Visible = true;
-                    SetTrayStatus(tunnel.ExternalVerified ? "AutoPack - remoto activo" : "AutoPack - esperando DNS remoto");
+                    SetTrayStatus(tunnel.ExternalVerified
+                        ? UiText.Pick("AutoPack - remoto activo", "AutoPack - remote active")
+                        : UiText.Pick("AutoPack - esperando DNS remoto", "AutoPack - waiting for remote DNS"));
                     if (!tunnel.ExternalVerified)
                     {
                         tunnel.StartBackgroundVerification(verifiedTunnel =>
@@ -708,11 +1017,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
                             {
                                 if (_closing || !ReferenceEquals(_remoteTunnel, verifiedTunnel) || !verifiedTunnel.IsRunning)
                                     return;
-                                SetTrayStatus("AutoPack - remoto activo");
+                                SetTrayStatus(UiText.Pick("AutoPack - remoto activo", "AutoPack - remote active"));
                                 _tray.ShowBalloonTip(
                                     4000,
-                                    "Acceso remoto verificado (HTTPS 200)",
-                                    $"El enlace ya responde externamente ({verifiedTunnel.VerifiedExternalMs} ms). Ya puedes abrirlo desde el celular.",
+                                    UiText.Pick("Acceso remoto verificado (HTTPS 200)", "Remote access verified (HTTPS 200)"),
+                                    UiText.Pick(
+                                        $"El enlace ya responde externamente ({verifiedTunnel.VerifiedExternalMs} ms). Ya puedes abrirlo desde el celular.",
+                                        $"The link now responds externally ({verifiedTunnel.VerifiedExternalMs} ms). You can open it from your phone."),
                                     ToolTipIcon.Info);
                             }, null);
                         }, logFile);
@@ -743,33 +1054,51 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _remoteTunnel.Dispose();
             _remoteTunnel = null;
         }
-        _remoteToggleItem.Text = "Acceso remoto (celular)…";
+        _remoteToggleItem.Text = UiText.Pick("Acceso remoto (celular)…", "Remote access (mobile)…");
         _menu.SetRemoteActive(false);
         _remoteStopItem.Visible = false;
         if (!_closing && _server is { HasExited: false })
-            SetTrayStatus("AutoPack - en ejecución");
+            SetTrayStatus(UiText.Pick("AutoPack - en ejecución", "AutoPack - running"));
         if (!quiet)
-            _tray.ShowBalloonTip(2500, "Acceso remoto detenido", "AutoPack volvió al modo local exclusivo (127.0.0.1).", ToolTipIcon.Info);
+            _tray.ShowBalloonTip(
+                2500,
+                UiText.Pick("Acceso remoto detenido", "Remote access stopped"),
+                UiText.Pick("AutoPack volvió al modo local exclusivo (127.0.0.1).", "AutoPack returned to local-only mode (127.0.0.1)."),
+                ToolTipIcon.Info);
     }
 
     private static void ShowRemoteDetails(RemoteTunnelHost tunnel)
     {
         var verificationNote = tunnel.ExternalVerified
-            ? $"Estado: verificado externamente ({tunnel.VerifiedExternalMs} ms, HTTP 200)."
-            : "Estado: túnel iniciado, pero el DNS público de Cloudflare aún está propagándose. Si el navegador muestra error DNS, reintenta en 15-30 segundos.";
+            ? UiText.Pick(
+                $"Estado: verificado externamente ({tunnel.VerifiedExternalMs} ms, HTTP 200).",
+                $"Status: verified externally ({tunnel.VerifiedExternalMs} ms, HTTP 200).")
+            : UiText.Pick(
+                "Estado: túnel iniciado, pero el DNS público de Cloudflare aún está propagándose. Si el navegador muestra error DNS, reintenta en 15-30 segundos.",
+                "Status: tunnel started, but Cloudflare public DNS is still propagating. If the browser shows a DNS error, retry in 15-30 seconds.");
         var copy = MessageBox.Show(
-            "Acceso remoto HTTPS activo para monitorear desde tu celular:\n\n" +
-            "Enlace: " + tunnel.Url + "\n" +
-            "PIN de 6 dígitos: " + tunnel.Pin + "\n" +
-            verificationNote + "\n\n" +
-            "El enlace es temporal y se desactiva automáticamente al cerrar AutoPack o elegir 'Detener acceso remoto'.\n\n" +
-            "¿Copiar enlace y PIN al portapapeles?",
-            "AutoPack: acceso remoto activo", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            UiText.Pick(
+                "Acceso remoto HTTPS activo para monitorear desde tu celular:\n\n" +
+                "Enlace: " + tunnel.Url + "\n" +
+                "PIN de 6 dígitos: " + tunnel.Pin + "\n" +
+                verificationNote + "\n\n" +
+                "El enlace es temporal y se desactiva automáticamente al cerrar AutoPack o elegir 'Detener acceso remoto'.\n\n" +
+                "¿Copiar enlace y PIN al portapapeles?",
+                "Active HTTPS remote access for mobile monitoring:\n\n" +
+                "Link: " + tunnel.Url + "\n" +
+                "6-digit PIN: " + tunnel.Pin + "\n" +
+                verificationNote + "\n\n" +
+                "This link is temporary and automatically deactivates when AutoPack closes or you choose 'Stop remote access'.\n\n" +
+                "Copy link and PIN to clipboard?"),
+            UiText.Pick("AutoPack: acceso remoto activo", "AutoPack: remote access active"),
+            MessageBoxButtons.YesNo, MessageBoxIcon.Information);
         if (copy == DialogResult.Yes)
         {
             try
             {
-                Clipboard.SetText($"AutoPack Remoto\nEnlace: {tunnel.Url}\nPIN: {tunnel.Pin}");
+                Clipboard.SetText(UiText.Pick(
+                    $"AutoPack Remoto\nEnlace: {tunnel.Url}\nPIN: {tunnel.Pin}",
+                    $"AutoPack Remote\nLink: {tunnel.Url}\nPIN: {tunnel.Pin}"));
             }
             catch { }
         }
@@ -1303,12 +1632,13 @@ internal sealed class RemoteTunnelHost : IDisposable
                 using var file = File.Create(temp);
                 stream.CopyTo(file);
             }
+            var sigEnv = new Dictionary<string, string> { ["CF_PATH"] = temp, ["PSModulePath"] = "" };
             var sigCheck = ProcessRunner.Run(
                 "powershell.exe",
                 new[] { "-NoProfile", "-NonInteractive", "-Command",
                         "$s = Get-AuthenticodeSignature -LiteralPath $env:CF_PATH; if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Cloudflare') { exit 1 }" },
                 toolsDir, TimeSpan.FromSeconds(30),
-                new Dictionary<string, string> { ["CF_PATH"] = temp });
+                sigEnv);
             if (!sigCheck.Success)
                 throw new InvalidOperationException("El ejecutable descargado de cloudflared no pasó la verificación de firma digital de Cloudflare.");
             File.Move(temp, target, true);
@@ -1528,7 +1858,7 @@ internal sealed class RemoteTunnelHost : IDisposable
     }
 }
 
-internal enum TrayGlyph { Launch, Restart, Remote, Disconnect, Folder, Log, Exit }
+internal enum TrayGlyph { Launch, Restart, Remote, Disconnect, Settings, Folder, Log, Exit }
 
 internal sealed record TrayItemMeta(TrayGlyph Glyph, bool IsPrimary, bool IsDestructive);
 
@@ -1591,6 +1921,8 @@ internal sealed class ModernTrayMenu : ContextMenuStrip
 {
     private bool _remoteActive;
     private TrayMenuPalette _palette;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public string ThemePreference { get; set; } = "system";
 
     public TrayMenuPalette Palette => _palette;
 
@@ -1635,7 +1967,12 @@ internal sealed class ModernTrayMenu : ContextMenuStrip
 
     public void ApplyTheme(bool? forceDark = null)
     {
-        var isDark = forceDark ?? TrayNativeMethods.IsWindowsDarkTheme();
+        var isDark = forceDark ?? ThemePreference switch
+        {
+            "dark" => true,
+            "light" => false,
+            _ => TrayNativeMethods.IsWindowsDarkTheme()
+        };
         _palette = CreatePalette(isDark);
         BackColor = _palette.Surface;
         ForeColor = _palette.Text;
@@ -1935,6 +2272,10 @@ internal sealed class ModernTrayMenuRenderer : ToolStripRenderer
             case TrayGlyph.Disconnect:
                 g.DrawEllipse(pen, l, t, w, h);
                 g.DrawLine(pen, l + 2, t + 2, l + w - 2, t + h - 2);
+                break;
+            case TrayGlyph.Settings:
+                g.DrawEllipse(pen, l + w / 4, t + h / 4, w / 2, h / 2);
+                g.DrawEllipse(pen, l + 1, t + 1, w - 2, h - 2);
                 break;
             case TrayGlyph.Folder:
                 g.DrawPolygon(pen, new[]

@@ -82,6 +82,13 @@
       preference = nextPreference;
       savePreference(preference);
       applyPreference();
+      if (window.location.pathname !== "/remote-login") {
+        fetch("/api/settings/ui", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ theme: preference }),
+        }).catch(() => {});
+      }
     });
   });
 })();

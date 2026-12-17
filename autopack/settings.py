@@ -26,6 +26,8 @@ SIMULATION_FIELDS: dict[str, tuple[type, float, float]] = {
 }
 
 DEFAULT_CONFIDENCE_THRESHOLD = 0.80
+VALID_LANGUAGES = ("es", "en")
+VALID_THEMES = ("system", "light", "dark")
 
 
 def settings_path(data_root: Path) -> Path:
@@ -138,6 +140,10 @@ def load_settings(data_root: Path, csv_path: Path | None = None) -> dict[str, An
             "confidence_threshold": DEFAULT_CONFIDENCE_THRESHOLD,
             "active_profile": "default",
         },
+        "ui": {
+            "language": "es",
+            "theme": "system",
+        },
     }
     path = settings_path(data_root)
     if not path.is_file():
@@ -162,6 +168,14 @@ def load_settings(data_root: Path, csv_path: Path | None = None) -> dict[str, An
         profile = str(v.get("active_profile", "default")).strip()
         if profile == "default" or VERSION_ID_RE.fullmatch(profile):
             result["vision"]["active_profile"] = profile
+    if isinstance(saved.get("ui"), dict):
+        ui = saved["ui"]
+        lang = str(ui.get("language", "es")).strip().lower()
+        if lang in VALID_LANGUAGES:
+            result["ui"]["language"] = lang
+        theme = str(ui.get("theme", "system")).strip().lower()
+        if theme in VALID_THEMES:
+            result["ui"]["theme"] = theme
     return result
 
 
