@@ -6,7 +6,7 @@ The local inventory replaces its CSV atomically after acquiring a filesystem loc
 
 HMI contact expires after five monotonic seconds. A heartbeat or sensor input arriving after the deadline triggers the stop before it can renew the lease. Recovery requires an explicit reset and start. Stopping leaves recorded terminal outcomes intact.
 
-The original H5 takes RGB images fit to 224 × 224 and scaled to [-1, 1]. The exported class order is background, missing label, red, blue, green. The legacy webcam uses 0.80 confidence and three consecutive frames for acceptance. Calibration writes separate candidates and an activation pointer. Baseline inference currently uses its original Python 3.11 environment. Core development uses an independent Python 3.15 environment.
+The original H5 takes RGB images fit to 224 × 224 and scaled to [-1, 1]. The exported class order is background, missing label, red, blue, green. The legacy webcam uses 0.80 confidence and three consecutive frames for acceptance. Calibration writes separate candidates and an activation pointer. Both core runtime and vision inference share a single unified CPython 3.14.11 environment (`.venv-core` in development, or the embedded runtime inside the Windows portable package).
 
 ## Diagnostic lab
 

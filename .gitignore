@@ -1,15 +1,19 @@
 /.autopack-original/
 /.autopack-local/
 
-# Local agent instructions, prompts, and development notes
+# Local agent instructions, prompts, design handoffs, and development notes
 /AGENTS.md
 /CLAUDE.md
 /GEMINI.md
+/DESIGN.md
+/PORTFOLIO_GUIDE.md
+/docs/ui-ux-acceptance.md
 /PROJECT_PLAN.md
 /TASKS.md
 /DEVELOPANYTHING_EVALUATION.md
 /DEVELOPANYTHING_EVALUATION_FINAL.md
 /PORTFOLIO_PROFESSIONALIZATION_PROMPT_V3.md
+/Logotipo*.png
 /.agents/
 /.codex/
 /.claude/

@@ -110,8 +110,9 @@ El script toma solo archivos rastreados por Git, bloquea datos locales o sensibl
 
 Produce:
 
-- `dist\AutoPack-portable-x64.zip`
-- `dist\AutoPack-portable-x64.zip.sha256`
+- `artifacts\portable\AutoPack-portable-x64.zip`
+- `artifacts\portable\AutoPack-portable-x64.zip.sha256`
+- `artifacts\portable\build-metadata.json`
 
 El equipo de construcción no necesita ser el mismo que ejecutará el portable. El ZIP contiene el runtime de la aplicación. El CI compila el ZIP, lo extrae en una ruta limpia con espacios, ejecuta la autoprueba del lanzador y prueba el arranque HTTP y el cierre controlado. No sube el paquete grande como artefacto de Actions para evitar consumir la cuota de almacenamiento.
 

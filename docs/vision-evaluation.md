@@ -16,7 +16,7 @@ session03/c.jpg,session03,box03,normal,test,azul,misplaced_label
 Allowed defect values are `ok`, `missing_label`, `misplaced_label`, and `review`. Colors are the original five classes with `nada` for background.
 
 ```powershell
-.\.venv\Scripts\python.exe -m autopack.evaluate datasets/manifest.csv --split develop --original-model modelos/cajas
+.\.venv-core\Scripts\python.exe -m autopack.evaluate datasets/manifest.csv --split develop --original-model modelos/cajas
 .\.venv-core\Scripts\python.exe -m autopack.evaluate datasets/manifest.csv --split test
 ```
 
