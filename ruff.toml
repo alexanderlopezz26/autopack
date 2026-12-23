@@ -1,0 +1,11 @@
+exclude = [
+    ".git",
+    ".venv*",
+    "artifacts",
+    "dist",
+    "portable-dist",
+    "__pycache__",
+]
+
+[lint]
+select = ["E9", "F"]

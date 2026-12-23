@@ -1,0 +1,77 @@
+name: Release Portable Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows-portable:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python build interpreter
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11.9"
+
+      - name: Set up .NET 10 SDK for the self-contained launcher
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build Windows portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $output = Join-Path $env:RUNNER_TEMP "autopack-release-output"
+          .\crear_portable_windows.ps1 -OutputDirectory $output
+          $zip = Join-Path $output "AutoPack-portable-x64.zip"
+          $checksum = "$zip.sha256"
+          if (-not (Test-Path -LiteralPath $zip)) { throw "Portable ZIP was not generated." }
+          if (-not (Test-Path -LiteralPath $checksum)) { throw "SHA-256 checksum file is missing." }
+
+      - name: Publish or update GitHub Release with portable assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          $output = Join-Path $env:RUNNER_TEMP "autopack-release-output"
+          $zip = Join-Path $output "AutoPack-portable-x64.zip"
+          $checksum = "$zip.sha256"
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sizeMb = [math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 1)
+
+          $notes = @"
+          ## AutoPack $tag — Portable Windows x64 & Full ES/EN Internationalization
+
+          ### Español
+          - **Paquete portable Windows x64 (`AutoPack-portable-x64.zip`, $sizeMb MB)**: CPython 3.14.11 embebido con TensorFlow CPU, OpenCV, Pillow y `psycopg`, más lanzador nativo de bandeja `.NET 10` (`AutoPack.exe`). Sin instalador ni cambios en el sistema.
+          - **Internacionalización completa ES / EN** en la HMI web, inicio de sesión remoto y lanzador de bandeja, con temas Sistema / Claro / Oscuro.
+          - **Seguridad y resiliencia**: Content Security Policy (CSP) estricta, acceso remoto opcional vía Cloudflare Quick Tunnel + PIN de 6 dígitos y recuperación segura con backoff para PostgreSQL local.
+          - **SHA-256 (`AutoPack-portable-x64.zip`)**: ``$hash``
+
+          ### English
+          - **Self-contained Windows x64 portable package (`AutoPack-portable-x64.zip`, $sizeMb MB)**: embedded CPython 3.14.11 with TensorFlow CPU, OpenCV, Pillow, and `psycopg`, plus native `.NET 10` tray launcher (`AutoPack.exe`). No installer or system-wide modifications.
+          - **Full ES / EN internationalization** across the web HMI, remote login, and system-tray launcher, with System / Light / Dark themes.
+          - **Security & resilience**: strict Content Security Policy (CSP), opt-in remote access via Cloudflare Quick Tunnel + 6-digit PIN, and safe local PostgreSQL recovery with backoff.
+          - **SHA-256 (`AutoPack-portable-x64.zip`)**: ``$hash``
+          "@
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip $checksum --clobber
+            gh release edit $tag --notes $notes --latest
+          } else {
+            gh release create $tag $zip $checksum --title "AutoPack $tag — Portable Windows x64 & Full ES/EN Internationalization" --notes $notes --latest
+          }

@@ -318,7 +318,6 @@ def ensure_local_postgres(dsn: str) -> PostgresServiceResult:
             requested_port=requested_port,
         )
     if not matching:
-        ports = sorted({instance.port for instance in instances})
         if len(instances) == 1:
             instance = instances[0]
             return PostgresServiceResult(

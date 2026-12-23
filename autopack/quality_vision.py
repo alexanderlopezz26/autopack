@@ -19,7 +19,6 @@ QUALITY_MODEL_DIRECTORY = get_data_root() / "modelos" / "calidad"
 
 class QualityModel:
     def __init__(self, version_directory: Path):
-        import tensorflow as tf
         import numpy as np
         from PIL import Image, ImageOps
 

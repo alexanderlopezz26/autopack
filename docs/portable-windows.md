@@ -1,123 +1,105 @@
-# AutoPack portable para Windows
+# AutoPack Portable for Windows (x64)
 
-## Qué se distribuye
+## What Is Distributed
 
-La distribución de Windows es **AutoPack-portable-x64.zip**. Extrae el ZIP completo a una carpeta, por ejemplo `D:\Apps\AutoPack-portable-x64`, y ejecuta `AutoPack.exe`. No existe un asistente de instalación, servicio de Windows, acceso directo obligatorio ni registro de instalación.
+The Windows 10/11 x64 distribution is **`AutoPack-portable-x64.zip`** (plus `AutoPack-portable-x64.zip.sha256`). Extract the full ZIP to a folder—for example `D:\Apps\AutoPack-portable-x64`—and run **`AutoPack.exe`**. There is no NSIS installer, Windows service, mandatory shortcut, or installation registry entry.
 
-El paquete contiene:
+Package contents:
 
-- `AutoPack.exe`: lanzador WinForms autocontenido, sin consola, icono de bandeja y supervisor del servidor local.
-- `runtime\`: CPython 3.14.11 embebido y sus dependencias fijadas, incluidas TensorFlow CPU, OpenCV, Pillow y psycopg.
-- `app\`: código de AutoPack, HMI, recursos estáticos, recetas de demostración y documentación.
+- `AutoPack.exe`: self-contained WinForms launcher without a console window, with system-tray icon and local server supervisor.
+- `runtime\`: embedded CPython 3.14.11 and pinned binary dependencies including TensorFlow CPU, OpenCV, Pillow, and `psycopg`.
+- `app\`: AutoPack application code, web HMI, static assets, sample CSV recipes, bundled default vision model, and documentation.
 
-El equipo de destino no necesita Python, Git, Node.js, .NET, NSIS ni PostgreSQL para iniciar la simulación local. El paquete se ejecuta como el usuario actual y no solicita elevación para arrancar. No instala ni modifica servicios del sistema.
+The target machine does not require Python, Git, Node.js, .NET, NSIS, or PostgreSQL to run the local simulation. The package runs as the current user, does not request elevation on startup, and does not install or modify system services.
 
-## Primera ejecución y datos persistentes
+## First Run & Persistent Data
 
-En la primera ejecución aparece un asistente para elegir dónde guardar los datos persistentes. La ubicación predeterminada es:
+On first launch, a setup dialog lets you choose the language (Español / English) and where persistent data is stored. The default location is:
 
 ```text
 %LOCALAPPDATA%\AutoPack\data
 ```
 
-La configuración del lanzador se guarda por separado en `%LOCALAPPDATA%\AutoPack\launcher.json`. Por eso, reemplazar la carpeta portable por una versión nueva no sobrescribe modelos, calibraciones, imágenes de entrenamiento, perfiles, registros ni configuración de PostgreSQL.
+Launcher settings are saved separately in `%LOCALAPPDATA%\AutoPack\launcher.json`. Replacing the portable application folder with a newer version never overwrites models, calibrations, training images, profiles, logs, or PostgreSQL connection settings.
 
-También se puede seleccionar una carpeta distinta, por ejemplo en un disco secundario o una unidad externa. AutoPack crea y usa estas subcarpetas dentro del directorio seleccionado:
+You can also choose a different folder (for example on a secondary drive). AutoPack manages these subdirectories inside the chosen data directory:
 
-- `registros\`: historial local y bases SQLite de diagnóstico.
-- `modelos\`: modelo de clasificación y modelos entrenados.
-- `calibracion\`: categorías e imágenes de calibración.
-- `mqtt\`: credenciales locales del banco MQTT.
-- `postgres-connection.dpapi`: DSN cifrado con DPAPI para el usuario actual de Windows.
-- `logs\`: registros del lanzador y del servidor HMI.
+- `registros\`: local CSV inventory history and diagnostic SQLite databases.
+- `modelos\`: box classification models and trained quality models.
+- `calibracion\`: calibration categories and training datasets.
+- `mqtt\`: local MQTT bench credentials.
+- `postgres-connection.dpapi`: Windows DPAPI-encrypted PostgreSQL DSN for the current user.
+- `logs\`: launcher and HMI server logs.
 
-Antes de importar datos de una instalación anterior, cierra su HMI y detén su servidor para que los archivos SQLite y registros no estén escribiéndose durante la copia. Si se detecta la ruta de esa instalación, el asistente ofrece copiar los datos locales conocidos. La copia no mueve ni elimina el origen, y no sobrescribe archivos que ya existan en el destino; cada archivo se copia primero a un temporal y solo se publica completo. También puedes seleccionar manualmente la carpeta de una instalación anterior. Para reutilizar un modelo de visión en otro equipo, copia `modelos\\cajas\\keras_model.h5` y `modelos\\cajas\\labels.txt` dentro de la carpeta de datos seleccionada; las carpetas de calibración y modelos de calidad también viven bajo `modelos\\` y `calibracion\\`.
+Before importing data from an older installation, close its HMI and stop its server so SQLite databases and logs are not actively written during the copy. If a previous installation path is detected, the wizard offers to copy known local data non-destructively (never moving or deleting source files and never overwriting existing destination files; each file is written to a temporary file first and moved atomically).
 
-**No borres la carpeta de datos al actualizar el portable.** Solo sustituye la carpeta de aplicación. El lanzador recuerda la ruta de datos del usuario y la vuelve a utilizar.
+**Do not delete the data folder when upgrading the portable package.** Only replace the portable application folder; the launcher remembers your persistent data path and reuses it.
 
-### Otra computadora o cuenta de Windows
+### Moving to Another PC or Windows Account
 
-La carpeta de aplicación se puede copiar a otro equipo. Al ejecutarla allí, el usuario de Windows nuevo tendrá su propio asistente y podrá elegir una nueva carpeta de datos. Los modelos y datasets se pueden trasladar mediante copia de archivos.
+The portable folder can be copied to another computer. A new Windows user gets their own first-run wizard and persistent data directory. Models and datasets can be transferred by copying files.
 
-Las conexiones guardadas usan DPAPI y están protegidas por la cuenta de Windows que las creó. No son credenciales portables: al cambiar de equipo o de usuario, vuelve a introducir y validar la conexión PostgreSQL desde **Configuración → Conexión PostgreSQL**. Si se copia un archivo DPAPI que la cuenta nueva no puede descifrar, AutoPack conserva el cifrado original con el sufijo `.unreadable-<id>` y deja libre el nombre activo para guardar una conexión nueva; no elimina ese respaldo. No copies contraseñas a archivos de texto ni al repositorio.
+Saved PostgreSQL connections use **DPAPI** and are bound to the Windows account that created them. They are not portable across accounts or machines: re-enter and validate the PostgreSQL connection under **Settings → PostgreSQL Connection**. If a `.dpapi` file from another account cannot be decrypted, AutoPack preserves it with a `.unreadable-<id>` suffix and frees the active filename for a new connection. Never copy passwords into plain text files or Git.
 
-## Iniciar, abrir y detener
+## Starting, Opening & Stopping
 
-1. Extrae el ZIP completo. No ejecutes `AutoPack.exe` desde la vista interna del ZIP.
-2. Ejecuta `AutoPack.exe`.
-3. Espera a que el lanzador compruebe el runtime y arranque la HMI.
-4. La HMI se abre en una ventana independiente de Edge o Chrome, en modo aplicación. El servidor permanece en segundo plano. Se necesita un navegador moderno: el lanzador intenta Edge o Chrome en modo aplicación y, si no encuentra ninguno, abre el navegador predeterminado.
-5. Al cerrar la ventana del navegador, AutoPack sigue activo. Usa el icono de AutoPack junto al reloj para volver a abrir la HMI, reiniciar el servicio, abrir los datos o ver los registros.
-6. Para apagarlo correctamente, elige **Detener AutoPack y salir** en el menú del icono.
+1. Extract the full ZIP archive. Do not run `AutoPack.exe` from inside the ZIP preview.
+2. Launch `AutoPack.exe`.
+3. Wait for the launcher to verify the embedded runtime and start the HMI server.
+4. The HMI opens in a standalone Edge or Chrome app window (falling back to the default browser) while the server stays running in the background.
+5. Closing the browser window does not stop AutoPack. Use the tray icon next to the clock to reopen the HMI, restart the server, open the data folder, or view logs.
+6. To shut down cleanly, choose **Stop AutoPack and exit** from the tray menu.
 
-El servidor HMI escucha únicamente en `127.0.0.1`. El lanzador genera un token aleatorio para detener solamente el proceso que él mismo inició. No detiene procesos Python ajenos ni servicios PostgreSQL que no correspondan a la conexión local seleccionada.
+The HMI server listens strictly on `127.0.0.1`. The launcher generates a random per-session token so it only terminates the server process it started.
 
-## Dependencias y reparación
+## Dependencies & Runtime Repair
 
-El runtime de CPython y las dependencias Python están incluidas en el paquete. En condiciones normales no se descarga ni instala nada al iniciar AutoPack.
+The embedded CPython runtime and all Python dependencies are bundled. Under normal operation nothing is downloaded or installed on startup.
 
-Antes de abrir la HMI, el lanzador valida la versión de Python, las importaciones nativas principales y la consistencia de los paquetes. Si falta una dependencia, ofrece una reparación desde PyPI. La reparación requiere Internet y modifica únicamente `runtime\` dentro de la carpeta portable; no instala paquetes en el Python del sistema. También se puede extraer de nuevo el ZIP íntegro para restaurar una carpeta dañada.
+Before opening the HMI, the launcher validates the Python version, native imports, and package consistency. If a package is missing or damaged, it offers to repair only `runtime\` inside the portable folder (requires Internet access and never modifies system Python installations).
 
-El portable incluye el redistribuible x64 oficial de Microsoft Visual C++ con firma Authenticode verificada al construir el paquete. El lanzador comprueba las dependencias nativas; solo si detecta la ausencia de una DLL de Microsoft pide permiso explícito y muestra UAC para ejecutar el redistribuible oficial. En un arranque normal no instala nada ni solicita elevación. No descargues DLL sueltas desde sitios de terceros.
+The portable archive also bundles the official Microsoft Visual C++ x64 redistributable (Authenticode-verified at build time). Only if a required Microsoft runtime DLL is missing does the launcher ask explicit permission and trigger UAC to run the official redistributable.
 
-## Actualizar o cambiar de ubicación
+## Updating or Removing
 
-Para actualizar:
+To update:
 
-1. Selecciona **Detener AutoPack y salir** en el icono de bandeja.
-2. Conserva la carpeta de datos que elegiste en la primera ejecución.
-3. Extrae el nuevo `AutoPack-portable-x64.zip` en una carpeta de aplicación nueva o sustituye los archivos de la carpeta portable ya detenida.
-4. Ejecuta el nuevo `AutoPack.exe`. El lanzador recupera la configuración del usuario de Windows y vuelve a abrir la misma carpeta persistente.
+1. Choose **Stop AutoPack and exit** from the tray menu.
+2. Keep the persistent data directory chosen on first run.
+3. Extract the new `AutoPack-portable-x64.zip` into a new folder or replace the stopped portable folder.
+4. Run the new `AutoPack.exe`. The launcher automatically reconnects to your persistent data directory.
 
-Se recomienda probar primero una versión nueva en otra carpeta y conservar la versión anterior hasta comprobar el arranque y la HMI. La carpeta de datos no se elimina al actualizar ni al retirar la carpeta portable. Para retirar AutoPack, detén el servicio y elimina manualmente solo la carpeta de aplicación. Los datos permanecen donde los elegiste.
+The data directory is not deleted when updating or removing the portable application folder. To uninstall, stop AutoPack and manually delete the portable application folder.
 
-## PostgreSQL y red
+## PostgreSQL & Optional Remote Access (Cloudflare Quick Tunnel + PIN)
 
-PostgreSQL es opcional y externo. El portable no instala, detiene, actualiza, cambia puertos, crea bases de datos ni ejecuta migraciones. La HMI permite configurar la conexión y valida el esquema antes de habilitar las funciones que dependen de PostgreSQL. La recuperación automática existente se limita a una instancia local inequívocamente identificada cuya configuración coincide con el puerto del perfil; no reinicia motores activos o ambiguos.
+PostgreSQL is strictly optional and external. AutoPack never installs, stops, upgrades, reconfigures, creates databases, or runs migrations automatically. Local recovery only starts a single unambiguously identified local PostgreSQL Windows service whose configured port matches the saved profile.
 
-La HMI local no habilita acceso remoto por sí sola. No abras el puerto del servidor en el router ni cambies el enlace de escucha a `0.0.0.0`.
+Local loopback mode (`127.0.0.1`) is always the default and remote access **never** starts automatically. To monitor from a phone while the PC runs AutoPack, open the tray menu and select **Remote access (phone)…**:
 
-### Acceso remoto opcional desde el teléfono (Cloudflare Quick Tunnel + PIN)
+- Uses **Cloudflare Quick Tunnel** (free, no Cloudflare account, domain, or payment method required). If `cloudflared.exe` is not yet present, the launcher asks permission to download Cloudflare's official Authenticode-signed binary to `%LOCALAPPDATA%\AutoPack\tools\cloudflared.exe`.
+- Generates a temporary `https://<subdomain>.trycloudflare.com` URL and a random **6-digit PIN** valid only for that session.
+- The server enforces exact tunnel `Host` matching, PIN login at `/remote-login` (`HttpOnly; SameSite=Lax; Secure` HMAC-signed cookie with rate limiting), HTTPS `Origin` checks on `POST` (CSRF protection), and blocks `/api/shutdown` and `/api/remote/configure` from remote clients.
+- Selecting **Stop remote access** or **Stop AutoPack and exit** terminates `cloudflared.exe` and immediately invalidates all remote sessions.
 
-El modo local (`127.0.0.1`) sigue siendo el predeterminado y el acceso remoto **nunca** se activa automáticamente al iniciar. Cuando quieras monitorear desde el celular mientras la PC mantiene AutoPack encendido, abre el menú del icono de bandeja y elige **Acceso remoto (celular)…**:
+Never expose local PostgreSQL ports to the Internet.
 
-- Usa **Cloudflare Quick Tunnel** ([documentación oficial](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)), que es gratuito y no requiere cuenta de Cloudflare, dominio ni tarjeta bancaria. Si `cloudflared.exe` no está instalado aún, el lanzador pide permiso para descargar el binario oficial firmado de Cloudflare en `%LOCALAPPDATA%\AutoPack\tools\cloudflared.exe` y verifica su firma Authenticode.
-- Genera un enlace HTTPS temporal `https://<subdominio>.trycloudflare.com` y un **PIN aleatorio de 6 dígitos** válido solo durante esa sesión.
-- El servidor valida exactamente el `Host` del túnel activo, exige iniciar sesión con el PIN en `/remote-login` (cookie `HttpOnly; SameSite=Lax; Secure` firmada con HMAC y límite de 5 intentos fallidos cada 5 minutos), exige `Origin` HTTPS en `POST` (protección CSRF) y bloquea `/api/shutdown` y `/api/remote/configure` desde el exterior.
-- Al elegir **Detener acceso remoto** o **Detener AutoPack y salir**, `cloudflared.exe` se detiene y todas las sesiones remotas quedan invalidadas de inmediato.
+## Building Locally from Source
 
-Para un hostname permanente en una etapa futura, un túnel nombrado requiere cuenta Cloudflare y dominio alojado en Cloudflare ([prerrequisitos oficiales](https://developers.cloudflare.com/tunnel/get-started/)); además, crear una organización Zero Trust Free exige datos de pago aunque el plan no cobre ([guía oficial](https://developers.cloudflare.com/cloudflare-one/setup/)). En ningún caso debe exponerse PostgreSQL local a Internet.
+Build machine requirements:
 
-## Crear el portable en el equipo de desarrollo
+- Windows x64, Git, Python x64 3.10+ with `pip`, `.NET 10 SDK`, and Internet access for downloading embedded CPython and pinned wheels.
 
-Requisitos del equipo de construcción:
-
-- Windows x64.
-- Git.
-- Python x64 3.10 o posterior con pip (Python 3.11.9 funciona).
-- .NET 10 SDK.
-- Internet para descargar el runtime embebible, las ruedas binarias y restaurar el SDK de .NET si hace falta.
-
-No se necesita NSIS ni se genera un instalador tradicional.
-
-Desde la raíz del repositorio, ejecuta en PowerShell 7:
+From the repository root in PowerShell 7:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\crear_portable_windows.ps1
 ```
 
-El script toma solo archivos rastreados por Git, bloquea datos locales o sensibles rastreados, verifica el SHA-256 del paquete embebible oficial de CPython, resuelve las ruedas binarias para Windows x64/CPython 3.14.11, comprueba las dependencias y publica el lanzador .NET autocontenido.
-
-Produce:
+Outputs:
 
 - `artifacts\portable\AutoPack-portable-x64.zip`
 - `artifacts\portable\AutoPack-portable-x64.zip.sha256`
 - `artifacts\portable\build-metadata.json`
 
-El equipo de construcción no necesita ser el mismo que ejecutará el portable. El ZIP contiene el runtime de la aplicación. El CI compila el ZIP, lo extrae en una ruta limpia con espacios, ejecuta la autoprueba del lanzador y prueba el arranque HTTP y el cierre controlado. No sube el paquete grande como artefacto de Actions para evitar consumir la cuota de almacenamiento.
-
-El SHA-256 del ZIP permite comprobar que el archivo no cambió durante la transferencia. El ejecutable no incluye firma Authenticode; Windows puede mostrar una advertencia de editor no reconocido. Comprueba el hash y utiliza únicamente paquetes generados por el repositorio oficial.
-
-## Desarrollo desde el repositorio
-
-El flujo de desarrollo con `.venv-core`, `iniciar_hmi.bat` y `servidor_hmi.py` se conserva. Si `AUTOPACK_DATA_DIR` no está definido, las rutas mantienen su ubicación de desarrollo histórica. El lanzador portable define esa variable para separar los datos del código.
+The script packages only Git-tracked source files, rejects tracked local/sensitive files and internal development documents, verifies the official CPython embeddable SHA-256, installs Windows x64 wheels for CPython 3.14.11, and publishes the self-contained `.NET 10` launcher.

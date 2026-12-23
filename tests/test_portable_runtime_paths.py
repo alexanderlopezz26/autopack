@@ -1,6 +1,5 @@
 import importlib
 import json
-from http.server import HTTPServer
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen

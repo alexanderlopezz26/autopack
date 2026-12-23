@@ -192,8 +192,6 @@ def test_postgresql_connection_activates_operations_only_after_schema_check(tmp_
 
     created = []
 
-    scenario = {"value": "schema"}
-
     class FakeOperations:
         def __init__(self, dsn):
             created.append(dsn)

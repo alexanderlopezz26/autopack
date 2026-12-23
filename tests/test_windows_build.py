@@ -107,11 +107,14 @@ def test_legacy_nsis_installer_is_removed_from_source_and_ci():
 def test_portable_docs_explain_updates_first_run_and_machine_specific_credentials():
     guide = (ROOT / "docs" / "portable-windows.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    builder = (ROOT / "crear_portable_windows.ps1").read_text(encoding="utf-8")
 
     assert "AutoPack.exe" in guide
     assert "%LOCALAPPDATA%\\AutoPack\\data" in guide
     assert "DPAPI" in guide
-    assert "no se elimina" in guide.lower()
+    assert "is not deleted" in guide.lower()
     assert "cloudflare" in guide.lower()
     assert "AutoPack-portable-x64.zip" in readme
     assert "AutoPack-Setup-x64.exe" not in readme
+    for forbidden in ("AGENTS.md", "DESIGN.md", "PORTFOLIO_GUIDE.md", "PROJECT_PLAN.md", "TASKS.md"):
+        assert forbidden in builder

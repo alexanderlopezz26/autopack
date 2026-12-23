@@ -176,11 +176,17 @@ try {
     foreach ($relative in @(
         ".github", ".gitignore", ".gitattributes", "tests", "firmware",
         "launcher", "installer", "crear_portable_windows.ps1", "crear_build_windows.ps1",
-        "iniciar_hmi.bat", "python_autopack.bat", "dist"
+        "iniciar_hmi.bat", "python_autopack.bat", "dist", "ruff.toml"
     )) {
         $path = Join-Path $appRoot $relative
         if (Test-Path -LiteralPath $path) {
             Remove-Item -LiteralPath $path -Recurse -Force
+        }
+    }
+
+    foreach ($forbidden in @("AGENTS.md", "DESIGN.md", "PORTFOLIO_GUIDE.md", "PROJECT_PLAN.md", "TASKS.md")) {
+        if (Test-Path -LiteralPath (Join-Path $appRoot $forbidden)) {
+            throw ("Se detectó un documento interno de desarrollo en el payload portable: {0}" -f $forbidden)
         }
     }
 

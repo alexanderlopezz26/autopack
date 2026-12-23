@@ -55,7 +55,6 @@ class VisionSimulada:
 
 class ModeloCajas:
     def __init__(self, carpeta, *, use_active=True):
-        import tensorflow as tf
         import numpy as np
         from PIL import Image, ImageOps
         self.np, self.Image, self.ImageOps = np, Image, ImageOps
