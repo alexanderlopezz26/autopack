@@ -12,6 +12,7 @@ All notable changes to **AutoPack** are documented in this file. Prebuilt Window
 - Standardized `AUTOPACK_HTTPS_ONLY=1` (`308`/`426` HTTP→HTTPS enforcement, HSTS preload, `Cross-Origin-Opener-Policy`), added `AUTOPACK_DEPLOYMENT_MODE=web`, `AUTOPACK_ALLOWED_HOSTS` / `RENDER_EXTERNAL_HOSTNAME`, `DATABASE_URL` alias, `--host`, and `/healthz` + `/readyz` endpoints.
 - Added precompressed `gzip` + SHA-256 `ETag` (`304 Not Modified`) static caching for `hmi/*`, real-time `oee` telemetry in `/api/estado`, optional MQTT TLS (`AUTOPACK_MQTT_TLS=1`, `AUTOPACK_MQTT_CA_CERTS`), skeleton shimmer CSS, Bandit SAST in CI, and optional `.github/workflows/deploy-web.yml`.
 - Wired live OEE KPI strip (`OEE`, `Disponibilidad`, `Rendimiento`, `Calidad`) into the main HMI header and reduced idle CPU usage in `reloj_control()` (0.25 s cadence when idle, 0.05 s when active).
+- Added interactive zero-dependency 3D Digital Twin & real ESP32 Electronics Bench (`hmi/digital-twin-3d.js`) mapped 1:1 to `CODIGO_BANDA_NUEVO.ino` GPIO pins (IR1/IR2/IR7/SP/IR6, MB, ME, AL, HN, S1, ST 28BYJ-48 + L298N + ULN2003), camera orbit/zoom/presets, autonomous 3D demo cycle, and 3-step quick-start guide.
 
 ## v1.1.0 — 2026-12-26
 

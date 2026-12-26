@@ -139,6 +139,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
         "/experiments.js": ("experiments.js", "text/javascript"),
         "/navigation.js": ("navigation.js", "text/javascript"),
         "/walkthrough.js": ("walkthrough.js", "text/javascript"),
+        "/digital-twin-3d.js": ("digital-twin-3d.js", "text/javascript"),
     }
     static_cache = {}
     for route_path, (fname, mime) in static_manifest.items():

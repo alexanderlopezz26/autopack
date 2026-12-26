@@ -220,6 +220,17 @@ def test_autopack_https_only_and_web_mode(tmp_path):
         r_304.read()
         assert r_304.status == 304
 
+        # 3D Digital Twin & ESP32 bench script is served compressed with ETag.
+        conn.request("GET", "/digital-twin-3d.js", headers={
+            "Host": "autopack.example.com",
+            "X-Forwarded-Proto": "https",
+            "Accept-Encoding": "gzip",
+        })
+        r_3d = conn.getresponse()
+        r_3d.read()
+        assert r_3d.status == 200
+        assert r_3d.getheader("Content-Encoding") == "gzip"
+
         # Local-only SSRF endpoint remains blocked in web mode.
         conn.request("POST", "/api/operations/connect", body="{}", headers={
             "Host": "autopack.example.com",
