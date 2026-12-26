@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: autopack-hmi-web
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: AUTOPACK_HOST
+        value: "0.0.0.0"
+      - key: AUTOPACK_DEPLOYMENT_MODE
+        value: "web"
+      - key: AUTOPACK_HTTPS_ONLY
+        value: "1"
+      - key: AUTOPACK_DATA_DIR
+        value: "/tmp/autopack-data"
