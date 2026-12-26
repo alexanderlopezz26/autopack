@@ -36,10 +36,10 @@
   };
 
   const CAMERAS = {
-    iso:    { yaw: -0.62, pitch: 0.44, zoom: 1.02 },
-    top:    { yaw: -0.02, pitch: 1.28, zoom: 1.05 },
-    wrap:   { yaw: -0.25, pitch: 0.34, zoom: 1.38 },
-    pcb:    { yaw:  0.52, pitch: 0.56, zoom: 1.24 },
+    iso:    { yaw: -0.58, pitch: 0.42, zoom: 1.52 },
+    top:    { yaw: -0.02, pitch: 1.26, zoom: 1.48 },
+    wrap:   { yaw: -0.24, pitch: 0.34, zoom: 1.82 },
+    pcb:    { yaw:  0.52, pitch: 0.56, zoom: 1.72 },
   };
 
   const cam = { ...CAMERAS.iso, targetYaw: CAMERAS.iso.yaw, targetPitch: CAMERAS.iso.pitch, targetZoom: CAMERAS.iso.zoom };
