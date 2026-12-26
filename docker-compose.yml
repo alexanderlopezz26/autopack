@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: autopack
       POSTGRES_USER: autopack
-      POSTGRES_PASSWORD: ${AUTOPACK_DB_PASSWORD:-autopack-dev}
+      POSTGRES_PASSWORD: ${AUTOPACK_DB_PASSWORD:?Set AUTOPACK_DB_PASSWORD in environment}
     volumes:
       - autopack_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,7 +19,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      AUTOPACK_DB_DSN: postgresql://autopack:${AUTOPACK_DB_PASSWORD:-autopack-dev}@db:5432/autopack
+      AUTOPACK_DSN: postgresql://autopack:${AUTOPACK_DB_PASSWORD:?Set AUTOPACK_DB_PASSWORD in environment}@db:5432/autopack
     ports:
       - "127.0.0.1:8080:8080"
 
