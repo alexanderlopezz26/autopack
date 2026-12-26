@@ -1034,9 +1034,12 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
     detener = threading.Event()
 
     def reloj_control():
-        while not detener.wait(0.05):
+        while True:
             with cerrojo:
                 sistema.avanzar()
+                delay = 0.05 if getattr(sistema, "activo", False) else 0.25
+            if detener.wait(delay):
+                break
 
     hilo = threading.Thread(target=reloj_control, daemon=True)
     hilo.start()

@@ -266,6 +266,12 @@ function mostrar(datos) {
     $("#etiqueta").value = entradas.etiqueta;
   }
   ultimo = datos;
+  if (datos.oee) {
+    const oeeEl = $("#oee-global");
+    const detEl = $("#oee-detalle");
+    if (oeeEl) oeeEl.textContent = `${Number(datos.oee.overall_pct ?? 0).toFixed(1)}%`;
+    if (detEl) detEl.textContent = `D ${datos.oee.availability_pct}% / R ${datos.oee.performance_pct}% / C ${datos.oee.quality_pct}%`;
+  }
   document.dispatchEvent(new CustomEvent("autopack:statechange", {detail: datos}));
   mostrarContexto(datos);
   const ajeno = datos.propietario && datos.propietario !== cliente;
