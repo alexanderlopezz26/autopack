@@ -1,6 +1,7 @@
 """Servidor local de la HMI."""
 import argparse
 import base64
+import gzip
 import hashlib
 import hmac
 import json
@@ -121,6 +122,31 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
     remote_cookie_name = "autopack_remote_session"
     pg_recovery_lock = threading.Lock()
     pg_last_recovery = {"ts": 0.0}
+    static_manifest = {
+        "/": ("index.html", "text/html"),
+        "/styles.css": ("styles.css", "text/css"),
+        "/app.js": ("app.js", "text/javascript"),
+        "/calibracion.js": ("calibracion.js", "text/javascript"),
+        "/operations.js": ("operations.js", "text/javascript"),
+        "/station-diagram.js": ("station-diagram.js", "text/javascript"),
+        "/autopack-logo.png": ("autopack-logo.png", "image/png"),
+        "/diagnostics.js": ("diagnostics.js", "text/javascript"),
+        "/i18n.js": ("i18n.js", "text/javascript"),
+        "/remote-login.js": ("remote-login.js", "text/javascript"),
+        "/theme.js": ("theme.js", "text/javascript"),
+        "/themes.css": ("themes.css", "text/css"),
+        "/settings.js": ("settings.js", "text/javascript"),
+        "/experiments.js": ("experiments.js", "text/javascript"),
+        "/navigation.js": ("navigation.js", "text/javascript"),
+        "/walkthrough.js": ("walkthrough.js", "text/javascript"),
+    }
+    static_cache = {}
+    for route_path, (fname, mime) in static_manifest.items():
+        raw_bytes = (BASE / "hmi" / fname).read_bytes()
+        is_image = mime.startswith("image/")
+        gz_bytes = None if is_image else gzip.compress(raw_bytes, compresslevel=6)
+        etag = f'"{hashlib.sha256(raw_bytes).hexdigest()[:16]}"'
+        static_cache[route_path] = (raw_bytes, gz_bytes, etag, mime if is_image else f"{mime}; charset=utf-8", is_image)
 
     class Peticion(BaseHTTPRequestHandler):
         timeout = 4
@@ -710,29 +736,36 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 estado["operations_configured"] = operations is not None
                 estado["quality_writes_enabled"] = operations is not None and bool(quality_token)
                 estado["release_writes_enabled"] = operations is not None and release_enabled
+                inv = estado.get("inventario") if isinstance(estado.get("inventario"), dict) else {}
+                total_boxes = int(inv.get("total", 0) or 0)
+                rejected_boxes = int(inv.get("rechazadas", 0) or 0)
+                quality_pct = round(100.0 * max(0, total_boxes - rejected_boxes) / total_boxes, 1) if total_boxes > 0 else 100.0
+                is_fault = str(estado.get("estado") or "").upper() in {"PARO", "EMERGENCIA", "FALLO"}
+                availability_pct = 0.0 if is_fault else 100.0
+                performance_pct = 100.0 if total_boxes > 0 else (0.0 if is_fault else 100.0)
+                estado["oee"] = {
+                    "availability_pct": availability_pct,
+                    "performance_pct": performance_pct,
+                    "quality_pct": quality_pct,
+                    "overall_pct": round((availability_pct * performance_pct * quality_pct) / 10000.0, 1),
+                }
                 self.responder(200, estado)
                 return
-            archivos = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
-                        "/app.js": ("app.js", "text/javascript"),
-                        "/calibracion.js": ("calibracion.js", "text/javascript"),
-                        "/operations.js": ("operations.js", "text/javascript"),
-                        "/station-diagram.js": ("station-diagram.js", "text/javascript"),
-                        "/autopack-logo.png": ("autopack-logo.png", "image/png"),
-                        "/diagnostics.js": ("diagnostics.js", "text/javascript"),
-                        "/i18n.js": ("i18n.js", "text/javascript"),
-                        "/remote-login.js": ("remote-login.js", "text/javascript"),
-                        "/theme.js": ("theme.js", "text/javascript"),
-                        "/themes.css": ("themes.css", "text/css"),
-                        "/settings.js": ("settings.js", "text/javascript"),
-                        "/experiments.js": ("experiments.js", "text/javascript"),
-                        "/navigation.js": ("navigation.js", "text/javascript"),
-                        "/walkthrough.js": ("walkthrough.js", "text/javascript")}
-            if ruta not in archivos:
+            if ruta not in static_cache:
                 self.responder(404, {"error": "Recurso no encontrado"})
                 return
-            nombre, tipo = archivos[ruta]
-            tipo_respuesta = tipo if tipo.startswith("image/") else tipo + "; charset=utf-8"
-            self.responder(200, (BASE / "hmi" / nombre).read_bytes(), tipo_respuesta)
+            raw_bytes, gz_bytes, etag, tipo_respuesta, _is_img = static_cache[ruta]
+            extra = [("ETag", etag), ("Vary", "Accept-Encoding")]
+            if ruta != "/":
+                extra.append(("Cache-Control", "public, max-age=3600"))
+            if self.headers.get("If-None-Match") == etag:
+                self.responder(304, b"", tipo_respuesta, extra_headers=extra)
+                return
+            if gz_bytes is not None and "gzip" in (self.headers.get("Accept-Encoding") or "").lower():
+                extra.append(("Content-Encoding", "gzip"))
+                self.responder(200, gz_bytes, tipo_respuesta, extra_headers=extra)
+                return
+            self.responder(200, raw_bytes, tipo_respuesta, extra_headers=extra)
 
         def do_POST(self):
             ruta = urlsplit(self.path).path

@@ -1047,3 +1047,16 @@ input[type="file"]:disabled { cursor: not-allowed; opacity: .46; }
   [role="tabpanel"]:not([hidden]), .subview:not([hidden]), .conexion .led.verde { animation: none !important; }
   .boton-engrane, .boton-engrane svg { transition: none !important; transform: none !important; }
 }
+
+/* Skeleton shimmer for async SCADA/HMI tabs */
+@keyframes autopack-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton-block {
+  height: 1rem;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(128,128,128,0.12) 25%, rgba(128,128,128,0.24) 50%, rgba(128,128,128,0.12) 75%);
+  background-size: 200% 100%;
+  animation: autopack-shimmer 1.35s ease-in-out infinite;
+}
