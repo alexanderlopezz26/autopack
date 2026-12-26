@@ -24,6 +24,40 @@
   </div>
   <section class="resumen" aria-label="Resumen del ciclo"><div class="estado-dato"><strong id="estado">Preparando conexión</strong><p id="guia" aria-live="polite">Esperando al controlador…</p><p id="aviso" class="aviso" role="alert" hidden></p></div><div class="dato">Vueltas de emplaye<strong><span id="vueltas">0</span><small> / <span id="objetivo">5</span></small></strong></div><div class="dato">Tiempo del ciclo<strong id="tiempo">00:00.0</strong></div><div class="dato oee-dato">OEE en vivo<strong id="oee-global">100.0%</strong><small id="oee-detalle">D 100% / R 100% / C 100%</small></div></section>
   <div id="vista-proceso" role="tabpanel" aria-labelledby="pestana-proceso" tabindex="0">
+    <section class="panel twin3d-panel" aria-labelledby="twin3d-title">
+      <div class="twin3d-head">
+        <div>
+          <span class="sobrelinea">Gemelo Digital 3D y Electrónica ESP32</span>
+          <h2 id="twin3d-title">Ensamble 3D en tiempo real (CODIGO_BANDA_NUEVO.ino)</h2>
+        </div>
+        <div class="twin3d-toolbar">
+          <span id="twin-stage-badge" class="insignia">Demo 3D interactiva</span>
+          <button type="button" class="boton secundario" data-twin-camera="iso" aria-pressed="true">Isométrica</button>
+          <button type="button" class="boton secundario" data-twin-camera="top" aria-pressed="false">Superior</button>
+          <button type="button" class="boton secundario" data-twin-camera="wrap" aria-pressed="false">Emplayado</button>
+          <button type="button" class="boton secundario" data-twin-camera="pcb" aria-pressed="false">PCB ESP32</button>
+          <button type="button" id="twin-demo-toggle" class="boton secundario" aria-pressed="true">Demo 3D: Activa</button>
+        </div>
+      </div>
+      <div class="twin3d-layout">
+        <div class="twin3d-stage">
+          <canvas id="twin-3d-canvas" aria-label="Simulación 3D interactiva de la estación AutoPack y electrónica ESP32"></canvas>
+          <p class="twin3d-hint">Arrastra para rotar en 3D · Rueda del ratón para zoom · Sincronizado 1:1 con sensores y actuadores en vivo.</p>
+        </div>
+        <aside class="twin3d-pcb" aria-label="Mapa de pines ESP32 en tiempo real">
+          <h3>Mapa de pines ESP32 + Drivers</h3>
+          <div id="twin-esp32-pins" class="esp32-pin-grid"></div>
+        </aside>
+      </div>
+      <details class="quick-guide">
+        <summary>Guía rápida de uso (3 pasos)</summary>
+        <ol>
+          <li>Observa el <strong>Gemelo Digital 3D</strong> en acción o pulsa <strong>Simular CSV</strong> en la barra superior para procesar un lote completo de cajas.</li>
+          <li>Usa <strong>Iniciar ciclo</strong> y los pulsadores de sensores (teclas <code>1</code>, <code>2</code>, <code>7</code>, <code>6</code> y control de presión <code>SP</code>) para probar cada enclavamiento manual o pulsa <strong>Paro de emergencia</strong> (<code>Esc</code>).</li>
+          <li>Explora las pestañas <strong>Registro de envíos</strong>, <strong>Operaciones</strong> y <strong>Diagnóstico</strong> para revisar OEE, trazabilidad y el laboratorio de recetas.</li>
+        </ol>
+      </details>
+    </section>
     <section class="proceso" aria-label="Secuencia del proceso"><ol id="pasos"><li data-paso="0"><b>1</b>Transporte</li><li data-paso="1"><b>2</b>Sujeción</li><li data-paso="2"><b>3</b>Colocar film</li><li data-paso="3"><b>4</b>Emplayado</li><li data-paso="4"><b>5</b>Corte</li><li data-paso="5"><b>6</b>Salida</li></ol></section>
     <details class="walkthrough panel" id="walkthrough">
       <summary class="walkthrough-summary">
@@ -594,4 +628,4 @@
       </section>
     </div>
   </section>
-</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/station-diagram.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script><script src="/walkthrough.js"></script><script src="/settings.js"></script></body></html>
+</main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/station-diagram.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script><script src="/walkthrough.js"></script><script src="/settings.js"></script><script src="/digital-twin-3d.js"></script></body></html>
