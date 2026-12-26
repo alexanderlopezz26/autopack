@@ -1,7 +1,10 @@
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    AUTOPACK_HOST=0.0.0.0 \
+    AUTOPACK_DEPLOYMENT_MODE=web \
+    AUTOPACK_HTTPS_ONLY=0
 
 WORKDIR /app
 
@@ -18,4 +21,4 @@ USER appuser
 
 EXPOSE 8080
 
-CMD ["python", "servidor_hmi.py", "--puerto", "8080"]
+CMD ["sh", "-c", "python servidor_hmi.py --host ${AUTOPACK_HOST:-0.0.0.0} --puerto ${PORT:-8080}"]

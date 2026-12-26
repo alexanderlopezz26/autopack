@@ -8,7 +8,8 @@ All notable changes to **AutoPack** are documented in this file. Prebuilt Window
 - Replaced static remote HMAC session cookies with revocable server-side random tokens (`secrets.token_hex(32)`), SHA-256 storage, 12 h server expiry, bounded session eviction, `SameSite=Strict`, and true server-side invalidation on `/api/remote/logout`.
 - Restricted `/api/operations/{connect,reconnect,reconnect-local-instance,forget}` to `require_local_host()` so remote PIN sessions cannot trigger SSRF or modify local PostgreSQL DPAPI profiles.
 - Prevented raw `OSError` filesystem path disclosure in HTTP error responses and neutralized CSV formula injection in `autopack/inventario.py`.
-- Hardened `Dockerfile` (non-root `appuser`, `.dockerignore`, `requirements-core.txt`, `--puerto 8080`) and aligned `docker-compose.yml` (`AUTOPACK_DSN`, required `AUTOPACK_DB_PASSWORD`).
+- Hardened `Dockerfile` (non-root `appuser`, `.dockerignore`, `requirements-core.txt`, `AUTOPACK_HOST=0.0.0.0`, dynamic `${PORT:-8080}`) and aligned `docker-compose.yml` (`AUTOPACK_DSN`, required `AUTOPACK_DB_PASSWORD`, `AUTOPACK_HTTPS_ONLY`).
+- Standardized `AUTOPACK_HTTPS_ONLY=1` (`308`/`426` HTTP→HTTPS enforcement, HSTS preload, `Cross-Origin-Opener-Policy`), added `AUTOPACK_DEPLOYMENT_MODE=web`, `AUTOPACK_ALLOWED_HOSTS` / `RENDER_EXTERNAL_HOSTNAME`, `DATABASE_URL` alias, `--host`, and `/healthz` + `/readyz` endpoints.
 
 ## v1.1.0 — 2026-12-26
 
