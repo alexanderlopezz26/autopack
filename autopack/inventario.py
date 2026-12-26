@@ -48,6 +48,13 @@ class Inventario:
                 else:
                     fcntl.flock(archivo.fileno(), fcntl.LOCK_UN)
 
+    @staticmethod
+    def _csv_safe(valor):
+        texto = str(valor)
+        if texto.lstrip("\ufeff \t").startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
+            return "'" + texto
+        return texto
+
     def guardar(self, identificador, color, categoria, origen):
         with self.bloquear():
             filas = self.filas()
@@ -55,8 +62,12 @@ class Inventario:
                 return
             ahora = datetime.now().astimezone()
             cantidad = sum(fila["categoria"] == categoria for fila in filas) + 1
-            filas.append(dict(zip(self.CAMPOS, [identificador, ahora.date().isoformat(),
-                ahora.strftime("%H:%M:%S%z"), color, categoria, origen, cantidad, len(filas) + 1])))
+            filas.append(dict(zip(self.CAMPOS, [
+                self._csv_safe(identificador), ahora.date().isoformat(),
+                ahora.strftime("%H:%M:%S%z"), self._csv_safe(color),
+                self._csv_safe(categoria), self._csv_safe(origen),
+                cantidad, len(filas) + 1,
+            ])))
             temporal = self.ruta.with_suffix(".tmp")
             with temporal.open("w", encoding="utf-8-sig", newline="") as archivo:
                 escritor = csv.DictWriter(archivo, fieldnames=self.CAMPOS)

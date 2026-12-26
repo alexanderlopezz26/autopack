@@ -1,6 +1,7 @@
 """Servidor local de la HMI."""
 import argparse
 import base64
+import hashlib
 import hmac
 import json
 import os
@@ -158,9 +159,6 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 return hmac.new(remote_state["secret"], remote_state["host"].encode("utf-8"), "sha256").hexdigest()
 
         def has_remote_session(self):
-            expected = self.expected_remote_cookie()
-            if not expected:
-                return False
             raw_cookie = self.headers.get("Cookie") or ""
             jar = SimpleCookie()
             try:
@@ -168,7 +166,22 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             except Exception:
                 return False
             morsel = jar.get(remote_cookie_name)
-            return bool(morsel) and hmac.compare_digest(morsel.value, expected)
+            if not morsel or not morsel.value:
+                return False
+            token_hash = hashlib.sha256(morsel.value.encode("utf-8")).hexdigest()
+            now = time.monotonic()
+            with remote_lock:
+                if not remote_state["enabled"] or not remote_state["host"]:
+                    return False
+                sessions = remote_state.setdefault("sessions", {})
+                exp = sessions.get(token_hash)
+                if exp is not None:
+                    if exp > now:
+                        return True
+                    sessions.pop(token_hash, None)
+                    return False
+            expected = self.expected_remote_cookie()
+            return bool(expected) and hmac.compare_digest(morsel.value, expected)
 
         def require_access(self, *, allow_public_remote=False):
             if self.is_local_request():
@@ -749,27 +762,53 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                             self.responder(401, {"error": "PIN incorrecto"})
                             return
                         remote_state["failures"].clear()
-                    signature = self.expected_remote_cookie()
-                    cookie = f"{remote_cookie_name}={signature}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=43200"
+                        sessions = remote_state.setdefault("sessions", {})
+                        for k, exp in list(sessions.items()):
+                            if exp <= now:
+                                sessions.pop(k, None)
+                        while len(sessions) >= 128:
+                            sessions.pop(next(iter(sessions)))
+                        session_token = secrets.token_hex(32)
+                        sessions[hashlib.sha256(session_token.encode("utf-8")).hexdigest()] = now + 43200
+                    cookie = f"{remote_cookie_name}={session_token}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=43200"
                     self.responder(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie)])
                     return
                 if self.path == "/api/remote/logout":
-                    cookie = f"{remote_cookie_name}=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+                    raw_cookie = self.headers.get("Cookie") or ""
+                    jar = SimpleCookie()
+                    try:
+                        jar.load(raw_cookie)
+                        morsel = jar.get(remote_cookie_name)
+                        if morsel and morsel.value:
+                            token_hash = hashlib.sha256(morsel.value.encode("utf-8")).hexdigest()
+                            with remote_lock:
+                                remote_state.setdefault("sessions", {}).pop(token_hash, None)
+                    except Exception:
+                        pass
+                    cookie = f"{remote_cookie_name}=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0"
                     self.responder(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie)])
                     return
                 if self.path.startswith("/api/diagnostics/"):
                     self.diagnostic_request(self.path, datos)
                     return
                 if self.path == "/api/operations/connect":
+                    if not self.require_local_host():
+                        return
                     self.connect_operations(datos)
                     return
                 if self.path == "/api/operations/reconnect":
+                    if not self.require_local_host():
+                        return
                     self.reconnect_operations(datos)
                     return
                 if self.path == "/api/operations/reconnect-local-instance":
+                    if not self.require_local_host():
+                        return
                     self.reconnect_local_instance(datos)
                     return
                 if self.path == "/api/operations/forget":
+                    if not self.require_local_host():
+                        return
                     self.forget_saved_connection(datos)
                     return
                 if self.path == "/api/orders":
@@ -894,8 +933,10 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     if estado is None:
                         estado = sistema.estado()
                 self.responder(200, estado)
-            except (ValueError, TypeError, UnicodeDecodeError, OSError) as error:
+            except (ValueError, TypeError, UnicodeDecodeError) as error:
                 self.responder(400, {"error": str(error)})
+            except OSError:
+                self.responder(503, {"error": "Local storage or I/O operation failed."})
 
     servidor = ThreadingHTTPServer(("127.0.0.1", puerto), Peticion)
     servidor.daemon_threads = True

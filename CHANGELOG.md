@@ -2,6 +2,14 @@
 
 All notable changes to **AutoPack** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/autopack/releases).
 
+## v1.1.1 — 2026-12-26
+
+### Security
+- Replaced static remote HMAC session cookies with revocable server-side random tokens (`secrets.token_hex(32)`), SHA-256 storage, 12 h server expiry, bounded session eviction, `SameSite=Strict`, and true server-side invalidation on `/api/remote/logout`.
+- Restricted `/api/operations/{connect,reconnect,reconnect-local-instance,forget}` to `require_local_host()` so remote PIN sessions cannot trigger SSRF or modify local PostgreSQL DPAPI profiles.
+- Prevented raw `OSError` filesystem path disclosure in HTTP error responses and neutralized CSV formula injection in `autopack/inventario.py`.
+- Hardened `Dockerfile` (non-root `appuser`, `.dockerignore`, `requirements-core.txt`, `--puerto 8080`) and aligned `docker-compose.yml` (`AUTOPACK_DSN`, required `AUTOPACK_DB_PASSWORD`).
+
 ## v1.1.0 — 2026-12-26
 
 ### Performance
