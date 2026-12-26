@@ -20,6 +20,8 @@ services:
         condition: service_healthy
     environment:
       AUTOPACK_DSN: postgresql://autopack:${AUTOPACK_DB_PASSWORD:?Set AUTOPACK_DB_PASSWORD in environment}@db:5432/autopack
+      AUTOPACK_HTTPS_ONLY: ${AUTOPACK_HTTPS_ONLY:-0}
+      AUTOPACK_ALLOWED_HOSTS: ${AUTOPACK_ALLOWED_HOSTS:-}
     ports:
       - "127.0.0.1:8080:8080"
 

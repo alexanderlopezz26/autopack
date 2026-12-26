@@ -151,3 +151,64 @@ def test_connect_with_recovery_does_not_retry_auth_failure(monkeypatch):
             sleep_fn=lambda _d: None,
         )
     assert calls["check"] == 1
+
+
+def test_autopack_https_only_and_web_mode(tmp_path):
+    import http.client
+    import threading
+    from servidor_hmi import crear_servidor
+
+    srv, sistema, detener, _ = crear_servidor(
+        0,
+        tmp_path / "registros",
+        calibration_base=tmp_path,
+        https_only=True,
+        deployment_mode="web",
+        allowed_hosts=["autopack.example.com"],
+    )
+    hilo = threading.Thread(target=srv.serve_forever, daemon=True)
+    hilo.start()
+    try:
+        port = srv.server_port
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        # Plain HTTP redirects 308 to HTTPS and sends HSTS + COOP.
+        conn.request("GET", "/", headers={"Host": "autopack.example.com"})
+        r1 = conn.getresponse()
+        r1.read()
+        assert r1.status == 308
+        assert r1.getheader("Location") == "https://autopack.example.com/"
+        assert "max-age=31536000" in (r1.getheader("Strict-Transport-Security") or "")
+        assert r1.getheader("Cross-Origin-Opener-Policy") == "same-origin"
+
+        # /healthz and /readyz stay accessible without redirect.
+        conn.request("GET", "/healthz", headers={"Host": "autopack.example.com"})
+        r2 = conn.getresponse()
+        r2.read()
+        assert r2.status == 200
+
+        conn.request("GET", "/readyz", headers={"Host": "autopack.example.com"})
+        r3 = conn.getresponse()
+        r3.read()
+        assert r3.status == 200
+
+        # Proxied HTTPS request to allowed web host succeeds.
+        conn.request("GET", "/api/estado", headers={"Host": "autopack.example.com", "X-Forwarded-Proto": "https"})
+        r4 = conn.getresponse()
+        r4.read()
+        assert r4.status == 200
+
+        # Local-only SSRF endpoint remains blocked in web mode.
+        conn.request("POST", "/api/operations/connect", body="{}", headers={
+            "Host": "autopack.example.com",
+            "X-Forwarded-Proto": "https",
+            "Content-Type": "application/json",
+        })
+        r5 = conn.getresponse()
+        r5.read()
+        assert r5.status == 403
+        conn.close()
+    finally:
+        detener.set()
+        srv.shutdown()
+        srv.server_close()
+        sistema.cerrar()

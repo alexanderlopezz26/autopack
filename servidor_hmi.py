@@ -75,8 +75,31 @@ def inspection_demo():
 def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, order_token=None,
                    quality_token=None, release_token=None, shutdown_token=None,
                    config_path=BASE / "datos/simulacion_hmi.csv",
-                   boxes_path=BASE / "datos/cajas_simulacion.csv", calibration_base=None):
+                   boxes_path=BASE / "datos/cajas_simulacion.csv", calibration_base=None,
+                   host=None, https_only=None, deployment_mode=None, allowed_hosts=None):
     data_root = Path(calibration_base) if calibration_base is not None else get_data_root()
+    bind_host = (host if host is not None else os.getenv("AUTOPACK_HOST", "127.0.0.1")).strip() or "127.0.0.1"
+    enforce_https = (
+        bool(https_only) if https_only is not None else os.getenv("AUTOPACK_HTTPS_ONLY") == "1"
+    )
+    mode = (
+        (deployment_mode if deployment_mode is not None else os.getenv("AUTOPACK_DEPLOYMENT_MODE", "local"))
+        .strip()
+        .lower()
+    )
+    if mode not in {"local", "web"}:
+        mode = "local"
+    raw_allowed = (
+        allowed_hosts
+        if allowed_hosts is not None
+        else f"{os.getenv('AUTOPACK_ALLOWED_HOSTS', '')},{os.getenv('RENDER_EXTERNAL_HOSTNAME', '')}".split(",")
+    )
+    remote_host_pattern = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+    allowed_web_hosts = {
+        str(item or "").strip().lower()
+        for item in raw_allowed
+        if remote_host_pattern.match(str(item or "").strip().lower())
+    }
     app_settings = load_settings(data_root, config_path)
     sistema = SistemaHMI(
         carpeta_registros or data_root / "registros",
@@ -96,7 +119,6 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
     remote_lock = threading.Lock()
     remote_state = {"enabled": False, "host": None, "pin": None, "secret": None, "failures": []}
     remote_cookie_name = "autopack_remote_session"
-    remote_host_pattern = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
     pg_recovery_lock = threading.Lock()
     pg_last_recovery = {"ts": 0.0}
 
@@ -118,6 +140,9 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 self.send_header("X-Frame-Options", "DENY")
                 self.send_header("Referrer-Policy", "no-referrer")
                 self.send_header("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")
+                self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+                if enforce_https:
+                    self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload")
                 if tipo.startswith("text/html"):
                     self.send_header(
                         "Content-Security-Policy",
@@ -183,13 +208,33 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             expected = self.expected_remote_cookie()
             return bool(expected) and hmac.compare_digest(morsel.value, expected)
 
+        def is_web_request(self):
+            if mode != "web":
+                return False
+            host_only = self.normalized_host().split(":", 1)[0]
+            return host_only in allowed_web_hosts or host_only in {"127.0.0.1", "localhost"}
+
+        def is_https_forwarded(self):
+            proto = (self.headers.get("X-Forwarded-Proto") or "").split(",", 1)[0].strip().lower()
+            return proto == "https"
+
         def require_access(self, *, allow_public_remote=False):
+            ruta = urlsplit(self.path).path
+            if enforce_https and not self.is_https_forwarded() and ruta not in ("/healthz", "/readyz"):
+                host_hdr = self.normalized_host()
+                if self.command in ("GET", "HEAD"):
+                    self.responder(308, b"", "text/plain; charset=utf-8",
+                                   extra_headers=[("Location", f"https://{host_hdr}{self.path}")])
+                else:
+                    self.responder(426, {"error": "Se requiere HTTPS."})
+                return None
             if self.is_local_request():
                 return "local"
+            if self.is_web_request():
+                return "web"
             if self.is_remote_request():
                 if allow_public_remote or self.has_remote_session():
                     return "remote"
-                ruta = urlsplit(self.path).path
                 if self.command == "GET" and not ruta.startswith("/api/"):
                     self.responder(302, b"", "text/plain; charset=utf-8",
                                    extra_headers=[("Location", "/remote-login")])
@@ -200,7 +245,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             return None
 
         def require_local_host(self):
-            if self.is_local_request():
+            if mode != "web" and self.is_local_request():
                 return True
             self.responder(403, {"error": "Host no permitido"})
             return False
@@ -514,6 +559,19 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
 
         def do_GET(self):
             ruta = urlsplit(self.path).path
+            if ruta == "/healthz":
+                self.responder(200, {"status": "ok"})
+                return
+            if ruta == "/readyz":
+                if operations is None:
+                    self.responder(200, {"status": "ok", "operations": "not_configured"})
+                    return
+                try:
+                    operations.check_schema()
+                    self.responder(200, {"status": "ok", "operations": "connected"})
+                except Exception:
+                    self.responder(503, {"status": "degraded", "operations": "unavailable"})
+                return
             public_remote = ruta in ("/remote-login", "/remote-login.js", "/autopack-logo.png", "/theme.js", "/i18n.js")
             access = self.require_access(allow_public_remote=public_remote)
             if not access:
@@ -938,7 +996,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             except OSError:
                 self.responder(503, {"error": "Local storage or I/O operation failed."})
 
-    servidor = ThreadingHTTPServer(("127.0.0.1", puerto), Peticion)
+    servidor = ThreadingHTTPServer((bind_host, puerto), Peticion)
     servidor.daemon_threads = True
     detener = threading.Event()
 
@@ -954,7 +1012,8 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
 
 def main():
     parser = argparse.ArgumentParser(description="HMI local de AutoPack")
-    parser.add_argument("--puerto", type=int, default=8765)
+    parser.add_argument("--host", default=os.getenv("AUTOPACK_HOST", "127.0.0.1"))
+    parser.add_argument("--puerto", type=int, default=int(os.getenv("PORT", "8765")))
     parser.add_argument("--abrir", action="store_true", help="Abrir el navegador")
     parser.add_argument("--vista", choices=("proceso", "operaciones", "diagnostics"), default="proceso")
     parser.add_argument("--registros", type=Path, help="Carpeta de registros e inventario; útil para pruebas")
@@ -969,7 +1028,7 @@ def main():
     data_directory = args.data_dir.expanduser().resolve() if args.data_dir is not None else get_data_root()
     data_directory.mkdir(parents=True, exist_ok=True)
     operations = None
-    dsn = os.getenv("AUTOPACK_DSN")
+    dsn = os.getenv("AUTOPACK_DSN") or os.getenv("DATABASE_URL")
     if not dsn:
         try:
             from autopack.local_credentials import load_dsn
@@ -992,7 +1051,7 @@ def main():
             args.puerto, args.registros, operations=operations, order_token=os.getenv("AUTOPACK_ORDER_TOKEN"),
             quality_token=os.getenv("AUTOPACK_QUALITY_TOKEN"), release_token=os.getenv("AUTOPACK_RELEASE_TOKEN"),
             config_path=args.config, boxes_path=args.boxes, calibration_base=data_directory,
-            shutdown_token=os.getenv("AUTOPACK_SHUTDOWN_TOKEN"))
+            shutdown_token=os.getenv("AUTOPACK_SHUTDOWN_TOKEN"), host=args.host)
     except OSError as error:
         print(f"No se pudo iniciar el servidor: {error}. Prueba --puerto 8766.")
         return 1

@@ -125,5 +125,6 @@ GitHub Actions (`.github/workflows/checks.yml`) automatically verifies on every 
 - **Strict isolation between live control and diagnostics**: both the recipe lab and JSON replay instantiate fresh controllers and simulated devices per run, leaving live cell state untouched.
 - **No automatic resume after faults**: terminal states ignore further samples and require an explicit *acknowledge → clear condition → reset* sequence before starting a new cycle.
 - **Simulation scope**: timings, interlocks, and metrics belong to the discrete model; this project is not a certified production PLC controller and does not replace physical ESP32 bench or live-camera acceptance.
+- **Web / Docker HTTPS deployment**: behind a TLS reverse proxy (Render, Hugging Face Spaces, AWS ALB, or Nginx), set `AUTOPACK_HOST=0.0.0.0`, `AUTOPACK_DEPLOYMENT_MODE=web`, `AUTOPACK_HTTPS_ONLY=1`, `AUTOPACK_ALLOWED_HOSTS=<your-domain>`, and optionally `DATABASE_URL`/`AUTOPACK_DSN` (supports `${PORT:-8080}`; defaults to `127.0.0.1` and `0` for portable builds).
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and [SECURITY.md](SECURITY.md) for vulnerability reporting. Released under the [MIT License](LICENSE).
