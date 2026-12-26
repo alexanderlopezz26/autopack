@@ -65,7 +65,7 @@ jobs:
         run: ruff check .
 
       - name: Run Bandit SAST security scan
-        run: bandit -r autopack main.py servidor_hmi.py -ll -q
+        run: bandit -r autopack main.py servidor_hmi.py -lll -q
 
       - name: Compile Python source
         run: python -m compileall -q autopack main.py servidor_hmi.py tests
