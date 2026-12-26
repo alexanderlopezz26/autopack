@@ -2,6 +2,17 @@
 
 All notable changes to **AutoPack** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/autopack/releases).
 
+## v1.1.0 — 2026-12-26
+
+### Performance
+- Added mtime/size-keyed summary caching in `autopack/inventario.py` to avoid re-reading `inventario.csv` on every state refresh.
+- Buffered CSV logging flushes in `autopack/registro.py` (flush on events, every 20 ticks, and on close) to remove synchronous disk flushes from the 50 ms control loop.
+- Combined the `SELECT ... FOR SHARE` and `SELECT * FROM orders` round-trips into a single query in `autopack/operations.py`.
+- Upgraded HMI polling in `hmi/app.js` to adaptive cadence (150 ms while active, 800 ms when idle, paused when tab is hidden with immediate `visibilitychange` resume).
+
+### Added
+- Added `Dockerfile` and `docker-compose.yml` (AutoPack HMI + PostgreSQL 18) for multi-environment execution beyond Windows portable builds.
+
 ## v1.0.1 — 2026-12-22
 
 ### Added

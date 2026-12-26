@@ -354,16 +354,32 @@ function mostrar(datos) {
   }
 }
 
-// Actualizo el estado de la pantalla.
+// Actualizo el estado de la pantalla con cadencia adaptativa (150ms activo, 800ms en reposo, pausa en segundo plano).
+let pollTimer = null;
 async function refrescar() {
-  if (pendientes) return;
+  if (document.hidden || pendientes) return;
   if (ultimo?.activo && ultimo.modo === "csv" && ultimo.propietario === cliente) {
     encolar("/api/contacto", {cliente, version: ultimo.version});
   } else if (!$("#vista-proceso").hidden && puedeEditar()) enviarEntradas();
   else encolar("/api/estado");
 }
-solicitar("/api/estado");
-setInterval(refrescar, 150);
+function programarRefresco() {
+  if (pollTimer) clearTimeout(pollTimer);
+  if (document.hidden) return;
+  const intervalo = ultimo?.activo ? 150 : 800;
+  pollTimer = setTimeout(async () => {
+    pollTimer = null;
+    await refrescar();
+    programarRefresco();
+  }, intervalo);
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    refrescar();
+    programarRefresco();
+  }
+});
+solicitar("/api/estado").then(programarRefresco);
 
 // El contacto se manda aparte para que no espere otras peticiones.
 let contactoPendiente = false;
