@@ -62,6 +62,9 @@ def snapshot_command(payload, now):
 def configured_client(client_id):
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
     client.username_pw_set(os.environ["AUTOPACK_MQTT_USER"], os.environ["AUTOPACK_MQTT_PASSWORD"])
+    if os.environ.get("AUTOPACK_MQTT_TLS") == "1":
+        ca_certs = os.environ.get("AUTOPACK_MQTT_CA_CERTS") or None
+        client.tls_set(ca_certs=ca_certs)
     client.reconnect_delay_set(1, 10)
     client.max_queued_messages_set(20)
     return client

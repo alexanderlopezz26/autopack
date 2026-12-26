@@ -10,6 +10,7 @@ All notable changes to **AutoPack** are documented in this file. Prebuilt Window
 - Prevented raw `OSError` filesystem path disclosure in HTTP error responses and neutralized CSV formula injection in `autopack/inventario.py`.
 - Hardened `Dockerfile` (non-root `appuser`, `.dockerignore`, `requirements-core.txt`, `AUTOPACK_HOST=0.0.0.0`, dynamic `${PORT:-8080}`) and aligned `docker-compose.yml` (`AUTOPACK_DSN`, required `AUTOPACK_DB_PASSWORD`, `AUTOPACK_HTTPS_ONLY`).
 - Standardized `AUTOPACK_HTTPS_ONLY=1` (`308`/`426` HTTP→HTTPS enforcement, HSTS preload, `Cross-Origin-Opener-Policy`), added `AUTOPACK_DEPLOYMENT_MODE=web`, `AUTOPACK_ALLOWED_HOSTS` / `RENDER_EXTERNAL_HOSTNAME`, `DATABASE_URL` alias, `--host`, and `/healthz` + `/readyz` endpoints.
+- Added precompressed `gzip` + SHA-256 `ETag` (`304 Not Modified`) static caching for `hmi/*`, real-time `oee` telemetry in `/api/estado`, optional MQTT TLS (`AUTOPACK_MQTT_TLS=1`, `AUTOPACK_MQTT_CA_CERTS`), skeleton shimmer CSS, Bandit SAST in CI, and optional `.github/workflows/deploy-web.yml`.
 
 ## v1.1.0 — 2026-12-26
 

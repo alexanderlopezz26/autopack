@@ -194,8 +194,31 @@ def test_autopack_https_only_and_web_mode(tmp_path):
         # Proxied HTTPS request to allowed web host succeeds.
         conn.request("GET", "/api/estado", headers={"Host": "autopack.example.com", "X-Forwarded-Proto": "https"})
         r4 = conn.getresponse()
-        r4.read()
+        estado_body = json.loads(r4.read().decode("utf-8"))
         assert r4.status == 200
+        assert "oee" in estado_body and "overall_pct" in estado_body["oee"]
+
+        # Static HMI assets return gzip + ETag + 304 Not Modified.
+        conn.request("GET", "/styles.css", headers={
+            "Host": "autopack.example.com",
+            "X-Forwarded-Proto": "https",
+            "Accept-Encoding": "gzip",
+        })
+        r_css = conn.getresponse()
+        r_css.read()
+        assert r_css.status == 200
+        assert r_css.getheader("Content-Encoding") == "gzip"
+        etag = r_css.getheader("ETag")
+        assert etag
+
+        conn.request("GET", "/styles.css", headers={
+            "Host": "autopack.example.com",
+            "X-Forwarded-Proto": "https",
+            "If-None-Match": etag,
+        })
+        r_304 = conn.getresponse()
+        r_304.read()
+        assert r_304.status == 304
 
         # Local-only SSRF endpoint remains blocked in web mode.
         conn.request("POST", "/api/operations/connect", body="{}", headers={
