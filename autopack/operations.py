@@ -122,8 +122,7 @@ class Operations:
         if db is None:
             with self.connect() as connection:
                 return self.order(order_id, connection)
-        db.execute("SELECT id FROM orders WHERE id = %s FOR SHARE", (order_id,))
-        row = db.execute("SELECT * FROM orders WHERE id = %s", (order_id,)).fetchone()
+        row = db.execute("SELECT * FROM orders WHERE id = %s FOR SHARE", (order_id,)).fetchone()
         if row is None:
             raise LookupError("Order not found")
         cycles = db.execute(

@@ -13,6 +13,7 @@ class Inventario:
 
     def __init__(self, ruta):
         self.ruta = Path(ruta)
+        self._resumen_cache = None
 
     def filas(self):
         if not self.ruta.exists():
@@ -63,7 +64,17 @@ class Inventario:
                 escritor.writerows(filas)
             # Reemplazo el CSV cuando termina la escritura.
             temporal.replace(self.ruta)
+            self._resumen_cache = None
 
     def resumen(self):
+        if not self.ruta.exists():
+            self._resumen_cache = None
+            return {"total": 0, "categorias": {}}
+        stat = self.ruta.stat()
+        key = (stat.st_mtime_ns, stat.st_size)
+        if self._resumen_cache is not None and self._resumen_cache[0] == key:
+            return self._resumen_cache[1]
         filas = self.filas()
-        return {"total": len(filas), "categorias": dict(Counter(f["categoria"] for f in filas))}
+        resultado = {"total": len(filas), "categorias": dict(Counter(f["categoria"] for f in filas))}
+        self._resumen_cache = (key, resultado)
+        return resultado
