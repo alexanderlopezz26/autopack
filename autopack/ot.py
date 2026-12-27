@@ -14,11 +14,15 @@ NAMESPACE = "urn:autopack:cell-01"
 ENDPOINT = "opc.tcp://127.0.0.1:4840/autopack/"
 FIELDS = {
     "MachineState": ("APAGADO", ua.VariantType.String),
+    "PackMLState": ("STOPPED", ua.VariantType.String),
+    "ExecutionSource": ("simulated", ua.VariantType.String),
     "EntrySensor": (False, ua.VariantType.Boolean),
     "GripADC": (0, ua.VariantType.UInt16),
     "CompletedBoxes": (0, ua.VariantType.UInt64),
     "CycleId": ("", ua.VariantType.String),
     "ActiveFault": ("", ua.VariantType.String),
+    "SensorsJSON": ("{}", ua.VariantType.String),
+    "ActuatorsJSON": ("{}", ua.VariantType.String),
     "UpdatedAt": ("", ua.VariantType.String),
     "Fresh": (False, ua.VariantType.Boolean),
     "Snapshot": ("{}", ua.VariantType.String),

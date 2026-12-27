@@ -1003,6 +1003,22 @@ internal sealed class TrayApplicationContext : ApplicationContext
                         return;
                     }
                     _remoteTunnel = tunnel;
+                    tunnel.UnexpectedDisconnect += () =>
+                    {
+                        _uiContext.Post(_ =>
+                        {
+                            if (_closing || !ReferenceEquals(_remoteTunnel, tunnel))
+                                return;
+                            StopRemoteAccess(quiet: true);
+                            _tray.ShowBalloonTip(
+                                4500,
+                                UiText.Pick("Túnel remoto desconectado", "Remote tunnel disconnected"),
+                                UiText.Pick(
+                                    "La conexión de Cloudflare Tunnel se interrumpió y las sesiones remotas fueron revocadas. Puedes volver a iniciarlo desde el menú.",
+                                    "The Cloudflare Tunnel connection dropped and remote sessions were revoked. You can restart it from the tray menu."),
+                                ToolTipIcon.Warning);
+                        }, null);
+                    };
                     _remoteToggleItem.Text = UiText.Pick("Ver enlace remoto / PIN…", "View remote link / PIN…");
                     _menu.SetRemoteActive(true);
                     _remoteStopItem.Visible = true;
@@ -1545,26 +1561,41 @@ internal sealed class RemoteTunnelHost : IDisposable
 {
     private static readonly Regex TunnelUrlRegex = new(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly string[] CloudflareAuthoritativeNs = { "kevin.ns.cloudflare.com", "marjory.ns.cloudflare.com" };
+    private static readonly string[] DohEndpoints =
+    {
+        "https://cloudflare-dns.com/dns-query?name={0}&type=A",
+        "https://dns.google/resolve?name={0}&type=A"
+    };
     private readonly Process _process;
     private readonly CancellationTokenSource _monitorCts = new();
     private volatile bool _externalVerified;
+    private volatile bool _stopping;
     private long _verifiedExternalMs;
+
+    public event Action? UnexpectedDisconnect;
 
     public string Url { get; }
     public string Host { get; }
     public string Pin { get; }
+    public string Protocol { get; }
     public bool ExternalVerified => _externalVerified;
     public long VerifiedExternalMs => Interlocked.Read(ref _verifiedExternalMs);
     public bool IsRunning => !_process.HasExited;
 
-    private RemoteTunnelHost(Process process, string url, string host, string pin, bool externalVerified, long verifiedExternalMs)
+    private RemoteTunnelHost(Process process, string url, string host, string pin, string protocol, bool externalVerified, long verifiedExternalMs)
     {
         _process = process;
         Url = url;
         Host = host;
         Pin = pin;
+        Protocol = protocol;
         _externalVerified = externalVerified;
         Interlocked.Exchange(ref _verifiedExternalMs, verifiedExternalMs);
+        _process.Exited += (_, _) =>
+        {
+            if (!_stopping)
+                UnexpectedDisconnect?.Invoke();
+        };
     }
 
     public void StartBackgroundVerification(Action<RemoteTunnelHost> onVerified, string? logPath = null)
@@ -1574,9 +1605,10 @@ internal sealed class RemoteTunnelHost : IDisposable
         var ct = _monitorCts.Token;
         Task.Run(() =>
         {
-            if (!WaitForAuthoritativeDns(Host, TimeSpan.FromMinutes(4), ct) || ct.IsCancellationRequested || !IsRunning)
+            WaitForPublicDns(Host, TimeSpan.FromMinutes(3), ct);
+            if (ct.IsCancellationRequested || !IsRunning)
                 return;
-            var (verified, elapsedMs) = ProbeExternalLogin(Url, TimeSpan.FromSeconds(20), ct);
+            var (verified, elapsedMs) = ProbeExternalLogin(Url, TimeSpan.FromSeconds(45), ct);
             if (!verified || ct.IsCancellationRequested || !IsRunning)
                 return;
             Interlocked.Exchange(ref _verifiedExternalMs, elapsedMs);
@@ -1660,6 +1692,32 @@ internal sealed class RemoteTunnelHost : IDisposable
             catch { }
         }
 
+        Exception? lastFailure = null;
+        foreach (var protocol in new[] { "http2", "quic" })
+        {
+            try
+            {
+                return StartWithProtocol(cloudflaredPath, port, localUrl, adminToken, protocol, Log);
+            }
+            catch (Exception ex)
+            {
+                lastFailure = ex;
+                Log($"Protocol {protocol} attempt failed: {ex.Message}");
+                if (ex.Message.Contains("429", StringComparison.OrdinalIgnoreCase))
+                    throw;
+            }
+        }
+        throw lastFailure ?? new InvalidOperationException("No se pudo establecer el túnel HTTPS de Cloudflare.");
+    }
+
+    private static RemoteTunnelHost StartWithProtocol(
+        string cloudflaredPath,
+        int port,
+        string localUrl,
+        string adminToken,
+        string protocol,
+        Action<string> log)
+    {
         var start = new ProcessStartInfo(cloudflaredPath)
         {
             UseShellExecute = false,
@@ -1668,7 +1726,7 @@ internal sealed class RemoteTunnelHost : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        foreach (var arg in new[] { "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", $"http://127.0.0.1:{port}" })
+        foreach (var arg in new[] { "tunnel", "--no-autoupdate", "--protocol", protocol, "--url", $"http://127.0.0.1:{port}" })
             start.ArgumentList.Add(arg);
 
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };
@@ -1700,86 +1758,114 @@ internal sealed class RemoteTunnelHost : IDisposable
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        var first = Task.WhenAny(urlFound.Task, exited.Task, Task.Delay(TimeSpan.FromSeconds(30))).GetAwaiter().GetResult();
+        var first = Task.WhenAny(urlFound.Task, exited.Task, Task.Delay(TimeSpan.FromSeconds(25))).GetAwaiter().GetResult();
         if (first != urlFound.Task)
         {
             try { if (!process.HasExited) process.Kill(true); } catch { }
             process.Dispose();
-            Log("Start failed: " + lastError);
+            log($"Start failed ({protocol}): {lastError}");
             if (lastError.Contains("429", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Cloudflare limitó temporalmente la creación de túneles rápidos (HTTP 429). Espera 1-2 minutos e inténtalo de nuevo.");
             throw new TimeoutException(string.IsNullOrWhiteSpace(lastError)
-                ? "Cloudflare Quick Tunnel no devolvió un enlace HTTPS en 30 segundos. Verifica tu conexión a Internet."
-                : "Cloudflare Quick Tunnel no pudo iniciar: " + lastError);
+                ? $"Cloudflare Quick Tunnel ({protocol}) no devolvió un enlace HTTPS en 25 segundos. Verifica tu conexión a Internet."
+                : $"Cloudflare Quick Tunnel ({protocol}) no pudo iniciar: {lastError}");
         }
 
         var remoteUrl = urlFound.Task.Result;
         var host = new Uri(remoteUrl).Host;
         var pin = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
         ConfigureServer(localUrl, adminToken, enabled: true, host: host, pin: pin);
-        Log("Tunnel URL assigned: " + remoteUrl);
+        log($"Tunnel URL assigned ({protocol}): {remoteUrl}");
 
-        Task.WhenAny(registered.Task, exited.Task, Task.Delay(TimeSpan.FromSeconds(15))).GetAwaiter().GetResult();
+        var regCompleted = Task.WhenAny(registered.Task, exited.Task, Task.Delay(TimeSpan.FromSeconds(18))).GetAwaiter().GetResult();
         if (process.HasExited)
         {
             ConfigureServer(localUrl, adminToken, enabled: false, host: null, pin: null);
             process.Dispose();
-            throw new InvalidOperationException("cloudflared terminó inesperadamente durante la conexión: " + lastError);
+            throw new InvalidOperationException($"cloudflared ({protocol}) terminó inesperadamente durante la conexión: {lastError}");
+        }
+        if (regCompleted != registered.Task)
+        {
+            try { if (!process.HasExited) process.Kill(true); } catch { }
+            ConfigureServer(localUrl, adminToken, enabled: false, host: null, pin: null);
+            process.Dispose();
+            throw new TimeoutException($"cloudflared ({protocol}) no registró una conexión estable con el borde de Cloudflare.");
         }
 
-        // Poll Cloudflare authoritative NS directly (RD=0) so Windows/ISP DNS never caches NXDOMAIN prematurely.
-        var dnsReady = WaitForAuthoritativeDns(host, TimeSpan.FromSeconds(25), CancellationToken.None);
-        Log($"Initial authoritative DNS ready={dnsReady} for {host}");
+        // Check public DNS via DoH (HTTPS/443, immune to UDP/53 blocks and Windows negative cache) before probing.
+        var dnsReady = WaitForPublicDns(host, TimeSpan.FromSeconds(20), CancellationToken.None);
+        log($"Initial public DNS (DoH/NS) ready={dnsReady} for {host}");
 
-        var (verified, elapsedMs) = dnsReady
-            ? ProbeExternalLogin(remoteUrl, TimeSpan.FromSeconds(15), CancellationToken.None)
-            : (false, 0L);
-        Log($"Initial external HTTPS probe verified={verified} ({elapsedMs} ms)");
-        return new RemoteTunnelHost(process, remoteUrl, host, pin, verified, elapsedMs);
+        // Always probe external HTTPS login endpoint directly with retries.
+        var (verified, elapsedMs) = ProbeExternalLogin(remoteUrl, TimeSpan.FromSeconds(dnsReady ? 18 : 10), CancellationToken.None);
+        log($"Initial external HTTPS probe verified={verified} ({elapsedMs} ms, protocol={protocol})");
+        return new RemoteTunnelHost(process, remoteUrl, host, pin, protocol, verified, elapsedMs);
     }
 
-    private static bool WaitForAuthoritativeDns(string host, TimeSpan maxWait, CancellationToken ct)
+    private static bool WaitForPublicDns(string host, TimeSpan maxWait, CancellationToken ct)
     {
-        var nsIps = new List<IPAddress>();
-        foreach (var ns in CloudflareAuthoritativeNs)
-        {
-            try
-            {
-                var ip = Dns.GetHostAddresses(ns).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
-                if (ip is not null)
-                    nsIps.Add(ip);
-            }
-            catch { }
-        }
-        if (nsIps.Count == 0)
-            return false;
-
-        var query = BuildDnsAQuery(host);
         var deadline = DateTime.UtcNow + maxWait;
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/dns-json");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("AutoPack-Portable/1.2");
+
         while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested)
         {
-            foreach (var nsIp in nsIps)
+            foreach (var template in DohEndpoints)
             {
                 if (ct.IsCancellationRequested)
                     return false;
                 try
                 {
-                    using var udp = new UdpClient();
-                    udp.Client.ReceiveTimeout = 2000;
-                    udp.Send(query, query.Length, new IPEndPoint(nsIp, 53));
-                    IPEndPoint? remote = null;
-                    var resp = udp.Receive(ref remote);
-                    if (resp.Length >= 12)
+                    var url = string.Format(template, Uri.EscapeDataString(host));
+                    using var resp = http.GetAsync(url, ct).GetAwaiter().GetResult();
+                    if (resp.IsSuccessStatusCode)
                     {
-                        var rcode = resp[3] & 0x0F;
-                        var ancount = (resp[6] << 8) | resp[7];
-                        if (rcode == 0 && ancount > 0)
+                        var body = resp.Content.ReadAsStringAsync(ct).GetAwaiter().GetResult();
+                        using var doc = JsonDocument.Parse(body);
+                        var status = doc.RootElement.TryGetProperty("Status", out var st) ? st.GetInt32() : -1;
+                        if (status == 0 && doc.RootElement.TryGetProperty("Answer", out var ans) &&
+                            ans.ValueKind == JsonValueKind.Array && ans.GetArrayLength() > 0)
+                        {
                             return true;
+                        }
                     }
                 }
                 catch { }
             }
-            try { Task.Delay(2500, ct).GetAwaiter().GetResult(); } catch { return false; }
+
+            if (ProbeAuthoritativeUdpOnce(host))
+                return true;
+
+            try { Task.Delay(2000, ct).GetAwaiter().GetResult(); } catch { return false; }
+        }
+        return false;
+    }
+
+    private static bool ProbeAuthoritativeUdpOnce(string host)
+    {
+        var query = BuildDnsAQuery(host);
+        foreach (var ns in CloudflareAuthoritativeNs)
+        {
+            try
+            {
+                var ip = Dns.GetHostAddresses(ns).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+                if (ip is null)
+                    continue;
+                using var udp = new UdpClient();
+                udp.Client.ReceiveTimeout = 1500;
+                udp.Send(query, query.Length, new IPEndPoint(ip, 53));
+                IPEndPoint? remote = null;
+                var resp = udp.Receive(ref remote);
+                if (resp.Length >= 12)
+                {
+                    var rcode = resp[3] & 0x0F;
+                    var ancount = (resp[6] << 8) | resp[7];
+                    if (rcode == 0 && ancount > 0)
+                        return true;
+                }
+            }
+            catch { }
         }
         return false;
     }
@@ -1821,6 +1907,7 @@ internal sealed class RemoteTunnelHost : IDisposable
 
     public void Stop(string? localUrl, string? adminToken)
     {
+        _stopping = true;
         try { _monitorCts.Cancel(); } catch { }
         if (!string.IsNullOrWhiteSpace(localUrl) && !string.IsNullOrWhiteSpace(adminToken))
         {

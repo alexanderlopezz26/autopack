@@ -2,6 +2,21 @@
 
 All notable changes to **AutoPack** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/autopack/releases).
 
+## v1.2.0 — 2026-12-27
+
+### Added
+- **Digital Twin Fidelity Suite (`autopack/twin_fidelity.py`, `tests/test_twin_fidelity.py`)**: deterministic kinematic model and 8-dimension control-fidelity auditor checking logical state, actuator/sensor bindings, thermal/grip interlocks, dwell timings, safe stops, and 3-step recovery; fixed `hmi/digital-twin-3d.js` live-state mapping so every 3D motion tracks all 16 controller states and terminal states 1:1.
+- **13-Scenario Virtual Commissioning Library (`autopack/commissioning.py`, `GET /api/commissioning/scenarios`, `POST /api/commissioning/run`)**: reproducible scenarios covering normal startup, controlled stop, missing product, missing label, misplaced label, jam, sensor fault, timeout, actuator fault, communication error, recovery, restart, and maintenance intervention with deterministic SHA-256 comparison digests.
+- **ISA-TR88.00.02 / PackML Mapping & Transition Diagnostics (`autopack/packml.py`, `GET /api/state-model`)**: non-destructive mapping of all 16 operational states and terminal states to PackML modes/states/tags, tracking allowed transitions, rejected commands with reasons, time in state, deadlines, and alarms.
+- **Controller I/O Interface & Physical Safety Gate (`autopack/io_interface.py`, `GET /api/io/contract`, `POST /api/io/physical-check`)**: documented ESP32/PLC/OPC UA/MQTT signal table, external PLC test harness, extended OPC UA mirror nodes (`PackMLState`, `ExecutionSource`, `SensorsJSON`, `ActuatorsJSON`), and multi-factor physical-control safety boundary keeping simulated mode as default and machine safety strictly outside the web app.
+- **AutoPack ↔ VisionLineEdge 8-Step Contract (`autopack/visionline_bridge.py`, `GET /api/visionline/contract`, `POST /api/visionline/cycle`)**: closed-loop inspection cycle running autonomously in simulation with synthetic OpenCV PNG evidence and optional non-blocking HTTP integration (`AUTOPACK_VISIONLINE_URL`).
+- **Real Simulator OEE & Maintenance Module (`autopack/production_oee.py`, `autopack/maintenance.py`, `/api/oee`, `/api/oee/context`, `/api/maintenance/*`)**: honest Availability/Performance/Quality/OEE from actual simulator cycles with period/batch/shift filters (showing `Sin datos` when empty instead of synthetic 100%), component diagnostics, Pareto stop causes, recurring alarms, recovery playbooks, intervention logging, PackML `MAINTENANCE` mode, and observed MTBF/MTTR with a strict data-sufficiency gate (no fabricated RUL).
+- **HMI Virtual Commissioning Panels (`hmi/commissioning.js`, `hmi/index.html`, `hmi/styles.css`, `hmi/themes.css`, `hmi/i18n.js`)**: bilingual ES/EN subviews for Commissioning, PackML & I/O Contract, VisionLineEdge 8-step evidence, filtered OEE, Maintenance, and Remote Activity log with container-responsive tables verified across 5 viewports in dark and light modes.
+- **Documentation**: added [docs/virtual-commissioning.md](docs/virtual-commissioning.md) and updated `ARCHITECTURE.md`, `docs/portable-windows.md`, `README.md`, and `README.en.md`.
+
+### Fixed
+- **Cloudflare Quick Tunnel reliability & remote security (`launcher/Program.cs`, `servidor_hmi.py`)**: replaced raw UDP/53 NS-only DNS checks with DNS-over-HTTPS (DoH) readiness probes plus direct HTTPS login verification, added `http2 -> quic` protocol fallback and unexpected-disconnect process watchdog, cleared active sessions on reconfigure/disable, switched remote session cookie to `SameSite=Lax` while preserving strict HTTPS `Origin` CSRF checks, enforced read-only remote monitoring (`HTTP 403` on sensitive machine control/calibration/config endpoints), fixed a lock re-entrancy deadlock on failed remote logins, and added persistent remote activity auditing (`logs/remote_audit.jsonl`, `GET /api/remote/activity`).
+
 ## v1.1.1 — 2026-12-26
 
 ### Security

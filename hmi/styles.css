@@ -698,6 +698,68 @@ footer { padding: 18px 0 0; font-size: 11px; }
 
 /* Diagnostic replay remains in the same task flow, immediately below the station. */
 #diagnostics-replay { width: 100%; margin-top: 2px; scroll-margin-top: 132px; }
+
+/* Virtual Commissioning, PackML, VisionLineEdge, OEE & Maintenance panels (semantic tokens + container-responsive tables). */
+.vc-panel { width: 100%; justify-items: stretch; }
+.vc-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; width: 100%; }
+.vc-controls > div { display: grid; gap: 4px; min-width: 150px; flex: 1 1 170px; }
+.vc-controls label { font-size: 11px; font-weight: 600; color: var(--suave); }
+.vc-controls input, .vc-controls select { min-height: 40px; padding: 7px 10px; border-radius: 7px; border: 1px solid var(--borde); background: var(--fondo); color: var(--texto); width: 100%; }
+.vc-inline-form { padding-top: 10px; border-top: 1px solid var(--borde); }
+.vc-kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr)); gap: 10px; margin: 0; width: 100%; }
+.vc-kv-grid > div { padding: 11px 13px; border: 1px solid var(--borde); border-radius: 9px; background: var(--fondo); display: grid; gap: 4px; min-width: 0; }
+.vc-kv-grid dt { font-size: 11px; color: var(--suave); }
+.vc-kv-grid dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--texto); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.vc-table-wrap { overflow: auto; max-inline-size: 100%; max-block-size: min(460px, 70vh); border: 1px solid var(--borde); border-radius: 10px; container-type: inline-size; width: 100%; }
+.vc-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.vc-table thead { position: sticky; inset-block-start: 0; z-index: 2; }
+.vc-table th, .vc-table td { padding: 9px 11px; text-align: left; border-bottom: 1px solid var(--borde); vertical-align: middle; }
+.vc-table thead th { background: var(--panel); color: var(--suave); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.vc-table tbody th { font-weight: 600; color: var(--texto); background: var(--fondo); }
+.vc-table tbody td { color: var(--texto); background: var(--fondo); }
+.vc-mono { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+.vc-badge { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .03em; border: 1px solid var(--borde); }
+.vc-badge[data-state="ok"] { color: var(--verde); border-color: var(--verde); }
+.vc-badge[data-state="warn"] { color: var(--ambar); border-color: var(--ambar); }
+.vc-badge[data-state="fail"] { color: var(--rojo); border-color: var(--rojo); }
+.vc-vl-result { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 16px; width: 100%; align-items: start; }
+.vc-vl-evidence { border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; background: var(--fondo); }
+.vc-vl-evidence img { display: block; width: 100%; height: auto; }
+.vc-vl-details { display: grid; gap: 10px; min-width: 0; }
+.vc-step-list, .vc-simple-list, .vc-audit-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 12px; color: var(--suave); line-height: 1.5; }
+.vc-runbooks { display: grid; gap: 8px; width: 100%; }
+.vc-runbook { border: 1px solid var(--borde); border-radius: 8px; padding: 9px 12px; background: var(--fondo); }
+.vc-runbook summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--texto); }
+.vc-runbook ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 12px; color: var(--suave); }
+
+@container (width < 600px) {
+  .vc-table, .vc-table thead, .vc-table tbody, .vc-table tr, .vc-table th, .vc-table td { display: block; }
+  .vc-table thead { display: none; }
+  .vc-table tr { margin-block-end: 10px; border-bottom: 2px solid var(--borde); }
+  .vc-table tbody th { background: var(--panel); border-bottom: 1px solid var(--borde); }
+  .vc-table tbody td { display: flex; justify-content: space-between; gap: 10px; }
+  .vc-table tbody td::before { color: var(--suave); font-weight: 600; }
+  .vc-table-comm td:nth-child(2)::before { content: "Categoría"; }
+  .vc-table-comm td:nth-child(3)::before { content: "Origen"; }
+  .vc-table-comm td:nth-child(4)::before { content: "Resultado"; }
+  .vc-table-comm td:nth-child(5)::before { content: "Duración"; }
+  .vc-table-comm td:nth-child(6)::before { content: "Fidelidad"; }
+  .vc-table-comm td:nth-child(7)::before { content: "Huella"; }
+  .vc-table-comm td:nth-child(8)::before { content: "Estado"; }
+  .vc-table-io td:nth-child(2)::before { content: "Tipo"; }
+  .vc-table-io td:nth-child(3)::before { content: "ESP32 GPIO"; }
+  .vc-table-io td:nth-child(4)::before { content: "Tag PLC"; }
+  .vc-table-io td:nth-child(5)::before { content: "OPC UA"; }
+  .vc-table-io td:nth-child(6)::before { content: "Estado seguro"; }
+  .vc-table-maint td:nth-child(2)::before { content: "Grupo"; }
+  .vc-table-maint td:nth-child(3)::before { content: "Fallos"; }
+  .vc-table-maint td:nth-child(4)::before { content: "Intervenciones"; }
+  .vc-table-maint td:nth-child(5)::before { content: "Tiempo muerto"; }
+  .vc-table-maint td:nth-child(6)::before { content: "Estado"; }
+}
+@media (max-width: 760px) {
+  .vc-vl-result { grid-template-columns: minmax(0, 1fr); }
+}
 #diagnostics-replay header { align-items: flex-start; }
 #diagnostics-replay header .diagnostics-note { max-width: 82ch; line-height: 1.55; }
 #diagnostics-replay-controls[hidden] { display: none !important; }

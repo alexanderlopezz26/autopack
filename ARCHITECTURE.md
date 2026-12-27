@@ -54,14 +54,27 @@ The standalone mirror samples the HMI runtime over `/api/runtime` every 200 ms. 
 | Node | Type | Meaning |
 | --- | --- | --- |
 | MachineState | String | Current HMI runtime stage |
+| PackMLState | String | Mapped ISA-TR88.00.02 / PackML state |
+| ExecutionSource | String | Execution origin (`simulated` by default) |
 | EntrySensor | Boolean | IR1 detection |
 | GripADC | UInt16 | SP reading, 0–4095 simulated ADC counts |
 | CompletedBoxes | UInt64 | Cumulative HMI CSV inventory count |
 | CycleId | String | HMI cycle UUID as compact hex |
 | ActiveFault | String | HMI fault or emergency reason |
+| SensorsJSON | String | Live sensor readings JSON |
+| ActuatorsJSON | String | Live actuator states JSON |
 | UpdatedAt | String | UTC timestamp of most recent runtime tick |
 | Fresh | Boolean | Source age and reachability |
 | Snapshot | String | Coherent JSON view of the previous fields |
+
+## Virtual commissioning, PackML, VisionLineEdge, OEE & maintenance
+
+- `autopack/packml.py` maps all 16 native operational stages and terminal states to ISA-TR88.00.02 / PackML operating modes (`AUTOMATIC`, `MANUAL`, `SEMI_AUTOMATIC`, `MAINTENANCE`), states, and transition diagnostics (`GET /api/state-model`).
+- `autopack/twin_fidelity.py` verifies logical state, actuator/sensor bindings, thermal/grip interlocks, dwell timings, safe stops, and 3-step recovery against the control model, matching `hmi/digital-twin-3d.js` 1:1.
+- `autopack/commissioning.py` runs 13 standardized reproducible commissioning scenarios (`GET /api/commissioning/scenarios`, `POST /api/commissioning/run`) with SHA-256 deterministic digests.
+- `autopack/io_interface.py` documents the full I/O table across ESP32, PLC tags, OPC UA, and MQTT (`GET /api/io/contract`) and enforces an independent multi-factor safety gate (`POST /api/io/physical-check`) keeping simulated mode as default and machine safety outside the web application.
+- `autopack/visionline_bridge.py` implements the closed-loop 8-step AutoPack ↔ VisionLineEdge inspection contract (`GET /api/visionline/contract`, `POST /api/visionline/cycle`), running autonomously in simulation with optional non-blocking HTTP integration.
+- `autopack/production_oee.py` and `autopack/maintenance.py` persist real simulator production runs and maintenance records in SQLite (`GET /api/oee`, `POST /api/oee/context`, `GET /api/maintenance/overview`, `POST /api/maintenance/interventions`, `POST /api/maintenance/mode`) without fabricating demo OEE values or RUL estimates. See [docs/virtual-commissioning.md](docs/virtual-commissioning.md).
 
 ## MQTT
 

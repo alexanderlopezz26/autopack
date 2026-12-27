@@ -12,7 +12,16 @@ from autopack.registro import Registro
 from autopack.vision import VisionSimulada, CamaraIA, CATEGORIAS
 from autopack.quality import Inspection
 from autopack.inventario import Inventario
+from autopack.packml import StateDiagnosticsTracker, build_packml_diagnostics
 from autopack.paths import APP_ROOT, get_data_root
+from autopack.production_oee import (
+    ProductionOEE,
+    current_shift,
+    default_batch_id,
+    ideal_cycle_seconds,
+    validate_batch_id,
+    validate_shift,
+)
 from autopack.settings import resolve_vision_model_dir
 from autopack.simulacion import SimulacionCSV, leer_cajas, leer_configuracion
 
@@ -50,6 +59,13 @@ class SistemaHMI:
         self.color_ciclo = None
         self.inventario = Inventario(self.carpeta / "inventario.csv")
         self.totales = self.inventario.resumen()
+        self.oee_store = ProductionOEE(self.carpeta)
+        self.state_tracker = StateDiagnosticsTracker()
+        self.maintenance_mode = False
+        self.batch_id = default_batch_id()
+        self.shift = current_shift()
+        self._cycle_recorded = False
+        self._cycle_started_at = None
         self.reloj = reloj
         self.registro = None
         self.control = None
@@ -62,8 +78,54 @@ class SistemaHMI:
         self.last_update = datetime.now(UTC)
         self.reiniciar()
 
+    def set_production_context(self, *, batch_id=None, shift=None):
+        if batch_id is not None:
+            self.batch_id = validate_batch_id(batch_id)
+        if shift is not None:
+            self.shift = validate_shift(shift)
+        return {"batch_id": self.batch_id, "shift": self.shift}
+
+    def set_maintenance_mode(self, active: bool):
+        if active and self.activo:
+            raise ValueError("Detén el ciclo antes de activar el modo mantenimiento")
+        self.maintenance_mode = bool(active)
+        self.version += 1
+
+    def _record_cycle_telemetry(self, outcome, *, fault_code=None, fault_component=None, stop_reason=None):
+        if self._cycle_recorded or not getattr(self, "id_ciclo", None):
+            return
+        self._cycle_recorded = True
+        recipe = self.simulacion.parametros if self.simulacion else None
+        vueltas_obj = self.control.objetivo_vueltas if self.control else self.default_vueltas
+        cycle_s = float(self.control.tiempo) if self.control else 0.0
+        try:
+            self.oee_store.record_cycle(
+                cycle_id=self.id_ciclo,
+                outcome=outcome,
+                cycle_seconds=cycle_s,
+                ideal_seconds=ideal_cycle_seconds(recipe, vueltas=vueltas_obj),
+                batch_id=self.batch_id,
+                shift=self.shift,
+                mode="csv" if self.simulacion else "manual",
+                source="webcam" if self.usar_ia else "simulated",
+                label=self.etiqueta,
+                category=self.control.categoria if self.control else "pendiente",
+                fault_code=fault_code,
+                fault_component=fault_component,
+                stop_reason=stop_reason,
+                started_at=self._cycle_started_at,
+            )
+        except OSError:
+            pass
+
     def reiniciar(self):
         if self.activo:
+            self.state_tracker.record_rejection(
+                self.control.estado if self.control else "APAGADO",
+                "reset",
+                "Detén el sistema antes de restablecer",
+                requested_target="APAGADO",
+            )
             raise ValueError("Detén el sistema antes de restablecer")
         if self.registro:
             self.registro.cerrar()
@@ -75,6 +137,8 @@ class SistemaHMI:
         self.cajas_pendientes = None
         self.color_ciclo = None
         self.esperando_retiro = False
+        self._cycle_recorded = False
+        self._cycle_started_at = None
         self.valores = dict.fromkeys(self.IRS, False)
         self.presion = 0
         self.etiqueta = "rojo"
@@ -85,6 +149,7 @@ class SistemaHMI:
         for actuador in self.actuadores.values():
             actuador.detener()
         self.aplicar_lecturas()
+        self.state_tracker.observe("APAGADO", self.reloj(), reason="reset")
 
     def aplicar_configuracion_manual(self, vueltas, umbral_presion):
         self.default_vueltas = int(vueltas)
@@ -99,7 +164,19 @@ class SistemaHMI:
         self.sensores["SP"].actualizar(self.presion)
 
     def iniciar(self, cliente, ruta_csv=None, usar_ia=None, ruta_registro=None, *, ruta_cajas=None, parametros_override=None):
+        if self.maintenance_mode:
+            msg = "La celda está en modo MAINTENANCE; desactívalo antes de iniciar un ciclo"
+            self.state_tracker.record_rejection(
+                self.control.estado if self.control else "APAGADO", "start", msg, requested_target="ESPERA"
+            )
+            raise ValueError(msg)
         if self.activo or self.emergencia or self.control is not None:
+            self.state_tracker.record_rejection(
+                self.control.estado if self.control else "EMERGENCIA",
+                "start",
+                "Restablece el sistema antes de iniciar otro ciclo",
+                requested_target="ESPERA",
+            )
             raise ValueError("Restablece el sistema antes de iniciar otro ciclo")
         if not isinstance(cliente, str) or not 1 <= len(cliente) <= 100:
             raise ValueError("Identificador de pantalla inválido")
@@ -120,6 +197,8 @@ class SistemaHMI:
             self.camara.reset_history()
         self.color_ciclo = None
         self.esperando_retiro = False
+        self._cycle_recorded = False
+        self._cycle_started_at = datetime.now(UTC).isoformat()
         self.id_ciclo = uuid4().hex
         self.propietario = cliente
         self.inicio = self.ultimo_contacto = self.reloj()
@@ -207,6 +286,8 @@ class SistemaHMI:
         self.control.inicio_etapa = tiempo
         self.control.tiempo = tiempo
         self.id_ciclo = uuid4().hex
+        self._cycle_recorded = False
+        self._cycle_started_at = datetime.now(UTC).isoformat()
         self.valores = dict.fromkeys(self.IRS, False)
         self.presion = 0
         if self.simulacion:
@@ -276,6 +357,7 @@ class SistemaHMI:
             self.parar("No se pudo guardar la traza del ciclo")
             return
         if self.control.estado == "FINALIZADO":
+            self._record_cycle_telemetry("FINALIZADO")
             try:
                 self.inventario.guardar(self.id_ciclo, self.etiqueta, self.control.categoria,
                                         "webcam" if self.usar_ia else "simulada")
@@ -299,9 +381,27 @@ class SistemaHMI:
                 self.activo = True
             elif self.cajas_pendientes is not None:
                 self.motivo = "Lote CSV terminado. Pulsa Restablecer para iniciar otro lote."
+        elif self.control.estado in ("RECHAZADO", "REVISION"):
+            reason = self.control.inspection.reason if self.control.inspection else self.control.estado.lower()
+            self._record_cycle_telemetry(
+                self.control.estado,
+                fault_code=reason,
+                fault_component="vision",
+                stop_reason=reason,
+            )
+            self.activo = False
+            self.motivo = reason
         elif self.control.estado == "FALLO":
+            fault = self.control.fault or {}
+            self._record_cycle_telemetry(
+                "FALLO",
+                fault_code=fault.get("code", "controller_error"),
+                fault_component=fault.get("component", "controller"),
+                stop_reason=fault.get("condition") or (self.registro.eventos[-1]["mensaje"] if self.registro.eventos else "FALLO"),
+            )
             self.activo = False
             self.motivo = self.registro.eventos[-1]["mensaje"]
+        self.state_tracker.observe(self.control.estado, ahora, reason="runtime_tick")
 
     def parar(self, motivo="Paro de emergencia solicitado desde HMI"):
         if self.emergencia:
@@ -316,11 +416,18 @@ class SistemaHMI:
             actuador.detener()
         if self.control and self.control.estado not in self.control.TERMINAL_STATES:
             self.control.tiempo = round(self.reloj()-self.inicio, 4)
-            self.control.fallar(motivo)
+            self.control.fallar(motivo, code="emergency_stop", component="controller")
+            self._record_cycle_telemetry(
+                "EMERGENCIA",
+                fault_code="emergency_stop",
+                fault_component="controller",
+                stop_reason=motivo,
+            )
             try:
                 self.registro.guardar(self.control, self.control.ultima_muestra)
             except OSError:
                 self.motivo += "; el registro de paro no se pudo escribir"
+        self.state_tracker.observe("EMERGENCIA", self.reloj(), reason=motivo)
 
     def estado(self):
         etapa = self.control.estado if self.control else "APAGADO"
@@ -328,10 +435,32 @@ class SistemaHMI:
             etapa = "ESPERA_RETIRO" if self.esperando_retiro else "ESPERA_VISION"
         if self.emergencia:
             etapa = "EMERGENCIA"
+        time_in_state = (
+            max(0.0, self.control.tiempo - self.control.inicio_etapa)
+            if self.control
+            else 0.0
+        )
+        packml = build_packml_diagnostics(
+            stage=etapa,
+            runtime_mode="csv" if self.simulacion else "manual",
+            activo=self.activo,
+            emergencia=self.emergencia,
+            time_in_state_s=time_in_state,
+            cycle_seconds=self.control.tiempo if self.control else 0.0,
+            vueltas=self.control.vueltas if self.control else 0,
+            objetivo_vueltas=self.control.objetivo_vueltas if self.control else self.default_vueltas,
+            fault=self.control.fault if self.control else None,
+            motivo=self.motivo,
+            maintenance_active=self.maintenance_mode,
+            tracker=self.state_tracker,
+        )
         return {
             "ia": self.usar_ia, "camara": self.camara.estado() if self.camara else None,
             "inventario": self.totales,
             "etapa": etapa, "activo": self.activo, "emergencia": self.emergencia,
+            "maintenance_mode": self.maintenance_mode,
+            "batch_id": self.batch_id, "shift": self.shift,
+            "packml": packml,
             "version": self.version, "propietario": self.propietario,
             "tiempo": round(self.control.tiempo, 1) if self.control else 0,
             "vueltas": self.control.vueltas if self.control else 0,
