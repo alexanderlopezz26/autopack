@@ -77,9 +77,11 @@ PostgreSQL is strictly optional and external. AutoPack never installs, stops, up
 
 Local loopback mode (`127.0.0.1`) is always the default and remote access **never** starts automatically. To monitor from a phone while the PC runs AutoPack, open the tray menu and select **Remote access (phone)…**:
 
-- Uses **Cloudflare Quick Tunnel** (free, no Cloudflare account, domain, or payment method required). If `cloudflared.exe` is not yet present, the launcher asks permission to download Cloudflare's official Authenticode-signed binary to `%LOCALAPPDATA%\AutoPack\tools\cloudflared.exe`.
+- Uses **Cloudflare Quick Tunnel** (free, no Cloudflare account, domain, or payment method required) with `--protocol http2` and automatic fallback to `--protocol quic`. If `cloudflared.exe` is not yet present, the launcher asks permission to download Cloudflare's official Authenticode-signed binary to `%LOCALAPPDATA%\AutoPack\tools\cloudflared.exe`.
+- Verifies public DNS propagation via **DNS-over-HTTPS (DoH)** (`cloudflare-dns.com` / `dns.google` over HTTPS/443, avoiding UDP/53 blocks and negative Windows DNS caching) followed by a live HTTPS probe against `/remote-login`.
+- Monitors the `cloudflared` child process for unexpected disconnects: if the tunnel drops, the launcher immediately notifies the local server to revoke all remote sessions and updates the tray status.
 - Generates a temporary `https://<subdomain>.trycloudflare.com` URL and a random **6-digit PIN** valid only for that session.
-- The server enforces exact tunnel `Host` matching, PIN login at `/remote-login` (`HttpOnly; SameSite=Lax; Secure` HMAC-signed cookie with rate limiting), HTTPS `Origin` checks on `POST` (CSRF protection), and blocks `/api/shutdown` and `/api/remote/configure` from remote clients.
+- The server enforces exact tunnel `Host` matching, PIN login at `/remote-login` (`HttpOnly; SameSite=Lax; Secure` revocable server-side session token with 5/5-min rate limiting), HTTPS `Origin` checks on `POST` (CSRF protection), **read-only remote monitoring** (blocking live machine control `/api/iniciar`, `/api/simular`, `/api/entradas`, `/api/parar`, `/api/restablecer`, `/api/vision`, calibration, simulation/vision settings, maintenance mode, PostgreSQL management, and `/api/shutdown` with `HTTP 403`), and records all remote activity in `%LOCALAPPDATA%\AutoPack\data\logs\remote_audit.jsonl` (viewable locally via `GET /api/remote/activity`).
 - Selecting **Stop remote access** or **Stop AutoPack and exit** terminates `cloudflared.exe` and immediately invalidates all remote sessions.
 
 Never expose local PostgreSQL ports to the Internet.

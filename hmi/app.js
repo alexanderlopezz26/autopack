@@ -269,22 +269,29 @@ function mostrar(datos) {
   if (datos.oee) {
     const oeeEl = $("#oee-global");
     const detEl = $("#oee-detalle");
-    if (oeeEl) oeeEl.textContent = `${Number(datos.oee.overall_pct ?? 0).toFixed(1)}%`;
-    if (detEl) detEl.textContent = `D ${datos.oee.availability_pct}% / R ${datos.oee.performance_pct}% / C ${datos.oee.quality_pct}%`;
+    if (datos.oee.has_data && datos.oee.overall_pct !== null && datos.oee.overall_pct !== undefined) {
+      if (oeeEl) oeeEl.textContent = `${Number(datos.oee.overall_pct).toFixed(1)}%`;
+      if (detEl) detEl.textContent = `D ${datos.oee.availability_pct}% / R ${datos.oee.performance_pct}% / C ${datos.oee.quality_pct}%`;
+    } else {
+      if (oeeEl) oeeEl.textContent = "Sin datos";
+      if (detEl) detEl.textContent = "Sin ciclos simulados";
+    }
   }
   document.dispatchEvent(new CustomEvent("autopack:statechange", {detail: datos}));
   mostrarContexto(datos);
   const ajeno = datos.propietario && datos.propietario !== cliente;
-  $("#conexion").textContent = ajeno ? "Otra pestaña controla" : "Controlador conectado";
+  const soloLecturaRemota = Boolean(datos.remote_read_only);
+  const enMantenimiento = Boolean(datos.maintenance_mode);
+  $("#conexion").textContent = soloLecturaRemota ? "Remoto (solo monitoreo)" : ajeno ? "Otra pestaña controla" : "Controlador conectado";
   $("#led-conexion").className = "led verde";
-  $("#inicio").disabled = cambiando || datos.etapa !== "APAGADO";
-  $("#simular").disabled = cambiando || datos.etapa !== "APAGADO";
-  $("#reset").disabled = cambiando || datos.activo;
-  $("#paro").disabled = datos.emergencia;
-  document.querySelectorAll("#vista-proceso [data-ir], #vista-proceso input, #vista-proceso select, #vista-proceso [data-presion]").forEach(elemento => elemento.disabled = !puedeEditar());
-  $("#etiqueta").disabled = !puedeEditar() || datos.activo || datos.ia;
+  $("#inicio").disabled = cambiando || soloLecturaRemota || enMantenimiento || datos.etapa !== "APAGADO";
+  $("#simular").disabled = cambiando || soloLecturaRemota || enMantenimiento || datos.etapa !== "APAGADO";
+  $("#reset").disabled = cambiando || soloLecturaRemota || datos.activo;
+  $("#paro").disabled = soloLecturaRemota || datos.emergencia;
+  document.querySelectorAll("#vista-proceso [data-ir], #vista-proceso input, #vista-proceso select, #vista-proceso [data-presion]").forEach(elemento => elemento.disabled = soloLecturaRemota || !puedeEditar());
+  $("#etiqueta").disabled = soloLecturaRemota || !puedeEditar() || datos.activo || datos.ia;
   if (!cambiando) $("#usar-ia").checked = datos.ia;
-  $("#usar-ia").disabled = cambiando || datos.activo;
+  $("#usar-ia").disabled = cambiando || soloLecturaRemota || datos.activo;
   if (datos.ia) $("[data-ir=IR1]").disabled = true;
   $("#etiqueta-manual").hidden = datos.ia;
   $("#vista-camara").hidden = !datos.ia || !datos.camara?.lista;
@@ -297,9 +304,10 @@ function mostrar(datos) {
 
   const [nombre, paso, guiaBase] = etapas[datos.etapa] || [datos.etapa, -1, "Revisa el estado del proceso."];
   const guia = guiaBase.replaceAll("900", String(datos.umbral));
-  $("#estado").textContent = nombre;
+  const packmlTag = datos.packml?.packml_state ? ` · PackML: ${datos.packml.packml_state}` : "";
+  $("#estado").textContent = `${nombre}${packmlTag}`;
   $("#estado").style.color = ["FALLO", "EMERGENCIA"].includes(datos.etapa) ? "var(--rojo)" : "var(--azul)";
-  $("#modo").textContent = datos.modo === "csv" ? "CSV" : "Manual";
+  $("#modo").textContent = soloLecturaRemota ? "Remoto" : enMantenimiento ? "Mantenimiento" : (datos.modo === "csv" ? "CSV" : "Manual");
   $(".sensores > .ayuda").textContent = datos.modo === "csv"
     ? "Lecturas automáticas desde el CSV."
     : "Mantén pulsado para detectar, IR7: 0.2 s entre pulsos.";

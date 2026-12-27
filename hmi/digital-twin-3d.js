@@ -143,51 +143,132 @@
     liveState = ev.detail || null;
   });
 
+  const ELEVATED_STAGES = new Set([
+    "BRAZO_AVANCE", "ESPERA_FILM", "SOLTAR", "BRAZO_RETORNO",
+    "ESPERA_GIRO", "GIRO", "SUJETAR_FILM", "CORTE", "ESPERA_BAJADA",
+  ]);
+  const WRAP_COMPLETE_STAGES = new Set([
+    "SUJETAR_FILM", "CORTE", "ESPERA_BAJADA", "BAJADA",
+    "ESPERA_SALIDA", "SALIDA", "FINALIZADO", "ESPERA_RETIRO",
+  ]);
+  const TERMINAL_LIVE_STAGES = new Set([
+    "FINALIZADO", "FALLO", "RECHAZADO", "REVISION", "RETENIDO", "DETENIDO", "EMERGENCIA",
+  ]);
+
+  function mapLiveControllerState(state) {
+    const s = state.sensores || {};
+    const a = state.actuadores || {};
+    const etapa = String(state.etapa || "APAGADO");
+    const packmlState = state.packml?.packml_state || "";
+    const mbOn = a.MB?.estado === "ENCENDIDO";
+    const meOn = a.ME?.estado === "ENCENDIDO";
+    const alState = String(a.AL?.estado || "DETENIDO");
+    const hnOn = a.HN?.estado === "CALENTANDO";
+    const s1State = String(a.S1?.estado || "CERRADO");
+    const stState = String(a.ST?.estado || "DETENIDO");
+    const stPos = Number(state.stepper ?? 0);
+    const servoDeg = Number(state.servo ?? (s1State === "ABIERTO" ? 0 : 47));
+    const umbral = Number(state.umbral ?? 900);
+    const vueltas = Number(state.vueltas ?? 0);
+    const obj = Math.max(1, Number(state.objetivo ?? 5));
+    const spVal = Number(s.SP?.valor ?? 0);
+    const spActive = Boolean(s.SP?.detecta ?? (spVal >= umbral));
+
+    let targetX = -3.4;
+    if (etapa === "ESPERA" || etapa === "ESPERA_VISION") {
+      targetX = s.IR1?.detecta ? -2.4 : -3.4;
+    } else if (etapa === "CENTRADO") {
+      targetX = s.IR2?.detecta ? 0.0 : -1.1;
+    } else if (
+      etapa === "CLASIFICAR" || etapa === "RECHAZADO" || etapa === "REVISION" ||
+      etapa === "PRESION" || etapa === "BAJADA" || etapa === "ESPERA_SALIDA" ||
+      ELEVATED_STAGES.has(etapa)
+    ) {
+      targetX = 0.0;
+    } else if (etapa === "SALIDA") {
+      targetX = s.IR6?.detecta ? 3.4 : 1.9;
+    } else if (etapa === "FINALIZADO" || etapa === "ESPERA_RETIRO") {
+      targetX = 3.4;
+    } else if (etapa === "FALLO" || etapa === "EMERGENCIA" || etapa === "DETENIDO") {
+      targetX = s.IR6?.detecta ? 3.4 : (s.IR2?.detecta || spActive ? 0.0 : (s.IR1?.detecta ? -2.4 : -3.4));
+    }
+
+    let targetLift = 0.0;
+    if (ELEVATED_STAGES.has(etapa)) {
+      targetLift = 0.72;
+    } else if (etapa === "PRESION") {
+      targetLift = spActive ? 0.72 : (alState === "EXTENDIENDO" ? 0.42 : 0.2);
+    } else if (etapa === "BAJADA") {
+      targetLift = s.IR2?.detecta ? 0.0 : 0.34;
+    }
+
+    const wrapLayers = WRAP_COMPLETE_STAGES.has(etapa)
+      ? 1.0
+      : (etapa === "GIRO" ? Math.min(1, vueltas / obj) : 0);
+
+    const isFault = etapa === "FALLO" || etapa === "EMERGENCIA";
+    const isHold = etapa === "RECHAZADO" || etapa === "REVISION" || etapa === "RETENIDO";
+    const prefix = isFault ? "Paro / Fallo" : (isHold ? "Retenido" : "En vivo");
+    const packmlTag = packmlState ? ` · PackML: ${packmlState}` : "";
+
+    return {
+      etapa,
+      tag: state.etiqueta || "rojo",
+      stageLabel: `${prefix} · ${etapa}${packmlTag}`,
+      mbOn,
+      meOn,
+      alState,
+      hnOn,
+      stPos,
+      stState,
+      servoDeg,
+      umbral,
+      spVal,
+      spActive,
+      vueltas,
+      obj,
+      targetX,
+      targetLift,
+      wrapLayers,
+      pins: {
+        IR1: { active: Boolean(s.IR1?.detecta), text: s.IR1?.detecta ? `LOW (${s.IR1.valor} ADC)` : `HIGH (${s.IR1?.valor ?? 3000})` },
+        IR2: { active: Boolean(s.IR2?.detecta), text: s.IR2?.detecta ? `LOW (${s.IR2.valor} ADC)` : `HIGH (${s.IR2?.valor ?? 3000})` },
+        IR7: { active: Boolean(s.IR7?.detecta), text: s.IR7?.detecta ? `PULSO (${vueltas}/${obj})` : `${s.IR7?.valor ?? 3000} ADC` },
+        SP:  { active: spActive, text: `${spVal} / ${umbral} ADC` },
+        IR6: { active: Boolean(s.IR6?.detecta), text: s.IR6?.detecta ? `LOW (${s.IR6.valor} ADC)` : `HIGH (${s.IR6?.valor ?? 3000})` },
+        MB:  { active: mbOn, text: mbOn ? "ON (LOW)" : "OFF (HIGH)" },
+        ME:  { active: meOn, text: meOn ? "FWD (LOW)" : "STOP" },
+        AL:  { active: alState === "EXTENDIENDO" || alState === "RETRAYENDO", text: alState },
+        HN:  { active: hnOn, text: hnOn ? "HEAT ON" : "OFF", heat: hnOn },
+        S1:  { active: servoDeg < 20, text: `${servoDeg}° (${s1State})` },
+        ST:  { active: stPos > 0 || stState === "MOVIENDO", text: `${stPos} pasos (${stState})` },
+      },
+    };
+  }
+
+  window.AutoPackTwin3D = { mapLiveControllerState };
+
   function updatePhysics(dt) {
-    const useLive = Boolean(liveState && liveState.activo);
+    const hasLiveController = Boolean(
+      liveState && (liveState.activo || TERMINAL_LIVE_STAGES.has(String(liveState.etapa || "")))
+    );
     const p = {};
-    if (useLive) {
-      const s = liveState.sensores || {};
-      const a = liveState.actuadores || {};
-      const etapa = Number(liveState.etapa ?? 0);
-      phys.tag = liveState.etiqueta || "rojo";
-      phys.stageLabel = `En vivo · ${liveState.estado || "Activo"}`;
+    if (hasLiveController) {
+      const mapped = mapLiveControllerState(liveState);
+      phys.tag = mapped.tag;
+      phys.stageLabel = mapped.stageLabel;
 
-      const mbOn = Boolean(a.MB && a.MB.activo);
-      const meOn = Boolean(a.ME && a.ME.activo);
-      const alState = String(a.AL?.estado || "").toLowerCase();
-      const hnOn = Boolean(a.HN && a.HN.activo);
-      const stPos = Number(a.ST?.pasos ?? a.ST?.posicion ?? 0);
-      const servoDeg = Number(a.S1?.angulo ?? 47);
+      if (mapped.mbOn) phys.beltPhase += dt * 3.8;
+      if (mapped.meOn) phys.boxAngle += dt * 3.4;
 
-      if (mbOn) phys.beltPhase += dt * 3.8;
-      if (meOn) phys.boxAngle += dt * 3.4;
-
-      const targetX = etapa <= 0 ? -2.2 : (etapa <= 4 ? 0.0 : 2.9);
-      phys.boxX += (targetX - phys.boxX) * Math.min(1, dt * 4.5);
-
-      const targetLift = (alState.includes("ext") || etapa === 1 || etapa === 2 || etapa === 3) ? 0.72 : 0.0;
-      phys.liftY += (targetLift - phys.liftY) * Math.min(1, dt * 5.0);
+      phys.boxX += (mapped.targetX - phys.boxX) * Math.min(1, dt * 5.0);
+      phys.liftY += (mapped.targetLift - phys.liftY) * Math.min(1, dt * 5.5);
       phys.boxY = 0.38 + phys.liftY;
-
-      const vueltas = Number(liveState.vueltas ?? 0);
-      const obj = Math.max(1, Number(liveState.objetivo ?? 5));
-      phys.wrapLayers = etapa >= 3 ? Math.min(1, vueltas / obj) : 0;
-      phys.stepperAngle = Math.min(1, Math.max(0, stPos / 512)) * 1.15;
-      phys.servoClosed = servoDeg > 20 ? 1 : 0;
-      phys.nichromeGlow += ((hnOn ? 1 : 0) - phys.nichromeGlow) * Math.min(1, dt * 7);
-
-      p.IR1 = { active: Boolean(s.IR1?.detecta), text: s.IR1?.detecta ? `LOW (${s.IR1.valor} ADC)` : `HIGH (${s.IR1?.valor ?? 3000})` };
-      p.IR2 = { active: Boolean(s.IR2?.detecta), text: s.IR2?.detecta ? `LOW (${s.IR2.valor} ADC)` : `HIGH (${s.IR2?.valor ?? 3000})` };
-      p.IR7 = { active: Boolean(s.IR7?.detecta), text: s.IR7?.detecta ? `PULSO (${vueltas}/${obj})` : `${s.IR7?.valor ?? 3000} ADC` };
-      p.SP  = { active: (s.SP?.valor ?? 0) >= 900, text: `${s.SP?.valor ?? 0} ADC` };
-      p.IR6 = { active: Boolean(s.IR6?.detecta), text: s.IR6?.detecta ? `LOW (${s.IR6.valor} ADC)` : `HIGH (${s.IR6?.valor ?? 3000})` };
-      p.MB  = { active: mbOn, text: mbOn ? "ON (LOW)" : "OFF (HIGH)" };
-      p.ME  = { active: meOn, text: meOn ? "FWD (LOW)" : "STOP" };
-      p.AL  = { active: phys.liftY > 0.15, text: phys.liftY > 0.15 ? "EXTEND" : "IDLE" };
-      p.HN  = { active: hnOn, text: hnOn ? "HEAT ON" : "OFF", heat: hnOn };
-      p.S1  = { active: servoDeg < 20, text: `${servoDeg}°` };
-      p.ST  = { active: stPos > 0, text: `${stPos} pasos` };
+      phys.wrapLayers = mapped.wrapLayers;
+      phys.stepperAngle = Math.min(1, Math.max(0, mapped.stPos / 512)) * 1.15;
+      phys.servoClosed = mapped.servoDeg > 20 ? 1 : 0;
+      phys.nichromeGlow += ((mapped.hnOn ? 1 : 0) - phys.nichromeGlow) * Math.min(1, dt * 7);
+      Object.assign(p, mapped.pins);
     } else if (autonomousDemo) {
       // Smooth 14-second realistic 6-stage demonstration cycle when station is idle.
       simTime = (simTime + dt) % 14.0;

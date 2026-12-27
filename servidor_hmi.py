@@ -12,21 +12,29 @@ import sqlite3
 import threading
 import time
 import webbrowser
+from collections import deque
 from dataclasses import asdict
+from datetime import UTC, datetime
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 from autopack.hmi import SistemaHMI
 from autopack.calibracion import Calibracion
+from autopack.commissioning import list_commissioning_scenarios, run_commissioning_suite
 from autopack.diagnostics import Diagnostics, RecoveryConflict
 from autopack import scenario_replay
 from autopack import experiments
+from autopack.io_interface import io_contract_document, validate_physical_control_request
+from autopack.maintenance import MaintenanceStore
 from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUEST
+from autopack.packml import full_state_model_catalog
 from autopack.runtime import runtime_snapshot
 from autopack.paths import get_data_root
+from autopack.simulacion import leer_configuracion
+from autopack.visionline_bridge import VisionLineBridge
 from autopack.settings import (
     VALID_LANGUAGES,
     VALID_THEMES,
@@ -111,15 +119,56 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
         default_umbral=app_settings["simulation"]["umbral_presion"],
     )
     diagnostics = Diagnostics(sistema.carpeta, config_path)
+    maintenance_store = MaintenanceStore(sistema.carpeta)
+    visionline_bridge = VisionLineBridge(sistema.carpeta)
+    if maintenance_store.get_mode().get("active"):
+        sistema.maintenance_mode = True
     experiment_slot = threading.Lock()
     calibracion = Calibracion(data_root)
     calibracion_calidad = Calibracion(data_root, perfil="calidad")
     # El reloj y los botones comparten este bloqueo.
     cerrojo = threading.Lock()
     release_enabled = bool(release_token) and release_token not in (quality_token, order_token)
-    remote_lock = threading.Lock()
-    remote_state = {"enabled": False, "host": None, "pin": None, "secret": None, "failures": []}
+    remote_lock = threading.RLock()
+    remote_state = {"enabled": False, "host": None, "pin": None, "secret": None, "failures": [], "sessions": {}}
+    remote_audit = deque(maxlen=200)
+    remote_audit_path = data_root / "logs" / "remote_audit.jsonl"
     remote_cookie_name = "autopack_remote_session"
+
+    def log_remote_event(event_type, *, client_ip="unknown", method="", path="", status=200, detail=""):
+        entry = {
+            "at": datetime.now(UTC).isoformat(),
+            "event": event_type,
+            "client_ip": str(client_ip)[:64],
+            "method": method,
+            "path": path,
+            "status": int(status),
+            "detail": str(detail)[:240],
+        }
+        with remote_lock:
+            remote_audit.append(entry)
+        try:
+            remote_audit_path.parent.mkdir(parents=True, exist_ok=True)
+            with remote_audit_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+        return entry
+
+    REMOTE_RESTRICTED_POST_EXACT = {
+        "/api/iniciar",
+        "/api/simular",
+        "/api/entradas",
+        "/api/parar",
+        "/api/restablecer",
+        "/api/vision",
+        "/api/settings/simulation",
+        "/api/settings/vision",
+        "/api/maintenance/mode",
+        "/api/io/physical-check",
+        "/api/oee/context",
+    }
+    REMOTE_RESTRICTED_POST_PREFIXES = ("/api/calibracion/",)
     pg_recovery_lock = threading.Lock()
     pg_last_recovery = {"ts": 0.0}
     static_manifest = {
@@ -140,6 +189,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
         "/navigation.js": ("navigation.js", "text/javascript"),
         "/walkthrough.js": ("walkthrough.js", "text/javascript"),
         "/digital-twin-3d.js": ("digital-twin-3d.js", "text/javascript"),
+        "/commissioning.js": ("commissioning.js", "text/javascript"),
     }
     static_cache = {}
     for route_path, (fname, mime) in static_manifest.items():
@@ -245,6 +295,15 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             proto = (self.headers.get("X-Forwarded-Proto") or "").split(",", 1)[0].strip().lower()
             return proto == "https"
 
+        def client_ip(self):
+            cf_ip = (self.headers.get("CF-Connecting-IP") or "").strip()
+            if cf_ip:
+                return cf_ip[:64]
+            xff = (self.headers.get("X-Forwarded-For") or "").split(",", 1)[0].strip()
+            if xff:
+                return xff[:64]
+            return (self.client_address[0] if self.client_address else "unknown")
+
         def require_access(self, *, allow_public_remote=False):
             ruta = urlsplit(self.path).path
             if enforce_https and not self.is_https_forwarded() and ruta not in ("/healthz", "/readyz"):
@@ -262,6 +321,14 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if self.is_remote_request():
                 if allow_public_remote or self.has_remote_session():
                     return "remote"
+                log_remote_event(
+                    "unauthorized_access",
+                    client_ip=self.client_ip(),
+                    method=self.command,
+                    path=ruta,
+                    status=302 if (self.command == "GET" and not ruta.startswith("/api/")) else 401,
+                    detail="Sesión remota ausente o expirada",
+                )
                 if self.command == "GET" and not ruta.startswith("/api/"):
                     self.responder(302, b"", "text/plain; charset=utf-8",
                                    extra_headers=[("Location", "/remote-login")])
@@ -609,6 +676,49 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if ruta == "/api/diagnostics" or ruta.startswith("/api/diagnostics/"):
                 self.diagnostic_request(ruta)
                 return
+            if ruta == "/api/commissioning/scenarios":
+                self.responder(200, {"scenarios": list_commissioning_scenarios()})
+                return
+            if ruta == "/api/state-model":
+                with cerrojo:
+                    live_packml = sistema.estado()["packml"]
+                self.responder(200, {**full_state_model_catalog(), "live": live_packml})
+                return
+            if ruta == "/api/io/contract":
+                self.responder(200, io_contract_document(active_mode="simulated", physical_enabled=False))
+                return
+            if ruta == "/api/visionline/contract":
+                self.responder(200, visionline_bridge.status())
+                return
+            if ruta == "/api/oee":
+                query = parse_qs(urlsplit(self.path).query)
+                period = (query.get("period") or ["all"])[0]
+                batch = (query.get("batch") or [None])[0]
+                shift = (query.get("shift") or [None])[0]
+                try:
+                    with cerrojo:
+                        summary = sistema.oee_store.summary(
+                            period=period,
+                            batch=batch,
+                            shift=shift,
+                            active_batch=sistema.batch_id,
+                            active_shift=sistema.shift,
+                        )
+                    self.responder(200, summary)
+                except ValueError as error:
+                    self.responder(400, {"error": str(error)})
+                return
+            if ruta == "/api/maintenance/overview":
+                self.responder(200, maintenance_store.overview())
+                return
+            if ruta == "/api/remote/activity":
+                if not self.require_local_host():
+                    return
+                with remote_lock:
+                    events = list(remote_audit)
+                    active_sessions = len(remote_state.get("sessions") or {})
+                self.responder(200, {"active_sessions": active_sessions, "events": list(reversed(events))})
+                return
             if ruta == "/architecture":
                 self.responder(200, (BASE / "docs/diagnostics-architecture.html").read_bytes(), "text/html; charset=utf-8")
                 return
@@ -726,6 +836,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                             "url": f"https://{r_host}" if r_host else None,
                             "pin": r_pin,
                             "can_manage": access == "local",
+                            "read_only_mode": access == "remote",
                         },
                         "ui": dict(app_settings["ui"]),
                     }
@@ -734,22 +845,17 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if ruta == "/api/estado":
                 with cerrojo:
                     estado = sistema.estado()
+                    oee_summary = sistema.oee_store.summary(
+                        period="all",
+                        active_batch=sistema.batch_id,
+                        active_shift=sistema.shift,
+                    )
                 estado["operations_configured"] = operations is not None
                 estado["quality_writes_enabled"] = operations is not None and bool(quality_token)
                 estado["release_writes_enabled"] = operations is not None and release_enabled
-                inv = estado.get("inventario") if isinstance(estado.get("inventario"), dict) else {}
-                total_boxes = int(inv.get("total", 0) or 0)
-                rejected_boxes = int(inv.get("rechazadas", 0) or 0)
-                quality_pct = round(100.0 * max(0, total_boxes - rejected_boxes) / total_boxes, 1) if total_boxes > 0 else 100.0
-                is_fault = str(estado.get("estado") or "").upper() in {"PARO", "EMERGENCIA", "FALLO"}
-                availability_pct = 0.0 if is_fault else 100.0
-                performance_pct = 100.0 if total_boxes > 0 else (0.0 if is_fault else 100.0)
-                estado["oee"] = {
-                    "availability_pct": availability_pct,
-                    "performance_pct": performance_pct,
-                    "quality_pct": quality_pct,
-                    "overall_pct": round((availability_pct * performance_pct * quality_pct) / 10000.0, 1),
-                }
+                estado["access_scope"] = access
+                estado["remote_read_only"] = access == "remote"
+                estado["oee"] = oee_summary
                 self.responder(200, estado)
                 return
             if ruta not in static_cache:
@@ -782,6 +888,11 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 origen = self.headers.get("Origin")
                 if access == "local":
                     permitidos = {f"http://{host}" for host in self.local_hosts()}
+                elif access == "web":
+                    host_hdr = self.normalized_host()
+                    permitidos = {f"https://{host_hdr}"}
+                    if not enforce_https:
+                        permitidos.add(f"http://{host_hdr}")
                 else:
                     active_host = self.active_remote_host()
                     permitidos = {f"https://{active_host}"} if active_host else set()
@@ -790,6 +901,23 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     return
                 if access == "remote" and not origen:
                     self.responder(403, {"error": "Origen requerido para acceso remoto"})
+                    return
+                if access == "remote" and (
+                    ruta in REMOTE_RESTRICTED_POST_EXACT
+                    or any(ruta.startswith(prefix) for prefix in REMOTE_RESTRICTED_POST_PREFIXES)
+                ):
+                    log_remote_event(
+                        "blocked_sensitive_operation",
+                        client_ip=self.client_ip(),
+                        method="POST",
+                        path=ruta,
+                        status=403,
+                        detail="Operación de control/calibración bloqueada desde acceso remoto",
+                    )
+                    self.responder(
+                        403,
+                        {"error": "Operación sensible restringida a la estación local por seguridad."},
+                    )
                     return
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Se requiere JSON")
@@ -821,7 +949,22 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     enabled = bool(datos.get("enabled", False))
                     if not enabled:
                         with remote_lock:
-                            remote_state.update({"enabled": False, "host": None, "pin": None, "secret": None, "failures": []})
+                            remote_state.update({
+                                "enabled": False,
+                                "host": None,
+                                "pin": None,
+                                "secret": None,
+                                "failures": [],
+                                "sessions": {},
+                            })
+                        log_remote_event(
+                            "tunnel_disabled",
+                            client_ip=self.client_ip(),
+                            method="POST",
+                            path=ruta,
+                            status=200,
+                            detail="Túnel remoto desactivado y sesiones revocadas",
+                        )
                         self.responder(200, {"enabled": False})
                         return
                     host = str(datos.get("host", "")).strip().lower()
@@ -836,33 +979,74 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                             "pin": pin,
                             "secret": secrets.token_bytes(32),
                             "failures": [],
+                            "sessions": {},
                         })
+                    log_remote_event(
+                        "tunnel_configured",
+                        client_ip=self.client_ip(),
+                        method="POST",
+                        path=ruta,
+                        status=200,
+                        detail=f"Túnel HTTPS configurado para {host}",
+                    )
                     self.responder(200, {"enabled": True, "host": host})
                     return
                 if self.path == "/api/remote/login":
                     now = time.monotonic()
                     supplied_pin = str(datos.get("pin", "")).strip()
+                    rate_limited = False
+                    valid = False
+                    session_token = None
                     with remote_lock:
                         remote_state["failures"] = [ts for ts in remote_state["failures"] if now - ts < 300]
                         if len(remote_state["failures"]) >= 5:
-                            self.responder(429, {"error": "Demasiados intentos. Espera 5 minutos."})
-                            return
-                        expected_pin = remote_state["pin"]
-                        valid = bool(remote_state["enabled"] and expected_pin) and hmac.compare_digest(supplied_pin, expected_pin)
-                        if not valid:
-                            remote_state["failures"].append(now)
-                            self.responder(401, {"error": "PIN incorrecto"})
-                            return
-                        remote_state["failures"].clear()
-                        sessions = remote_state.setdefault("sessions", {})
-                        for k, exp in list(sessions.items()):
-                            if exp <= now:
-                                sessions.pop(k, None)
-                        while len(sessions) >= 128:
-                            sessions.pop(next(iter(sessions)))
-                        session_token = secrets.token_hex(32)
-                        sessions[hashlib.sha256(session_token.encode("utf-8")).hexdigest()] = now + 43200
-                    cookie = f"{remote_cookie_name}={session_token}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=43200"
+                            rate_limited = True
+                        else:
+                            expected_pin = remote_state["pin"]
+                            valid = bool(remote_state["enabled"] and expected_pin) and hmac.compare_digest(supplied_pin, expected_pin)
+                            if not valid:
+                                remote_state["failures"].append(now)
+                            else:
+                                remote_state["failures"].clear()
+                                sessions = remote_state.setdefault("sessions", {})
+                                for k, exp in list(sessions.items()):
+                                    if exp <= now:
+                                        sessions.pop(k, None)
+                                while len(sessions) >= 128:
+                                    sessions.pop(next(iter(sessions)))
+                                session_token = secrets.token_hex(32)
+                                sessions[hashlib.sha256(session_token.encode("utf-8")).hexdigest()] = now + 43200
+                    if rate_limited:
+                        log_remote_event(
+                            "login_rate_limited",
+                            client_ip=self.client_ip(),
+                            method="POST",
+                            path=ruta,
+                            status=429,
+                            detail="Límite de intentos excedido (5/5 min)",
+                        )
+                        self.responder(429, {"error": "Demasiados intentos. Espera 5 minutos."})
+                        return
+                    if not valid:
+                        log_remote_event(
+                            "login_failed",
+                            client_ip=self.client_ip(),
+                            method="POST",
+                            path=ruta,
+                            status=401,
+                            detail="PIN incorrecto",
+                        )
+                        self.responder(401, {"error": "PIN incorrecto"})
+                        return
+                    log_remote_event(
+                        "login_success",
+                        client_ip=self.client_ip(),
+                        method="POST",
+                        path=ruta,
+                        status=200,
+                        detail="Sesión remota de monitoreo autenticada",
+                    )
+                    cookie = f"{remote_cookie_name}={session_token}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=43200"
                     self.responder(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie)])
                     return
                 if self.path == "/api/remote/logout":
@@ -877,8 +1061,78 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                                 remote_state.setdefault("sessions", {}).pop(token_hash, None)
                     except Exception:
                         pass
-                    cookie = f"{remote_cookie_name}=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0"
+                    log_remote_event(
+                        "logout",
+                        client_ip=self.client_ip(),
+                        method="POST",
+                        path=ruta,
+                        status=200,
+                        detail="Sesión remota revocada por el usuario",
+                    )
+                    cookie = f"{remote_cookie_name}=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
                     self.responder(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie)])
+                    return
+                if self.path == "/api/commissioning/run":
+                    recipe = leer_configuracion(config_path) | {"usar_ia": 0}
+                    req_ids = datos.get("scenarios")
+                    if req_ids is not None:
+                        if not isinstance(req_ids, list) or not all(isinstance(x, str) for x in req_ids):
+                            raise ValueError("scenarios debe ser una lista de identificadores.")
+                    report = run_commissioning_suite(recipe, req_ids, recipe_path=config_path)
+                    self.responder(200, report)
+                    return
+                if self.path == "/api/visionline/cycle":
+                    recipe = leer_configuracion(config_path) | {"usar_ia": 0}
+                    fixture_id = str(datos.get("fixture", "correct")).strip()
+                    part_id = datos.get("part_id")
+                    recipe_id = datos.get("recipe_id")
+                    use_http = bool(datos.get("use_http", False))
+                    result = visionline_bridge.run_cycle(
+                        recipe,
+                        fixture_id=fixture_id,
+                        part_id=part_id if isinstance(part_id, str) else None,
+                        recipe_id=recipe_id if isinstance(recipe_id, str) else None,
+                        use_http=use_http,
+                    )
+                    self.responder(200, result)
+                    return
+                if self.path == "/api/io/physical-check":
+                    with cerrojo:
+                        has_fault = sistema.emergencia or (sistema.control is not None and sistema.control.estado == "FALLO")
+                        hb_ok = (time.monotonic() - sistema.ultimo_contacto <= sistema.HEARTBEAT_TIMEOUT) or not sistema.activo
+                    gate = validate_physical_control_request(
+                        access=access,
+                        operator_confirmed=bool(datos.get("operator_confirmed", False)),
+                        hardware_safety_acknowledged=bool(datos.get("hardware_safety_acknowledged", False)),
+                        has_active_fault=has_fault,
+                        heartbeat_valid=hb_ok,
+                    )
+                    self.responder(200 if gate["allowed"] else 403, gate)
+                    return
+                if self.path == "/api/oee/context":
+                    with cerrojo:
+                        ctx = sistema.set_production_context(
+                            batch_id=datos.get("batch_id"),
+                            shift=datos.get("shift"),
+                        )
+                    self.responder(200, ctx)
+                    return
+                if self.path == "/api/maintenance/interventions":
+                    rec = maintenance_store.log_intervention(datos)
+                    self.responder(201, rec)
+                    return
+                if self.path == "/api/maintenance/mode":
+                    if not self.require_local_host():
+                        return
+                    active = bool(datos.get("active", False))
+                    with cerrojo:
+                        sistema.set_maintenance_mode(active)
+                    state = maintenance_store.set_mode(
+                        active=active,
+                        technician=str(datos.get("technician", "operator")),
+                        reason=str(datos.get("reason", "")),
+                    )
+                    self.responder(200, state)
                     return
                 if self.path.startswith("/api/diagnostics/"):
                     self.diagnostic_request(self.path, datos)

@@ -16,13 +16,15 @@
 
 | Módulo | Descripción |
 | --- | --- |
-| **Controlador de celda** | Máquina de estados discretos en [`autopack/controlador.py`](autopack/controlador.py): **16 estados de secuencia** (`ESPERA → CENTRADO → CLASIFICAR → PRESION → BRAZO_AVANCE → ESPERA_FILM → SOLTAR → BRAZO_RETORNO → ESPERA_GIRO → GIRO → SUJETAR_FILM → CORTE → ESPERA_BAJADA → BAJADA → ESPERA_SALIDA → SALIDA`) y **6 estados terminales** (`FINALIZADO`, `FALLO`, `RECHAZADO`, `REVISION`, `RETENIDO`, `DETENIDO`), con 5 sensores simulados (`IR1`, `IR2`, `IR6`, `IR7`, `SP`), 6 actuadores (`MB`, `AL`, `ME`, `ST`, `S1`, `HN`), enclavamientos y detección de timeouts. |
-| **HMI web local (ES / EN)** | Interfaz responsive con temas **Sistema / Claro / Oscuro**, recorrido guiado de 6 etapas, control interactivo, simulación CSV y *Content Security Policy* (CSP) estricta. |
-| **Inspección visual y calibración** | Clasificación de etiquetas (OpenCV + TensorFlow CPU / Keras H5) con demostración visual determinista de 4 casos sintéticos, entrenamiento de perfiles de calidad y puertas de validación (≥80 % exactitud y cero defectos clasificados como conformes). |
-| **Laboratorio de diagnóstico** | Inyección de fallos (pérdida de enlace, banda bloqueada, IR2 atascado, timeout de presión), reproducción paso a paso sobre esquema de estación, replay de secuencias JSON sintéticas y comparación pareada de recetas. |
+| **Controlador de celda y PackML** | Máquina de estados discretos en [`autopack/controlador.py`](autopack/controlador.py) con **16 estados de secuencia** (`ESPERA → CENTRADO → CLASIFICAR → PRESION → BRAZO_AVANCE → ESPERA_FILM → SOLTAR → BRAZO_RETORNO → ESPERA_GIRO → GIRO → SUJETAR_FILM → CORTE → ESPERA_BAJADA → BAJADA → ESPERA_SALIDA → SALIDA`) y **6 estados terminales** (`FINALIZADO`, `FALLO`, `RECHAZADO`, `REVISION`, `RETENIDO`, `DETENIDO`), más capa de mapeo **ISA-TR88.00.02 / PackML** y diagnóstico de transiciones permitidas/rechazadas en [`autopack/packml.py`](autopack/packml.py). |
+| **Gemelo Digital 3D y fidelidad** | Ensamble 3D interactivo y banco GPIO ESP32 (`hmi/digital-twin-3d.js`) sincronizado 1:1 con el controlador, más auditoría automatizada de fidelidad física/lógica en [`autopack/twin_fidelity.py`](autopack/twin_fidelity.py). |
+| **Virtual Commissioning (13 escenarios)** | Biblioteca estandarizada y determinista en [`autopack/commissioning.py`](autopack/commissioning.py) (arranque normal, parada controlada, falta de producto, etiqueta ausente/mal colocada, atasco, fallo de sensor/actuador, timeout, error de comunicación, recuperación, reinicio e intervención de mantenimiento) con huella SHA-256 repetible. |
+| **HMI web local (ES / EN)** | Interfaz responsive con control segmentado **Sistema / Claro / Oscuro**, recorrido guiado de 6 etapas, paneles de Commissioning, OEE filtrado, Mantenimiento, VisionLineEdge y *Content Security Policy* (CSP) estricta. |
+| **Inspección visual y VisionLineEdge** | Clasificación de etiquetas (OpenCV + TensorFlow CPU / Keras H5), demostración visual de 4 casos, calibración de perfiles y contrato cerrado de 8 pasos **AutoPack ↔ VisionLineEdge** en [`autopack/visionline_bridge.py`](autopack/visionline_bridge.py) (autónomo en simulación, HTTP opcional sin dependencia obligatoria). |
+| **OEE real y mantenimiento** | Cálculo real de Disponibilidad, Rendimiento, Calidad, OEE, paros y tiempos de ciclo en [`autopack/production_oee.py`](autopack/production_oee.py) con filtros por periodo, lote y turno (sin datos ficticios), junto con diagnóstico por componente, Pareto de paros, intervenciones, guías de recuperación e indicadores MTBF/MTTR sin RUL inventado en [`autopack/maintenance.py`](autopack/maintenance.py). |
 | **Operaciones y calidad (PostgreSQL)** | Flujo opcional de órdenes de producción, retención de no conformidades, reinspección fotográfica (huella SHA-256) y liberación directa con tokens separados y credenciales cifradas mediante DPAPI en Windows. |
-| **Integración IT/OT** | Espejo **OPC UA** de solo lectura (`urn:autopack:cell-01`), broker/gateway **MQTT** con deduplicación e idempotencia, y firmware de referencia para banco **ESP32**. |
-| **Distribución portable Windows x64** | Paquete autocontenido `AutoPack-portable-x64.zip` con lanzador nativo de bandeja (.NET 10 WinForms) y CPython 3.14.11 embebido. Sin instalador, sin servicios de Windows y sin requerir Python/.NET en el equipo destino. |
+| **Integración IT/OT e interfaz I/O** | Contrato documentado de I/O y compuerta de seguridad física en [`autopack/io_interface.py`](autopack/io_interface.py), espejo **OPC UA** de solo lectura (`urn:autopack:cell-01`), broker/gateway **MQTT** con TLS opcional y firmware de referencia para banco **ESP32**. |
+| **Distribución portable Windows x64** | Paquete autocontenido `AutoPack-portable-x64.zip` con lanzador nativo de bandeja (.NET 10 WinForms), CPython 3.14.11 embebido y monitoreo remoto opcional vía **Cloudflare Quick Tunnel + PIN** en modo solo lectura con auditoría de actividad. |
 
 ---
 
@@ -55,7 +57,7 @@ flowchart LR
 └── servidor_hmi.py    # Servidor HTTP local de la HMI y APIs
 ```
 
-Consulta la arquitectura detallada en [ARCHITECTURE.md](ARCHITECTURE.md) *(en inglés)* y el mapa navegable offline en [docs/diagnostics-architecture.html](docs/diagnostics-architecture.html) (también servido en `/architecture` cuando la HMI está en ejecución).
+Consulta la arquitectura detallada en [ARCHITECTURE.md](ARCHITECTURE.md) *(en inglés)*, la referencia de virtual commissioning, PackML, interfaz I/O y VisionLineEdge en [docs/virtual-commissioning.md](docs/virtual-commissioning.md) *(en inglés)* y el mapa navegable offline en [docs/diagnostics-architecture.html](docs/diagnostics-architecture.html) (también servido en `/architecture` cuando la HMI está en ejecución).
 
 ---
 
