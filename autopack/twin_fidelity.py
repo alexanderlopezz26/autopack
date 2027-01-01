@@ -15,6 +15,17 @@ from autopack.packml import is_legal_transition, map_state
 IR_THRESHOLD = 400
 SAFE_STOP_ACTUATOR_STATES = {"DETENIDO", "RETENIDO"}
 
+# Verified physical scale and mechanical envelope limits of the AutoPack cell.
+CELL_ENVELOPE_LIMITS: dict[str, tuple[float, float]] = {
+    "box_x_mm": (-100.0, 1200.0),
+    "lift_mm": (0.0, 180.0),
+    "arm_steps": (0.0, 512.0),
+    "arm_angle_deg": (0.0, 90.0),
+    "servo_deg": (0.0, 47.0),
+    "sp_adc": (0.0, 4095.0),
+    "ir_adc": (0.0, 4095.0),
+}
+
 # Minimum dwell durations enforced by Controlador.paso (seconds).
 EXPECTED_STAGE_DWELLS: dict[str, float] = {
     "BRAZO_AVANCE": 1.0,
@@ -162,6 +173,59 @@ def compute_twin_kinematics(
     }
 
 
+def check_envelope_and_collisions(
+    kin: dict[str, Any],
+    sensors: dict[str, Any] | None = None,
+) -> list[dict[str, str]]:
+    """Check physical scale bounds and mechanical collision invariants for one twin state."""
+    issues: list[dict[str, str]] = []
+    for key in ("box_x_mm", "lift_mm", "arm_steps", "arm_angle_deg", "servo_deg", "sp_adc"):
+        lo, hi = CELL_ENVELOPE_LIMITS[key]
+        val = float(kin.get(key, 0.0))
+        if not (lo <= val <= hi):
+            issues.append({
+                "check": "physical_envelope_limit",
+                "detail": f"{key}={val} fuera de rango mecánico [{lo}, {hi}].",
+            })
+    if sensors:
+        for ir_name in ("IR1", "IR2", "IR6", "IR7"):
+            raw = sensors.get(ir_name)
+            val = raw.get("valor") if isinstance(raw, dict) else raw
+            if isinstance(val, (int, float)):
+                lo, hi = CELL_ENVELOPE_LIMITS["ir_adc"]
+                if not (lo <= val <= hi):
+                    issues.append({
+                        "check": "sensor_scale_limit",
+                        "detail": f"{ir_name}={val} fuera de rango ADC [0, 4095].",
+                    })
+
+    # Collision 1: Conveyor belt cannot move while the box is lifted off the belt.
+    if kin["conveyor_running"] and kin["lift_mm"] > 0.0:
+        issues.append({
+            "check": "collision_conveyor_lift",
+            "detail": f"Colisión potencial: MB encendido con elevador en {kin['lift_mm']} mm.",
+        })
+    # Collision 2: Turntable cannot spin while film delivery arm is extended into the wrap zone.
+    if kin["turntable_running"] and kin["arm_steps"] > 0:
+        issues.append({
+            "check": "collision_turntable_arm",
+            "detail": f"Colisión potencial: ME girando con brazo ST extendido ({kin['arm_steps']} pasos).",
+        })
+    # Collision 3: Lift cannot retract while arm is extended, turntable is moving, or heater is hot.
+    if kin["lift_command"] == "RETRAYENDO" and (kin["arm_steps"] > 0 or kin["turntable_running"] or kin["heater_active"]):
+        issues.append({
+            "check": "collision_lift_retract",
+            "detail": "Colisión potencial: AL retrayendo con ST extendido, ME girando o HN caliente.",
+        })
+    # Collision 4: Hot-wire cutter requires film clamped (47 deg) and zero belt/turntable motion.
+    if kin["heater_active"] and (kin["servo_deg"] < 47 or kin["turntable_running"] or kin["conveyor_running"]):
+        issues.append({
+            "check": "collision_thermal_clamp",
+            "detail": f"Interbloqueo térmico: HN activo con S1={kin['servo_deg']}° o ejes en movimiento.",
+        })
+    return issues
+
+
 def verify_trace_fidelity(
     events: list[dict[str, Any]],
     recipe: dict[str, Any],
@@ -198,6 +262,9 @@ def verify_trace_fidelity(
     prev_event: dict[str, Any] | None = None
     prev_rounds = 0
     kinematics_samples: list[dict[str, Any]] = []
+    step_deltas: list[float] = []
+    collision_violations = 0
+    envelope_violations = 0
 
     for idx, event in enumerate(events):
         seq = int(event.get("sequence", idx + 1))
@@ -209,14 +276,26 @@ def verify_trace_fidelity(
         kin = compute_twin_kinematics(event, umbral_presion=umbral, objetivo_vueltas=objetivo)
         kinematics_samples.append(kin)
 
+        # 0. Physical scale bounds & mechanical collision invariants.
+        checks_run += 4
+        for issue in check_envelope_and_collisions(kin, sensors):
+            fail(issue["check"], issue["detail"], sequence=seq, stage=stage)
+            if issue["check"].startswith("collision_"):
+                collision_violations += 1
+            else:
+                envelope_violations += 1
+
         # 1. Monotonic sequence & timestamps.
         checks_run += 1
         if seq != idx + 1:
             fail("sequence_order", f"Secuencia esperada {idx + 1}, observada {seq}.", sequence=seq, stage=stage)
         if prev_event is not None:
             checks_run += 1
-            if sec < float(prev_event["seconds"]) - 1e-9:
+            dt_step = round(sec - float(prev_event["seconds"]), 6)
+            if dt_step < -1e-9:
                 fail("monotonic_time", f"Tiempo retrocedió de {prev_event['seconds']} a {sec}.", sequence=seq, stage=stage)
+            else:
+                step_deltas.append(dt_step)
 
         # 2. Monotonic wrap count.
         checks_run += 1
@@ -348,6 +427,7 @@ def verify_trace_fidelity(
             "initial_box_x_mm": kinematics_samples[0]["box_x_mm"],
             "final_box_x_mm": kinematics_samples[-1]["box_x_mm"],
             "max_lift_mm": max(item["lift_mm"] for item in kinematics_samples),
+            "max_arm_steps": max(item["arm_steps"] for item in kinematics_samples),
             "max_wrap_rounds": max(item["wrap_rounds"] for item in kinematics_samples),
             "final_packml_state": kinematics_samples[-1]["packml_state"],
             "final_safe_stopped": not (
@@ -355,10 +435,96 @@ def verify_trace_fidelity(
                 or kinematics_samples[-1]["turntable_running"]
                 or kinematics_samples[-1]["heater_active"]
             ),
+            "collision_violations": collision_violations,
+            "envelope_violations": envelope_violations,
         },
         "timing_summary": {
             "total_seconds": float(events[-1]["seconds"]),
             "transition_count": len(transitions),
             "snapshots_verified": len(events),
+            "max_step_delta_s": round(max(step_deltas), 4) if step_deltas else 0.0,
+            "mean_step_delta_s": round(sum(step_deltas) / len(step_deltas), 4) if step_deltas else 0.0,
         },
+    }
+
+
+def verify_pause_and_reset_fidelity(recipe: dict[str, Any], *, pause_stage: str = "GIRO") -> dict[str, Any]:
+    """Verify mid-cycle pause/stop freeze (zero ghost motion), clean reset, and repeatable restart."""
+    from autopack.controlador import Controlador
+    from autopack.diagnostics import DiagnosticTrace
+    from autopack.objetos import crear_dispositivos
+    from autopack.simulacion import SimulacionCSV
+    from autopack.vision import VisionSimulada
+
+    trace = DiagnosticTrace()
+    sensors, actuators = crear_dispositivos()
+    controller = Controlador(sensors, actuators, VisionSimulada(), trace)
+    sim = SimulacionCSV(recipe)
+    sim.configurar(controller)
+
+    stopped_at = None
+    for sample in sim.muestras(controller):
+        if controller.estado == pause_stage:
+            sample["emergencia"] = "1"
+            stopped_at = sample["tiempo"]
+        controller.actualizar(sample)
+        if stopped_at is not None:
+            # Feed 3 extra post-stop ticks to prove zero ghost motion after terminal stop.
+            frozen_snapshot = {
+                "stage": controller.estado,
+                "actuators": {k: a.estado for k, a in controller.actuadores.items()},
+                "rounds": controller.vueltas,
+            }
+            for extra in range(1, 4):
+                ghost_sample = dict(sample)
+                ghost_sample["tiempo"] = round(stopped_at + extra * 0.05, 4)
+                ghost_sample["emergencia"] = "0"
+                ghost_sample["IR7"] = 100
+                controller.actualizar(ghost_sample)
+            after_ghost = {
+                "stage": controller.estado,
+                "actuators": {k: a.estado for k, a in controller.actuadores.items()},
+                "rounds": controller.vueltas,
+            }
+            zero_ghost_motion = frozen_snapshot == after_ghost
+            break
+    else:
+        zero_ghost_motion = False
+
+    pause_report = verify_trace_fidelity(trace.events, recipe, expected_outcome="FALLO")
+
+    # Reset onto fresh controller/devices and confirm clean initial pose & normal restart.
+    reset_sensors, reset_actuators = crear_dispositivos()
+    reset_trace = DiagnosticTrace()
+    reset_ctrl = Controlador(reset_sensors, reset_actuators, VisionSimulada(), reset_trace)
+    initial_kin = compute_twin_kinematics({
+        "stage": reset_ctrl.estado,
+        "sensors": {k: s.leer() for k, s in reset_sensors.items()},
+        "actuators": {k: a.estado for k, a in reset_actuators.items()},
+        "servo": reset_ctrl.actuadores["S1"].angulo,
+        "stepper": reset_ctrl.actuadores["ST"].posicion,
+        "rounds": reset_ctrl.vueltas,
+    })
+    clean_reset = (
+        initial_kin["box_x_mm"] == -100.0
+        and initial_kin["lift_mm"] == 0.0
+        and initial_kin["arm_steps"] == 0
+        and initial_kin["servo_deg"] == 47
+        and initial_kin["wrap_rounds"] == 0
+    )
+
+    restart_sim = SimulacionCSV(recipe)
+    restart_sim.configurar(reset_ctrl)
+    for sample in restart_sim.muestras(reset_ctrl):
+        reset_ctrl.actualizar(sample)
+    restart_report = verify_trace_fidelity(reset_trace.events, recipe, expected_outcome="FINALIZADO")
+
+    return {
+        "pause_stage": pause_stage,
+        "stopped_at_seconds": stopped_at,
+        "zero_ghost_motion": zero_ghost_motion,
+        "pause_fidelity_passed": pause_report["passed"],
+        "clean_reset_pose": clean_reset,
+        "restart_fidelity_passed": restart_report["passed"],
+        "passed": bool(zero_ghost_motion and pause_report["passed"] and clean_reset and restart_report["passed"]),
     }

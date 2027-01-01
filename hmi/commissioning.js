@@ -33,19 +33,71 @@
   // ---- 1. Virtual Commissioning 13-Scenario Suite + PackML + I/O Contract ----
   const commRunAll = byId("comm-run-all");
   const commRunSingle = byId("comm-run-single");
+  const commExportJson = byId("comm-export-json");
   const commSelect = byId("comm-scenario-select");
   const commStatus = byId("comm-status");
   const commBody = byId("comm-results-body");
+  const commEvidencePanel = byId("comm-evidence-panel");
+  const commEvidenceTitle = byId("comm-evidence-title");
+  const commEvidenceMeta = byId("comm-evidence-meta");
+  const commEvidenceCriteria = byId("comm-evidence-criteria");
   const packmlSummary = byId("packml-live-summary");
+  const packmlCmdMatrix = byId("packml-command-matrix");
+  const packmlCatalogBody = byId("packml-catalog-body");
   const ioContractBody = byId("io-contract-body");
   const ioSafetyNote = byId("io-safety-note");
+  const ioPlcBtn = byId("io-run-plc-test");
+  const ioOpcuaBtn = byId("io-probe-opcua");
+  const ioPhysBtn = byId("io-check-physical");
+  const ioProbeStatus = byId("io-probe-status");
 
   let commScenarios = [];
+  let lastCommissioningReport = null;
+
+  function showScenarioEvidence(item) {
+    if (!commEvidencePanel || !item) return;
+    commEvidencePanel.hidden = false;
+    if (commEvidenceTitle) {
+      commEvidenceTitle.textContent = `Evidencia: ${item.name_es || item.scenario} (${item.scenario})`;
+    }
+    const kin = item.twin_fidelity?.kinematics_summary || {};
+    const timing = item.twin_fidelity?.timing_summary || {};
+    const pairs = [
+      ["Precondiciones", JSON.stringify(item.initial_conditions || {})],
+      ["Secuencia esperada", (item.expected_sequence || []).join(" → ")],
+      ["Secuencia observada", (item.observed_sequence || []).join(" → ")],
+      ["Colisiones / Límites", `${kin.collision_violations ?? 0} colisiones · ${kin.envelope_violations ?? 0} límites`],
+      ["Envolvente física", `X=${kin.final_box_x_mm ?? 0} mm · Zmax=${kin.max_lift_mm ?? 0} mm · Paro seguro=${kin.final_safe_stopped ? "Sí" : "No"}`],
+      ["Latencia / Pasos", `${timing.snapshots_verified ?? 0} muestras · Δmáx=${timing.max_step_delta_s ?? 0} s`],
+      ["Huella SHA-256", item.deterministic_digest || "—"],
+    ];
+    clearAndAppend(
+      commEvidenceMeta,
+      pairs.map(([k, v]) => {
+        const div = document.createElement("div");
+        div.append(makeEl("dt", k), makeEl("dd", v));
+        return div;
+      })
+    );
+    clearAndAppend(
+      commEvidenceCriteria,
+      (item.criteria_results || []).map((c) => makeEl("li", `${c.passed ? "✓ APROBADO" : "✕ FALLIDO"} — ${c.name}`))
+    );
+  }
 
   function renderCommissioningRows(results) {
     if (!commBody) return;
     const rows = results.map((item) => {
       const tr = document.createElement("tr");
+      tr.className = "vc-row-clickable";
+      tr.tabIndex = 0;
+      tr.addEventListener("click", () => showScenarioEvidence(item));
+      tr.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          showScenarioEvidence(item);
+        }
+      });
       const th = makeEl("th", item.name_es || item.scenario);
       th.scope = "row";
       const tdCat = makeEl("td", item.category || "—");
@@ -68,6 +120,7 @@
       return tr;
     });
     clearAndAppend(commBody, rows);
+    if (results.length) showScenarioEvidence(results[0]);
   }
 
   async function loadCommissioningCatalog() {
@@ -87,10 +140,28 @@
         commStatus.textContent = `${commScenarios.length} escenarios reproducibles listos (modo simulado determinista).`;
       }
       renderPackML(sm.live);
+      renderPackMLCatalog(sm);
       renderIoContract(io);
     } catch (err) {
       if (commStatus) commStatus.textContent = err.message;
     }
+  }
+
+  function renderPackMLCatalog(sm) {
+    if (!packmlCatalogBody || !sm) return;
+    const all = [...(sm.sequence_states || []), ...(sm.supervisory_and_terminal_states || [])];
+    clearAndAppend(
+      packmlCatalogBody,
+      all.map((s) => {
+        const tr = document.createElement("tr");
+        const th = makeEl("th", s.sequence_step ? String(s.sequence_step) : "Term");
+        th.scope = "row";
+        const waitText = [s.waiting_for ? `Señal ${s.waiting_for}` : null, s.timeout_s ? `Timeout ${s.timeout_s}s` : null, s.dwell_s ? `Dwell ${s.dwell_s}s` : null].filter(Boolean).join(" · ") || "—";
+        const nextText = (s.allowed_transitions || []).map((t) => `${t.to} (${t.trigger})`).join(", ") || "—";
+        tr.append(th, makeEl("td", s.autopack_state), makeEl("td", `${s.packml_state} (#${s.packml_code})`), makeEl("td", waitText), makeEl("td", nextText));
+        return tr;
+      })
+    );
   }
 
   function renderPackML(live) {
@@ -117,6 +188,14 @@
         return div;
       })
     );
+    if (packmlCmdMatrix && live.command_evaluation) {
+      clearAndAppend(
+        packmlCmdMatrix,
+        Object.entries(live.command_evaluation).map(([cmd, ev]) =>
+          makeEl("li", `${ev.allowed ? "✓ PERMITIDO" : "✕ RECHAZADO"} · ${cmd.toUpperCase()} — ${ev.reason}`)
+        )
+      );
+    }
   }
 
   function renderIoContract(io) {
@@ -140,20 +219,22 @@
   }
 
   async function executeCommissioning(ids) {
-    if (commRunAll) commRunAll.disabled = true;
+    if (commRunAll) { commRunAll.disabled = true; commRunAll.setAttribute("aria-busy", "true"); }
     if (commRunSingle) commRunSingle.disabled = true;
     if (commStatus) commStatus.textContent = "Ejecutando verificación determinista de escenarios…";
     try {
       const report = await apiJson("/api/commissioning/run", ids ? { scenarios: ids } : {});
+      lastCommissioningReport = report;
+      if (commExportJson) commExportJson.disabled = false;
       renderCommissioningRows(report.results || []);
       if (commStatus) {
         commStatus.textContent =
-          `${report.passed_count}/${report.total} aprobados · Origen: ${report.execution_source} · Huella determinista: ${report.deterministic_digest}`;
+          `${report.passed_count}/${report.total} aprobados · Origen: ${report.execution_source} · Huella determinista: ${report.deterministic_digest} · Pulsa cualquier fila para ver evidencia.`;
       }
     } catch (err) {
       if (commStatus) commStatus.textContent = err.message;
     } finally {
-      if (commRunAll) commRunAll.disabled = false;
+      if (commRunAll) { commRunAll.disabled = false; commRunAll.removeAttribute("aria-busy"); }
       if (commRunSingle) commRunSingle.disabled = false;
     }
   }
@@ -161,6 +242,65 @@
   commRunAll?.addEventListener("click", () => executeCommissioning(null));
   commRunSingle?.addEventListener("click", () => {
     if (commSelect?.value) executeCommissioning([commSelect.value]);
+  });
+  commExportJson?.addEventListener("click", () => {
+    if (!lastCommissioningReport) return;
+    const blob = new Blob([JSON.stringify(lastCommissioningReport, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `autopack-commissioning-${lastCommissioningReport.deterministic_digest || "report"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  ioPlcBtn?.addEventListener("click", async () => {
+    ioPlcBtn.disabled = true;
+    if (ioProbeStatus) ioProbeStatus.textContent = "Ejecutando secuencia de contrato PLC externo (simulada)…";
+    try {
+      const res = await apiJson("/api/io/simulate-plc", {});
+      if (ioProbeStatus) {
+        ioProbeStatus.textContent = `Prueba contrato PLC OK (${res.frame_count} tramas) → etapa final ${res.final_stage} (PackML: ${res.final_packml_state}) · Salidas físicas energizadas: No.`;
+      }
+    } catch (err) {
+      if (ioProbeStatus) ioProbeStatus.textContent = err.message;
+    } finally {
+      ioPlcBtn.disabled = false;
+    }
+  });
+
+  ioOpcuaBtn?.addEventListener("click", async () => {
+    ioOpcuaBtn.disabled = true;
+    if (ioProbeStatus) ioProbeStatus.textContent = "Sondeando espejo OPC UA local en 127.0.0.1:4840…";
+    try {
+      const res = await apiJson("/api/io/opcua-probe");
+      if (ioProbeStatus) {
+        ioProbeStatus.textContent = res.reachable
+          ? `OPC UA verificado en vivo (${res.status}) · MachineState=${res.snapshot?.MachineState} · PackML=${res.snapshot?.PackMLState} · Fresh=${res.fresh}`
+          : (res.detail || "Espejo OPC UA local no activo.");
+      }
+    } catch (err) {
+      if (ioProbeStatus) ioProbeStatus.textContent = err.message;
+    } finally {
+      ioOpcuaBtn.disabled = false;
+    }
+  });
+
+  ioPhysBtn?.addEventListener("click", async () => {
+    ioPhysBtn.disabled = true;
+    if (ioProbeStatus) ioProbeStatus.textContent = "Evaluando compuerta independiente de seguridad física…";
+    try {
+      const gate = await apiJson("/api/io/physical-check");
+      if (ioProbeStatus) {
+        ioProbeStatus.textContent = gate.allowed
+          ? "Compuerta física autorizada (todas las validaciones independientes aprobadas)."
+          : `Control físico BLOQUEADO (modo seguro simulado): ${(gate.reasons || ["No autorizado"]).join(" ")}`;
+      }
+    } catch (err) {
+      if (ioProbeStatus) ioProbeStatus.textContent = err.message;
+    } finally {
+      ioPhysBtn.disabled = false;
+    }
   });
 
   document.addEventListener("autopack:statechange", (ev) => {
@@ -256,6 +396,8 @@
   const oeeRefresh = byId("oee-refresh");
   const oeeStatus = byId("oee-panel-status");
   const oeeCards = byId("oee-kpi-cards");
+  const oeeExportCsv = byId("oee-export-csv");
+  const oeeFormulasList = byId("oee-formulas-list");
   const oeeContextForm = byId("oee-context-form");
   const oeeCtxBatch = byId("oee-ctx-batch");
   const oeeCtxShift = byId("oee-ctx-shift");
@@ -271,6 +413,7 @@
     if (oeePeriod?.value) params.set("period", oeePeriod.value);
     if (oeeBatch?.value && oeeBatch.value !== "all") params.set("batch", oeeBatch.value);
     if (oeeShift?.value && oeeShift.value !== "all") params.set("shift", oeeShift.value);
+    if (oeeExportCsv) oeeExportCsv.href = `/api/oee/export?${params.toString()}`;
     try {
       const data = await apiJson(`/api/oee?${params.toString()}`);
       if (oeeBatch) {
@@ -311,6 +454,12 @@
       if (oeeStatus) {
         oeeStatus.textContent = `${data.note || ""} · Origen: ${data.data_origin}`;
       }
+      if (oeeFormulasList && data.formulas) {
+        clearAndAppend(
+          oeeFormulasList,
+          Object.values(data.formulas).map((line) => makeEl("li", line))
+        );
+      }
     } catch (err) {
       if (oeeStatus) oeeStatus.textContent = err.message;
     }
@@ -343,6 +492,8 @@
   const maintRecurring = byId("maint-recurring-alarms");
   const maintRunbooks = byId("maint-runbooks");
   const maintInterventions = byId("maint-interventions-list");
+  const maintTrends = byId("maint-trends");
+  const maintFaultHistory = byId("maint-fault-history-body");
   const maintModeBadge = byId("maint-mode-badge");
   const maintModeBtn = byId("maint-mode-toggle");
   const maintForm = byId("maint-intervention-form");
@@ -458,6 +609,44 @@
                 )
               )
             : [makeEl("li", "Sin intervenciones de mantenimiento registradas.")]
+        );
+      }
+      if (maintTrends) {
+        const trends = data.trends || [];
+        clearAndAppend(
+          maintTrends,
+          trends.length
+            ? trends.map((t) => makeEl("li", `${t.date}: ${t.faults} fallo(s)`))
+            : [makeEl("li", "Sin tendencia diaria registrada todavía.")]
+        );
+      }
+      if (maintFaultHistory) {
+        const history = data.fault_history || [];
+        clearAndAppend(
+          maintFaultHistory,
+          history.length
+            ? history.slice(0, 30).map((f) => {
+                const tr = document.createElement("tr");
+                const th = makeEl("th", (f.at || "—").slice(0, 19).replace("T", " "));
+                th.scope = "row";
+                tr.append(
+                  th,
+                  makeEl("td", f.source || "—"),
+                  makeEl("td", f.component || "—"),
+                  makeEl("td", f.code || "—"),
+                  makeEl("td", f.stage || "—"),
+                  makeEl("td", `${Number(f.downtime_seconds ?? 0).toFixed(2)} s`)
+                );
+                return tr;
+              })
+            : [(() => {
+                const tr = document.createElement("tr");
+                const th = makeEl("th", "Sin fallas registradas todavía.");
+                th.scope = "row";
+                th.colSpan = 6;
+                tr.append(th);
+                return tr;
+              })()]
         );
       }
     } catch (err) {

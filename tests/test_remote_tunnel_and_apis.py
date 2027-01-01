@@ -287,3 +287,73 @@ def test_cloudflare_remote_tunnel_sessions_restrictions_revocation_and_audit(tmp
         conn.close()
     finally:
         _stop_server(srv, sistema, detener, cerrojo, hilo)
+
+
+def test_remote_session_ttl_expiration_and_new_endpoints(tmp_path):
+    import time
+
+    srv, sistema, detener, cerrojo = crear_servidor(
+        0,
+        tmp_path / "registros",
+        calibration_base=tmp_path,
+        shutdown_token="tok-ttl",
+        remote_session_ttl_s=0.15,
+    )
+    hilo = threading.Thread(target=srv.serve_forever, daemon=True)
+    hilo.start()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=10)
+        local_headers = {
+            "Host": f"127.0.0.1:{srv.server_port}",
+            "Origin": f"http://127.0.0.1:{srv.server_port}",
+            "Content-Type": "application/json",
+        }
+        # New PLC simulation & OEE CSV export endpoints.
+        conn.request("POST", "/api/io/simulate-plc", body="{}", headers=local_headers)
+        r = conn.getresponse()
+        plc = json.loads(r.read().decode("utf-8"))
+        assert r.status == 200 and plc["final_stage"] == "BRAZO_AVANCE"
+
+        conn.request("GET", "/api/oee/export?period=all", headers={"Host": f"127.0.0.1:{srv.server_port}"})
+        r = conn.getresponse()
+        csv_body = r.read().decode("utf-8")
+        assert r.status == 200 and "cycle_id,started_at" in csv_body
+
+        # Configure tunnel & log in with short 0.15s TTL.
+        host = "ttl-check.trycloudflare.com"
+        conn.request(
+            "POST",
+            "/api/remote/configure",
+            body=json.dumps({"token": "tok-ttl", "enabled": True, "host": host, "pin": "739104"}),
+            headers=local_headers,
+        )
+        assert conn.getresponse().status == 200
+        conn.close()
+        conn = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=10)
+
+        remote_post = {
+            "Host": host,
+            "Origin": f"https://{host}",
+            "X-Forwarded-Proto": "https",
+            "Content-Type": "application/json",
+        }
+        conn.request("POST", "/api/remote/login", body=json.dumps({"pin": "739104"}), headers=remote_post)
+        r = conn.getresponse()
+        r.read()
+        assert r.status == 200
+        cookie_pair = (r.getheader("Set-Cookie") or "").split(";", 1)[0]
+
+        # Wait past TTL and verify session expires with 401 + session_expired audit event!
+        time.sleep(0.25)
+        conn.request("GET", "/api/estado", headers={"Host": host, "X-Forwarded-Proto": "https", "Cookie": cookie_pair})
+        r = conn.getresponse()
+        r.read()
+        assert r.status == 401
+
+        conn.request("GET", "/api/remote/activity", headers={"Host": f"127.0.0.1:{srv.server_port}"})
+        r = conn.getresponse()
+        audit = json.loads(r.read().decode("utf-8"))
+        assert any(e["event"] == "session_expired" for e in audit["events"])
+        conn.close()
+    finally:
+        _stop_server(srv, sistema, detener, cerrojo, hilo)

@@ -602,9 +602,46 @@ def run_commissioning_scenario(scenario_id: str, recipe: dict[str, Any], *, reci
             "violations_count": len(fidelity["violations"]),
             "violations": fidelity["violations"],
             "kinematics_summary": fidelity["kinematics_summary"],
+            "timing_summary": fidelity["timing_summary"],
         },
+        "sequence_match": observed_sequence == spec["expected_sequence"],
         "passed": passed,
         "deterministic_digest": deterministic_fingerprint,
+    }
+
+
+def compare_commissioning_runs(baseline: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
+    """Compare two commissioning suite runs deterministically and flag any drift or regressions."""
+    base_map = {item["scenario"]: item for item in baseline.get("results", [])}
+    cand_map = {item["scenario"]: item for item in candidate.get("results", [])}
+    all_ids = sorted(set(base_map) | set(cand_map))
+    diffs: list[dict[str, Any]] = []
+    for sid in all_ids:
+        b = base_map.get(sid)
+        c = cand_map.get(sid)
+        if b is None or c is None:
+            diffs.append({"scenario": sid, "status": "missing", "baseline_present": b is not None, "candidate_present": c is not None})
+            continue
+        same_digest = b["deterministic_digest"] == c["deterministic_digest"]
+        same_outcome = b["observed_outcome"] == c["observed_outcome"]
+        delta_s = round(float(c["observed_seconds"]) - float(b["observed_seconds"]), 3)
+        if not same_digest or not same_outcome or b["passed"] != c["passed"]:
+            diffs.append({
+                "scenario": sid,
+                "status": "regression" if (b["passed"] and not c["passed"]) else "changed",
+                "baseline_outcome": b["observed_outcome"],
+                "candidate_outcome": c["observed_outcome"],
+                "delta_seconds": delta_s,
+                "baseline_digest": b["deterministic_digest"],
+                "candidate_digest": c["deterministic_digest"],
+            })
+    return {
+        "identical": len(diffs) == 0 and baseline.get("deterministic_digest") == candidate.get("deterministic_digest"),
+        "compared_scenarios": len(all_ids),
+        "differences_count": len(diffs),
+        "differences": diffs,
+        "baseline_digest": baseline.get("deterministic_digest"),
+        "candidate_digest": candidate.get("deterministic_digest"),
     }
 
 

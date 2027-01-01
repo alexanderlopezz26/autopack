@@ -102,6 +102,13 @@ def test_oee_math_and_period_batch_shift_filters(tmp_path):
     s_b_30d = store.summary(period="30d", batch="LOT-B", shift="T2", now=now)
     assert s_b_30d["has_data"] is True
     assert s_b_30d["overall_pct"] == 100.0
+    assert "oee" in s_b_30d["formulas"] and "units" in s_b_30d["formulas"]
+
+    csv_text = store.export_csv(period="24h", batch="LOT-A", shift="T1", now=now)
+    lines = [line for line in csv_text.splitlines() if line.strip()]
+    assert len(lines) == 5  # header + 4 LOT-A cycles
+    assert "cycle_id,started_at,ended_at,batch_id" in lines[0]
+    assert "LOT-A" in lines[1]
 
 
 def test_maintenance_diagnostics_interventions_and_no_fake_rul(tmp_path):

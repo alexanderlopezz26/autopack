@@ -15,9 +15,12 @@
       "theme.dark": "Oscuro",
       "remote.title": "AutoPack | Acceso remoto",
       "remote.heading": "AutoPack Remoto",
+      "remote.badge": "Solo monitoreo remoto",
       "remote.intro": "Introduce el PIN de 6 dígitos que muestra AutoPack en la PC para abrir la HMI de forma segura.",
       "remote.pin.label": "PIN de sesión",
       "remote.submit": "Entrar a la HMI",
+      "remote.verifying": "Verificando PIN…",
+      "remote.security_note": "Sesión de solo lectura por HTTPS: los mandos de maquinaria, calibración y configuración local permanecen bloqueados.",
       "remote.error.empty": "Introduce el PIN.",
       "remote.error.invalid": "PIN incorrecto.",
       "remote.error.rate_limit": "Demasiados intentos. Espera 5 minutos.",
@@ -33,9 +36,12 @@
       "theme.dark": "Dark",
       "remote.title": "AutoPack | Remote Access",
       "remote.heading": "AutoPack Remote",
+      "remote.badge": "Read-only remote monitoring",
       "remote.intro": "Enter the 6-digit PIN shown by AutoPack on the PC to securely open the HMI.",
       "remote.pin.label": "Session PIN",
       "remote.submit": "Open HMI",
+      "remote.verifying": "Verifying PIN…",
+      "remote.security_note": "Read-only HTTPS session: machinery controls, calibration, and local settings remain locked.",
       "remote.error.empty": "Enter the PIN.",
       "remote.error.invalid": "Incorrect PIN.",
       "remote.error.rate_limit": "Too many attempts. Wait 5 minutes.",
@@ -473,6 +479,22 @@
     "Historial de intervenciones": "Intervention history",
     "Guías documentadas de recuperación": "Documented recovery playbooks",
     "Registro de actividad remota y bloqueos de seguridad": "Remote activity log & security blocks",
+    "Cerrar sesión remota": "Sign out remote session",
+    "Exportar reporte JSON": "Export JSON report",
+    "Inspector de evidencia del escenario": "Scenario evidence inspector",
+    "Matriz de evaluación de comandos (tiempo real)": "Command evaluation matrix (real time)",
+    "Tabla completa de mapeo: 16 estados secuenciales ↔ PackML": "Full mapping table: 16 sequence states ↔ PackML",
+    "Probar secuencia PLC I/O": "Test PLC I/O sequence",
+    "Sondear OPC UA local (127.0.0.1)": "Probe local OPC UA (127.0.0.1)",
+    "Comprobar compuerta física": "Check physical control gate",
+    "Exportar ciclos CSV": "Export cycles CSV",
+    "Fórmulas y unidades verificadas (ISO 22400)": "Verified formulas & units (ISO 22400)",
+    "Tendencia diaria de fallos": "Daily fault trend",
+    "Historial de fallas observadas": "Observed fault history",
+    "Ejecuta escenarios estandarizados con condiciones iniciales, secuencia esperada, fidelidad del gemelo digital y huella determinista verificable.": "Runs standardized scenarios with initial conditions, expected sequence, digital twin fidelity checks, and repeatable SHA-256 fingerprints.",
+    "Calculado únicamente con ciclos, tiempos y paros realmente ejecutados en el simulador. Si no hay ciclos en el filtro, se muestra «Sin datos».": "Calculated exclusively from real simulated cycles, timings, and stops. When no cycles match the filter, 'No data' is shown.",
+    "Alcance técnico: el detector visual está especializado en cajas kraft y etiquetas en posiciones definidas; requiere validación independiente con imágenes reales de planta.": "Technical scope: the visual detector is specialized for kraft boxes and defined label positions; independent validation on real plant images is still required.",
+    "Sin datos": "No data",
     "Se reintentará la conexión guardada automáticamente.": "Saved connection will be retried automatically.",
 
     // Settings
@@ -803,6 +825,7 @@
         applyExplicitI18n(document, normalized);
         walkAndTranslate(document.body, normalized);
       } finally {
+        if (observer) observer.takeRecords();
         isApplying = false;
       }
     }
@@ -848,6 +871,7 @@
           }
         }
       } finally {
+        if (observer) observer.takeRecords();
         isApplying = false;
       }
     });

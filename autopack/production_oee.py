@@ -7,6 +7,8 @@ cycles match a filter, OEE fields explicitly return None with has_data=False.
 
 from __future__ import annotations
 
+import csv
+import io
 import re
 import sqlite3
 from collections import Counter
@@ -285,6 +287,7 @@ class ProductionOEE:
                     "batch_id": active_batch or default_batch_id(),
                     "shift": active_shift or current_shift(),
                 },
+                "formulas": OEE_FORMULAS,
                 "note": "Sin ciclos simulados registrados para los filtros actuales.",
             }
 
@@ -350,5 +353,44 @@ class ProductionOEE:
                 "batch_id": active_batch or default_batch_id(),
                 "shift": active_shift or current_shift(),
             },
+            "formulas": OEE_FORMULAS,
             "note": "Indicadores calculados exclusivamente con tiempos y eventos reales del simulador.",
         }
+
+    def export_csv(
+        self,
+        *,
+        period: str = "all",
+        batch: str | None = None,
+        shift: str | None = None,
+        now: datetime | None = None,
+    ) -> str:
+        """Export filtered simulator production cycles to CSV with formula-injection neutralization."""
+        rows = self.list_cycles(period=period, batch=batch, shift=shift, now=now)
+        fields = [
+            "cycle_id", "started_at", "ended_at", "batch_id", "shift", "mode", "source",
+            "label", "category", "outcome", "cycle_seconds", "ideal_cycle_seconds",
+            "downtime_seconds", "fault_code", "fault_component", "stop_reason",
+        ]
+
+        def safe(val: Any) -> str:
+            text = "" if val is None else str(val)
+            if text.lstrip("\ufeff \t").startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
+                return "'" + text
+            return text
+
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(fields)
+        for row in rows:
+            writer.writerow([safe(row.get(k)) for k in fields])
+        return buf.getvalue()
+
+
+OEE_FORMULAS: dict[str, str] = {
+    "availability": "Disponibilidad (%) = (tiempo_operacion_s / (tiempo_operacion_s + tiempo_muerto_s)) * 100",
+    "performance": "Rendimiento (%) = min(100, (sum(tiempo_ciclo_ideal_s) / tiempo_operacion_s) * 100)",
+    "quality": "Calidad (%) = (ciclos_FINALIZADO / (FINALIZADO + RECHAZADO + REVISION)) * 100",
+    "oee": "OEE (%) = (Disponibilidad * Rendimiento * Calidad) / 10000",
+    "units": "Tiempos en segundos simulados (s); conteos en cajas/ciclos; porcentajes en %.",
+}

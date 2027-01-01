@@ -19,6 +19,7 @@
       <button id="inicio" class="boton inicio" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Iniciar ciclo</button>
       <button id="simular" class="boton secundario" title="Procesa el lote CSV configurado sin webcam" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span id="simular-texto">Simular CSV</span></button>
       <button id="reset" class="boton secundario" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/></svg>Restablecer</button>
+      <button type="button" id="remote-logout-btn" class="boton secundario" hidden>Cerrar sesión remota</button>
       <button id="paro" class="boton paro" aria-keyshortcuts="Escape" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>Paro de emergencia</button>
     </section>
   </div>
@@ -42,6 +43,7 @@
       <div class="twin3d-layout">
         <div class="twin3d-stage">
           <canvas id="twin-3d-canvas" aria-label="Simulación 3D interactiva de la estación AutoPack y electrónica ESP32"></canvas>
+          <p id="twin-kinematics-hud" class="vc-twin-hud" aria-live="polite">X: 0 mm · Z elevador: 0 mm · Brazo ST: 0° · Pinza S1: 47° · Colisiones: 0 · Demo 3D en reposo</p>
           <p class="twin3d-hint">Arrastra para rotar en 3D · Rueda del ratón para zoom · Sincronizado 1:1 con sensores y actuadores en vivo.</p>
         </div>
         <aside class="twin3d-pcb" aria-label="Mapa de pines ESP32 en tiempo real">
@@ -164,7 +166,7 @@
                 <path class="walkthrough-box-film" d="M-27-34h54v30h-54z"/>
               </g>
               <path id="walkthrough-travel" class="walkthrough-direction" d="M64 238H894m-12-8 12 8-12 8"/>
-              <text class="walkthrough-direction-label" x="480" y="18" text-anchor="middle">SECUENCIA DE TRANSPORTE Y EMPLAYADO</text>
+              <text class="walkthrough-direction-label" x="942" y="27" text-anchor="end">SECUENCIA DE TRANSPORTE Y EMPLAYADO</text>
             </svg>
           </div>
           <div class="walkthrough-copy">
@@ -298,7 +300,8 @@
         <div><span class="sobrelinea">Integración cerrada (8 pasos)</span><h2 id="vl-contract-title">Contrato AutoPack ↔ VisionLineEdge</h2></div>
         <span class="quality-demo-tag">Simulación autónoma · Sin dependencia obligatoria</span>
       </header>
-      <p class="operations-help">Ejecuta el ciclo completo de 8 pasos: detección de producto → solicitud de inspección → recepción de ID/receta → inspección VisionLine → resultado → decisión del controlador simulado → registro → evidencia en HMI.</p>
+      <p class="operations-help">Ejecuta el ciclo completo de 8 pasos: detección de producto → solicitud de inspección → recepción de ID/receta → inspección VisionLine → resultado → decisión del controlador simulado → registro → evidencia en HMI. Los fallos o timeouts llevan la celda a estado seguro REVISION (PackML HELD).</p>
+      <p id="vl-scope-note" class="quality-demo-footnote">Alcance técnico: el detector visual está especializado en cajas kraft y etiquetas en posiciones definidas; requiere validación independiente con imágenes reales de planta.</p>
       <div class="vc-controls">
         <div><label for="vl-fixture">Caso de inspección</label><select id="vl-fixture"></select></div>
         <div><label for="vl-part-id">Identificador de pieza (opcional)</label><input id="vl-part-id" maxlength="64" placeholder="AP-DEMO-001"></div>
@@ -528,7 +531,6 @@
       </section>
     </div>
   </section>
-  <footer><span>Sin conexión al prototipo físico</span><details id="process-operating-help"><summary>Ayuda del proceso</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
   <section id="diagnostics-view" role="tabpanel" aria-labelledby="diagnostics-tab" tabindex="0" hidden>
     <nav class="subnav" role="tablist" aria-label="Secciones de diagnóstico">
       <button type="button" id="diagnostics-tab-bench" class="subnav-button" role="tab" aria-selected="true" aria-controls="diagnostics-view-bench" data-subview-group="diagnostics" data-subview-target="diagnostics-view-bench">Banco</button>
@@ -624,6 +626,7 @@
             <button type="button" id="comm-run-all" class="boton inicio">Ejecutar los 13 escenarios</button>
             <div><label for="comm-scenario-select">Escenario individual</label><select id="comm-scenario-select"></select></div>
             <button type="button" id="comm-run-single" class="boton secundario">Ejecutar seleccionado</button>
+            <button type="button" id="comm-export-json" class="boton secundario" disabled>Exportar reporte JSON</button>
           </div>
           <p id="comm-status" class="diagnostics-note" role="status" aria-live="polite">Cargando catálogo de commissioning…</p>
           <div tabindex="0" role="region" aria-labelledby="comm-table-caption" class="vc-table-wrap">
@@ -633,14 +636,36 @@
               <tbody id="comm-results-body"><tr><th scope="row" colspan="8">Pulsa «Ejecutar los 13 escenarios» para generar evidencia determinista.</th></tr></tbody>
             </table>
           </div>
+          <section id="comm-evidence-panel" class="vc-evidence-card" aria-labelledby="comm-evidence-title" hidden>
+            <h3 id="comm-evidence-title">Inspector de evidencia del escenario</h3>
+            <dl id="comm-evidence-meta" class="vc-kv-grid"></dl>
+            <ul id="comm-evidence-criteria" class="vc-simple-list"></ul>
+          </section>
         </section>
         <section class="panel diagnostics-panel" aria-labelledby="packml-title">
           <header><div><span class="sobrelinea">ISA-TR88.00.02 / OMAC PackML</span><h2 id="packml-title">Diagnóstico del modelo de estados (16 etapas + mapeo PackML)</h2></div></header>
           <dl id="packml-live-summary" class="vc-kv-grid"></dl>
+          <h3>Matriz de evaluación de comandos (tiempo real)</h3>
+          <ul id="packml-command-matrix" class="vc-simple-list"></ul>
+          <details class="vc-runbook">
+            <summary>Tabla completa de mapeo: 16 estados secuenciales ↔ PackML</summary>
+            <div tabindex="0" role="region" aria-label="Tabla de mapeo PackML" class="vc-table-wrap">
+              <table class="vc-table vc-table-packml">
+                <thead><tr><th>Paso</th><th>Estado AutoPack</th><th>Estado PackML</th><th>Espera / Límite</th><th>Transiciones permitidas</th></tr></thead>
+                <tbody id="packml-catalog-body"></tbody>
+              </table>
+            </div>
+          </details>
         </section>
         <section class="panel diagnostics-panel" aria-labelledby="io-contract-title">
           <header><div><span class="sobrelinea">Controladores · OPC UA · MQTT · ESP32</span><h2 id="io-contract-title">Interfaz de entradas y salidas (I/O Contract)</h2></div></header>
           <p id="io-safety-note" class="diagnostics-note"></p>
+          <div class="vc-controls">
+            <button type="button" id="io-run-plc-test" class="boton secundario">Probar secuencia PLC I/O</button>
+            <button type="button" id="io-probe-opcua" class="boton secundario">Sondear OPC UA local (127.0.0.1)</button>
+            <button type="button" id="io-check-physical" class="boton secundario">Comprobar compuerta física</button>
+          </div>
+          <p id="io-probe-status" class="diagnostics-note" role="status" aria-live="polite">Modo predeterminado: simulado. La seguridad de máquina reside fuera de la aplicación web.</p>
           <div tabindex="0" role="region" aria-labelledby="io-table-caption" class="vc-table-wrap">
             <table class="vc-table vc-table-io">
               <caption id="io-table-caption" class="sr-only">Tabla de señales de entrada y salida de AutoPack</caption>
@@ -659,9 +684,14 @@
             <div><label for="oee-filter-batch">Lote</label><select id="oee-filter-batch"><option value="all">Todos los lotes</option></select></div>
             <div><label for="oee-filter-shift">Turno</label><select id="oee-filter-shift"><option value="all">Todos los turnos</option><option value="T1">Turno T1 (06–14)</option><option value="T2">Turno T2 (14–22)</option><option value="T3">Turno T3 (22–06)</option></select></div>
             <button type="button" id="oee-refresh" class="boton secundario">Actualizar OEE</button>
+            <a id="oee-export-csv" class="boton secundario" href="/api/oee/export?period=all" download="autopack-oee-cycles.csv">Exportar ciclos CSV</a>
           </div>
           <p id="oee-panel-status" class="diagnostics-note" role="status" aria-live="polite">Consultando datos reales del simulador…</p>
           <dl id="oee-kpi-cards" class="vc-kv-grid"></dl>
+          <details class="vc-runbook">
+            <summary>Fórmulas y unidades verificadas (ISO 22400)</summary>
+            <ul id="oee-formulas-list" class="vc-simple-list"></ul>
+          </details>
           <form id="oee-context-form" class="vc-controls vc-inline-form">
             <div><label for="oee-ctx-batch">Lote activo (próximos ciclos)</label><input id="oee-ctx-batch" maxlength="48" placeholder="LOT-20261227-01" required></div>
             <div><label for="oee-ctx-shift">Turno activo</label><select id="oee-ctx-shift"><option value="T1">T1</option><option value="T2">T2</option><option value="T3">T3</option></select></div>
@@ -704,6 +734,15 @@
           </div>
           <h3>Historial de intervenciones</h3>
           <ul id="maint-interventions-list" class="vc-audit-list"></ul>
+          <h3>Tendencia diaria de fallos</h3>
+          <ul id="maint-trends" class="vc-simple-list"></ul>
+          <h3>Historial de fallas observadas</h3>
+          <div tabindex="0" role="region" aria-label="Historial de fallas observadas" class="vc-table-wrap">
+            <table class="vc-table vc-table-faults">
+              <thead><tr><th>Fecha (UTC)</th><th>Origen</th><th>Componente</th><th>Código</th><th>Etapa</th><th>Tiempo muerto</th></tr></thead>
+              <tbody id="maint-fault-history-body"><tr><th scope="row" colspan="6">Sin fallas registradas todavía.</th></tr></tbody>
+            </table>
+          </div>
           <h3>Guías documentadas de recuperación</h3>
           <div id="maint-runbooks" class="vc-runbooks"></div>
         </section>
@@ -752,4 +791,5 @@
       </section>
     </div>
   </section>
+  <footer><span>Sin conexión al prototipo físico</span><details id="process-operating-help"><summary>Ayuda del proceso</summary><p>En manual, mantén los sensores pulsados o usa las teclas 1, 2, 7 y 6. Ajusta SP para sujetar la caja. Escape solicita paro. Para ejecutar el lote configurado, desactiva la webcam y pulsa Simular CSV. Puedes elegir el lote y la receta al abrir la HMI con --boxes y --config.</p></details></footer>
 </main><script src="/app.js"></script><script src="/calibracion.js"></script><script src="/operations.js"></script><script src="/station-diagram.js"></script><script src="/diagnostics.js"></script><script src="/experiments.js"></script><script src="/navigation.js"></script><script src="/walkthrough.js"></script><script src="/settings.js"></script><script src="/digital-twin-3d.js"></script><script src="/commissioning.js"></script></body></html>

@@ -27,7 +27,12 @@ from autopack.commissioning import list_commissioning_scenarios, run_commissioni
 from autopack.diagnostics import Diagnostics, RecoveryConflict
 from autopack import scenario_replay
 from autopack import experiments
-from autopack.io_interface import io_contract_document, validate_physical_control_request
+from autopack.io_interface import (
+    io_contract_document,
+    probe_opcua_mirror,
+    run_plc_io_sequence,
+    validate_physical_control_request,
+)
 from autopack.maintenance import MaintenanceStore
 from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUEST
 from autopack.packml import full_state_model_catalog
@@ -85,7 +90,9 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                    quality_token=None, release_token=None, shutdown_token=None,
                    config_path=BASE / "datos/simulacion_hmi.csv",
                    boxes_path=BASE / "datos/cajas_simulacion.csv", calibration_base=None,
-                   host=None, https_only=None, deployment_mode=None, allowed_hosts=None):
+                   host=None, https_only=None, deployment_mode=None, allowed_hosts=None,
+                   remote_session_ttl_s=43200):
+    session_ttl = max(0.05, float(remote_session_ttl_s))
     data_root = Path(calibration_base) if calibration_base is not None else get_data_root()
     bind_host = (host if host is not None else os.getenv("AUTOPACK_HOST", "127.0.0.1")).strip() or "127.0.0.1"
     enforce_https = (
@@ -272,6 +279,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                 return False
             token_hash = hashlib.sha256(morsel.value.encode("utf-8")).hexdigest()
             now = time.monotonic()
+            expired = False
             with remote_lock:
                 if not remote_state["enabled"] or not remote_state["host"]:
                     return False
@@ -281,7 +289,17 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     if exp > now:
                         return True
                     sessions.pop(token_hash, None)
-                    return False
+                    expired = True
+            if expired:
+                log_remote_event(
+                    "session_expired",
+                    client_ip=self.client_ip(),
+                    method=self.command,
+                    path=urlsplit(self.path).path,
+                    status=401,
+                    detail="Sesión remota expirada por TTL",
+                )
+                return False
             expected = self.expected_remote_cookie()
             return bool(expected) and hmac.compare_digest(morsel.value, expected)
 
@@ -687,8 +705,48 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if ruta == "/api/io/contract":
                 self.responder(200, io_contract_document(active_mode="simulated", physical_enabled=False))
                 return
+            if ruta == "/api/io/physical-check":
+                with cerrojo:
+                    has_fault = sistema.emergencia or (sistema.control is not None and sistema.control.estado == "FALLO")
+                    hb_ok = (time.monotonic() - sistema.ultimo_contacto <= sistema.HEARTBEAT_TIMEOUT) or not sistema.activo
+                gate = validate_physical_control_request(
+                    access=access,
+                    operator_confirmed=True,
+                    hardware_safety_acknowledged=True,
+                    has_active_fault=has_fault,
+                    heartbeat_valid=hb_ok,
+                )
+                self.responder(200, gate)
+                return
+            if ruta == "/api/io/opcua-probe":
+                if not self.require_local_host():
+                    return
+                query = parse_qs(urlsplit(self.path).query)
+                endpoint = (query.get("endpoint") or ["opc.tcp://127.0.0.1:4840/autopack/"])[0]
+                try:
+                    self.responder(200, probe_opcua_mirror(endpoint))
+                except ValueError as error:
+                    self.responder(400, {"error": str(error)})
+                return
             if ruta == "/api/visionline/contract":
                 self.responder(200, visionline_bridge.status())
+                return
+            if ruta == "/api/oee/export":
+                query = parse_qs(urlsplit(self.path).query)
+                period = (query.get("period") or ["all"])[0]
+                batch = (query.get("batch") or [None])[0]
+                shift = (query.get("shift") or [None])[0]
+                try:
+                    with cerrojo:
+                        csv_text = sistema.oee_store.export_csv(period=period, batch=batch, shift=shift)
+                    self.responder(
+                        200,
+                        csv_text.encode("utf-8"),
+                        "text/csv; charset=utf-8",
+                        extra_headers=[("Content-Disposition", 'attachment; filename="autopack-oee-cycles.csv"')],
+                    )
+                except ValueError as error:
+                    self.responder(400, {"error": str(error)})
                 return
             if ruta == "/api/oee":
                 query = parse_qs(urlsplit(self.path).query)
@@ -1015,7 +1073,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                                 while len(sessions) >= 128:
                                     sessions.pop(next(iter(sessions)))
                                 session_token = secrets.token_hex(32)
-                                sessions[hashlib.sha256(session_token.encode("utf-8")).hexdigest()] = now + 43200
+                                sessions[hashlib.sha256(session_token.encode("utf-8")).hexdigest()] = now + session_ttl
                     if rate_limited:
                         log_remote_event(
                             "login_rate_limited",
@@ -1046,7 +1104,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                         status=200,
                         detail="Sesión remota de monitoreo autenticada",
                     )
-                    cookie = f"{remote_cookie_name}={session_token}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=43200"
+                    cookie = f"{remote_cookie_name}={session_token}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age={int(max(1, session_ttl))}"
                     self.responder(200, {"ok": True}, extra_headers=[("Set-Cookie", cookie)])
                     return
                 if self.path == "/api/remote/logout":
@@ -1087,13 +1145,22 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                     part_id = datos.get("part_id")
                     recipe_id = datos.get("recipe_id")
                     use_http = bool(datos.get("use_http", False))
+                    fallback_to_sim = bool(datos.get("fallback_to_sim", False))
                     result = visionline_bridge.run_cycle(
                         recipe,
                         fixture_id=fixture_id,
                         part_id=part_id if isinstance(part_id, str) else None,
                         recipe_id=recipe_id if isinstance(recipe_id, str) else None,
                         use_http=use_http,
+                        fallback_to_sim=fallback_to_sim,
                     )
+                    self.responder(200, result)
+                    return
+                if self.path == "/api/io/simulate-plc":
+                    frames = datos.get("frames")
+                    if frames is not None and not isinstance(frames, list):
+                        raise ValueError("frames debe ser una lista de tramas I/O.")
+                    result = run_plc_io_sequence(frames)
                     self.responder(200, result)
                     return
                 if self.path == "/api/io/physical-check":
