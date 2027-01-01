@@ -15,9 +15,12 @@
       "theme.dark": "Oscuro",
       "remote.title": "AutoPack | Acceso remoto",
       "remote.heading": "AutoPack Remoto",
+      "remote.badge": "Solo monitoreo remoto",
       "remote.intro": "Introduce el PIN de 6 dígitos que muestra AutoPack en la PC para abrir la HMI de forma segura.",
       "remote.pin.label": "PIN de sesión",
       "remote.submit": "Entrar a la HMI",
+      "remote.verifying": "Verificando PIN…",
+      "remote.security_note": "Sesión de solo lectura por HTTPS: los mandos de maquinaria, calibración y configuración local permanecen bloqueados.",
       "remote.error.empty": "Introduce el PIN.",
       "remote.error.invalid": "PIN incorrecto.",
       "remote.error.rate_limit": "Demasiados intentos. Espera 5 minutos.",
@@ -33,9 +36,12 @@
       "theme.dark": "Dark",
       "remote.title": "AutoPack | Remote Access",
       "remote.heading": "AutoPack Remote",
+      "remote.badge": "Read-only remote monitoring",
       "remote.intro": "Enter the 6-digit PIN shown by AutoPack on the PC to securely open the HMI.",
       "remote.pin.label": "Session PIN",
       "remote.submit": "Open HMI",
+      "remote.verifying": "Verifying PIN…",
+      "remote.security_note": "Read-only HTTPS session: machinery controls, calibration, and local settings remain locked.",
       "remote.error.empty": "Enter the PIN.",
       "remote.error.invalid": "Incorrect PIN.",
       "remote.error.rate_limit": "Too many attempts. Wait 5 minutes.",
@@ -819,6 +825,7 @@
         applyExplicitI18n(document, normalized);
         walkAndTranslate(document.body, normalized);
       } finally {
+        if (observer) observer.takeRecords();
         isApplying = false;
       }
     }
@@ -864,6 +871,7 @@
           }
         }
       } finally {
+        if (observer) observer.takeRecords();
         isApplying = false;
       }
     });

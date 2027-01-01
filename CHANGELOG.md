@@ -11,6 +11,12 @@ All notable changes to **AutoPack** are documented in this file. Prebuilt Window
 - **VisionLineEdge Fail-Safe Hold (`autopack/visionline_bridge.py`)**: defaulted HTTP timeout/unreachable errors to safe `REVISION` (PackML `HELD`) instead of silent pass, added `timeout_fault` fixture, live loopback HTTP contract tests (`PASS`/`FAIL`/`500`), and explicit kraft-box visual scope notice.
 - **OEE Formulas, CSV Export, Maintenance History/Trends & Remote Session Expiration (`autopack/production_oee.py`, `servidor_hmi.py`, `hmi/app.js`, `hmi/commissioning.js`)**: exposed ISO 22400 formulas/units + formula-safe `GET /api/oee/export`, added Maintenance fault history table and daily trend view, added configurable `remote_session_ttl_s` with `session_expired` audit logging, and added an explicit `Cerrar sesión remota` button in remote read-only mode.
 
+### Changed
+- **Full-HMI UI/UX, Typography, Forms & Remote Login Redesign (`hmi/remote-login.html`, `hmi/remote-login.js`, `hmi/index.html`, `hmi/styles.css`, `hmi/themes.css`, `hmi/i18n.js`)**: upgraded `/remote-login` to match the HMI Design System with the 3-state segmented theme control + circular `startViewTransition` reveal, read-only security badge and reassurance strip, doubled error validation (`aria-invalid` / `:user-invalid`), and loading feedback; balanced desktop/tablet/mobile KPI grids for OEE (4×2) and Maintenance (5 + full-width predictive/RUL callout); added semantic soft-fill status badges, balanced prose measure (`68ch`), centered dashed empty states, `>= 44px` mobile touch targets, and form `:user-invalid` cues across dark and light modes.
+
+### Fixed
+- **HMI Layout, Diagram & i18n Round-Trip (`hmi/index.html`, `hmi/styles.css`, `hmi/i18n.js`)**: moved `<footer>` below `#diagnostics-view` so it no longer renders above the Diagnostics subnav, resolved the top-left SVG label collision in the station diagram, fixed button styling on `<a id="oee-export-csv" class="boton secundario">`, prevented sticky header subnav clipping with `scroll-margin-top`, and drained synchronous `MutationObserver` records (`observer.takeRecords()`) in `hmi/i18n.js` so switching `ES -> EN -> ES` restores Spanish labels accurately without reload.
+
 ## v1.2.0 — 2026-12-27
 
 ### Added
