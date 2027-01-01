@@ -9,7 +9,12 @@ import pytest
 from autopack.diagnostics import Diagnostics, run_scenario
 from autopack.hmi import SistemaHMI
 from autopack.simulacion import leer_configuracion
-from autopack.twin_fidelity import compute_twin_kinematics, verify_trace_fidelity
+from autopack.twin_fidelity import (
+    check_envelope_and_collisions,
+    compute_twin_kinematics,
+    verify_pause_and_reset_fidelity,
+    verify_trace_fidelity,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE = ROOT / "datos/simulacion_hmi.csv"
@@ -167,5 +172,40 @@ def test_digital_twin_3d_js_matches_live_hmi_state_contract(tmp_path):
         assert mapped["pins"]["MB"]["active"] is True
         assert mapped["pins"]["IR1"]["active"] is True
         assert mapped["pins"]["IR2"]["active"] is False
+        assert mapped["kinematics"]["interlocksOk"] is True
+        assert mapped["kinematics"]["collisionAlert"] is False
     finally:
         system.cerrar()
+
+
+def test_mechanical_collision_and_envelope_limits_detection():
+    unsafe_kin = {
+        "box_x_mm": 1500.0,
+        "lift_mm": 180.0,
+        "arm_steps": 512,
+        "arm_angle_deg": 90.0,
+        "servo_deg": 0,
+        "sp_adc": 950,
+        "conveyor_running": True,
+        "turntable_running": True,
+        "lift_command": "RETRAYENDO",
+        "heater_active": True,
+    }
+    issues = check_envelope_and_collisions(unsafe_kin, {"IR1": 5000})
+    codes = {i["check"] for i in issues}
+    assert "physical_envelope_limit" in codes
+    assert "sensor_scale_limit" in codes
+    assert "collision_conveyor_lift" in codes
+    assert "collision_turntable_arm" in codes
+    assert "collision_lift_retract" in codes
+    assert "collision_thermal_clamp" in codes
+
+
+@pytest.mark.parametrize("pause_stage", ["CENTRADO", "PRESION", "GIRO", "CORTE"])
+def test_pause_zero_ghost_motion_and_clean_reset_fidelity(pause_stage):
+    recipe = leer_configuracion(RECIPE)
+    res = verify_pause_and_reset_fidelity(recipe, pause_stage=pause_stage)
+    assert res["passed"] is True, res
+    assert res["zero_ghost_motion"] is True
+    assert res["clean_reset_pose"] is True
+    assert res["restart_fidelity_passed"] is True

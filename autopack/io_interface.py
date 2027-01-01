@@ -351,3 +351,78 @@ class ExternalPlcTestHarness:
                 "ST_steps": self.actuators["ST"].posicion,
             },
         }
+
+
+DEFAULT_PLC_TEST_FRAMES: tuple[dict[str, Any], ...] = (
+    {"tiempo": 0.0, "IR1": False, "IR2": False, "IR6": False, "IR7": False, "SP": 0, "etiqueta_demo": "azul"},
+    {"tiempo": 0.5, "IR1": True, "IR2": False, "IR6": False, "IR7": False, "SP": 0, "etiqueta_demo": "azul"},
+    {"tiempo": 1.2, "IR1": False, "IR2": True, "IR6": False, "IR7": False, "SP": 0, "etiqueta_demo": "azul"},
+    {"tiempo": 1.3, "IR1": False, "IR2": True, "IR6": False, "IR7": False, "SP": 0, "etiqueta_demo": "azul"},
+    {"tiempo": 2.0, "IR1": False, "IR2": False, "IR6": False, "IR7": False, "SP": 950, "etiqueta_demo": "azul"},
+)
+
+
+def run_plc_io_sequence(
+    frames: list[dict[str, Any]] | None = None,
+    *,
+    objetivo_vueltas: int = 5,
+    umbral_presion: int = 900,
+) -> dict[str, Any]:
+    """Run a deterministic sequence of external PLC I/O frames through ExternalPlcTestHarness."""
+    selected = list(DEFAULT_PLC_TEST_FRAMES) if frames is None else list(frames)
+    if not 1 <= len(selected) <= 100:
+        raise ValueError("La secuencia PLC debe contener entre 1 y 100 tramas I/O.")
+    harness = ExternalPlcTestHarness(
+        objetivo_vueltas=objetivo_vueltas,
+        umbral_presion=umbral_presion,
+        source="external_plc_contract_test",
+    )
+    results = [harness.step(frame) for frame in selected]
+    return {
+        "validation_level": "external_controller_contract_test",
+        "physical_outputs_energized": False,
+        "frame_count": len(results),
+        "final_stage": results[-1]["stage"],
+        "final_packml_state": results[-1]["packml_state"],
+        "steps": results,
+    }
+
+
+def probe_opcua_mirror(endpoint: str = "opc.tcp://127.0.0.1:4840/autopack/", *, timeout: float = 1.5) -> dict[str, Any]:
+    """Probe a loopback-only local OPC UA mirror and return verified snapshot or honest offline status."""
+    import asyncio
+    import json
+    from urllib.parse import urlsplit
+
+    parsed = urlsplit(endpoint)
+    if parsed.scheme != "opc.tcp" or parsed.hostname != "127.0.0.1":
+        raise ValueError("Por seguridad solo se permite sondear el espejo OPC UA local en 127.0.0.1.")
+
+    async def _read():
+        from asyncua import Client, ua
+        from autopack.ot import NAMESPACE
+
+        async with Client(endpoint, timeout=timeout) as client:
+            index = await client.get_namespace_index(NAMESPACE)
+            raw_snapshot = await client.get_node(ua.NodeId("Snapshot", index)).read_value()
+            fresh = await client.get_node(ua.NodeId("Fresh", index)).read_value()
+            return json.loads(raw_snapshot), bool(fresh)
+
+    try:
+        snapshot, fresh = asyncio.run(_read())
+        return {
+            "reachable": True,
+            "status": "verified_live_opcua" if fresh else "connected_stale",
+            "endpoint": endpoint,
+            "fresh": fresh,
+            "snapshot": snapshot,
+        }
+    except Exception as exc:
+        return {
+            "reachable": False,
+            "status": "not_running",
+            "endpoint": endpoint,
+            "fresh": False,
+            "snapshot": None,
+            "detail": f"Espejo OPC UA local no activo en {endpoint} ({type(exc).__name__}). Inicia 'python -m autopack.ot serve' para probarlo en vivo.",
+        }

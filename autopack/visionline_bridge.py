@@ -84,7 +84,21 @@ SIMULATED_FIXTURES: dict[str, dict[str, Any]] = {
         "force_decision": "review",
         "recipe_id": "RCP-MED-RED-01",
     },
+    "timeout_fault": {
+        "id": "timeout_fault",
+        "label_es": "Timeout / fallo de comunicación VisionLine (paro seguro HELD)",
+        "label_en": "VisionLine timeout / comms fault (safe hold HELD)",
+        "expected_color": "rojo",
+        "demo_label": "correct",
+        "force_timeout": True,
+        "recipe_id": "RCP-MED-RED-01",
+    },
 }
+
+VISION_SCOPE_NOTICE = (
+    "El detector visual está especializado en cajas kraft y etiquetas en posiciones definidas; "
+    "no sustituye una validación independiente con imágenes reales de planta ni visión industrial general."
+)
 
 
 def map_visionline_decision(vl_decision: str, *, reason: str = "", model_version: str = "visionline-sim-1.0") -> Inspection:
@@ -109,6 +123,30 @@ def _simulated_visionline_inspect(request_id: str, part_id: str, recipe_id: str,
 
     started = time.perf_counter_ns()
     image = draw_box(box_label)
+    if spec.get("force_timeout"):
+        encoded, png_buf = cv2.imencode(".png", image)
+        png_bytes = png_buf.tobytes() if encoded else b""
+        inspection = Inspection("review", "visionline_timeout_safe_hold", version="visionline-fail-safe-1")
+        return {
+            "id": request_id,
+            "part_id": part_id,
+            "recipe_id": recipe_id,
+            "image_reference": f"synthetic:{fixture_id}.png",
+            "image_sha256": hashlib.sha256(png_bytes).hexdigest() if png_bytes else "",
+            "model_version": "visionline-fail-safe-1",
+            "protocol": "autopack-visionline-v1",
+            "threshold": 0.50,
+            "score": None,
+            "decision": "ERROR",
+            "reason": "visionline_timeout_safe_hold",
+            "error": "Timeout simulado de VisionLineEdge: celda llevada a estado seguro REVISION (PackML HELD).",
+            "inference_ms": 0.0,
+            "latency_ms": 3000.0,
+            "adapter_mode": "simulated_timeout",
+            "evidence_png_b64": base64.b64encode(png_bytes).decode("ascii") if png_bytes else None,
+            "delivery": {"status": "timeout", "attempts": 1, "duplicates": 0},
+            "mapped_inspection": inspection,
+        }
     inspection = inspect_image(image)
     if spec.get("force_decision") == "review":
         inspection = Inspection("review", "uncertain_score_band", version=inspection.version)
@@ -256,6 +294,8 @@ class VisionLineBridge:
             "contract_version": CONTRACT_VERSION,
             "optional_dependency": True,
             "default_adapter": "simulated",
+            "fail_safe_policy": "safe_hold_revision",
+            "vision_scope_notice": VISION_SCOPE_NOTICE,
             "configured_http_url": self.visionline_url,
             "fixtures": list(SIMULATED_FIXTURES.values()),
             "recent_cycles": recent,
@@ -269,6 +309,7 @@ class VisionLineBridge:
         part_id: str | None = None,
         recipe_id: str | None = None,
         use_http: bool = False,
+        fallback_to_sim: bool = False,
         image_name: str | None = None,
     ) -> dict[str, Any]:
         """Execute the full 8-step AutoPack <-> VisionLineEdge commissioning cycle."""
@@ -324,10 +365,37 @@ class VisionLineBridge:
                                 image_name or f"{fixture_id}.png",
                             )
                         except (URLError, OSError, ValueError) as exc:
-                            fallback_note = f"VisionLine HTTP no disponible ({exc}); se aplicó degradación segura a simulación."
-                            vl_result = _simulated_visionline_inspect(
-                                request_id, resolved_part_id, resolved_recipe_id, fixture_id
-                            )
+                            if fallback_to_sim:
+                                fallback_note = f"VisionLine HTTP no disponible ({exc}); fallback explícito a simulación."
+                                vl_result = _simulated_visionline_inspect(
+                                    request_id, resolved_part_id, resolved_recipe_id, fixture_id
+                                )
+                            else:
+                                fallback_note = f"VisionLine HTTP no disponible o timeout ({exc}); aplicado estado seguro REVISION (PackML HELD)."
+                                vl_result = {
+                                    "id": request_id,
+                                    "part_id": resolved_part_id,
+                                    "recipe_id": resolved_recipe_id,
+                                    "image_reference": image_name or f"{fixture_id}.png",
+                                    "image_sha256": "",
+                                    "model_version": "visionline-http-fail-safe",
+                                    "protocol": "http-v1",
+                                    "threshold": 0.50,
+                                    "score": None,
+                                    "decision": "ERROR",
+                                    "reason": "visionline_http_timeout_or_unreachable",
+                                    "error": str(exc),
+                                    "inference_ms": 0.0,
+                                    "latency_ms": 0.0,
+                                    "adapter_mode": "http_fail_safe",
+                                    "evidence_png_b64": None,
+                                    "delivery": {"status": "failed", "attempts": 1, "duplicates": 0},
+                                    "mapped_inspection": Inspection(
+                                        "review",
+                                        "visionline_http_timeout_or_unreachable",
+                                        version="visionline-http-fail-safe",
+                                    ),
+                                }
                     else:
                         vl_result = _simulated_visionline_inspect(
                             request_id, resolved_part_id, resolved_recipe_id, fixture_id

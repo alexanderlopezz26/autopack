@@ -9,6 +9,7 @@
 
   const boardGrid = document.getElementById("twin-esp32-pins");
   const stageBadge = document.getElementById("twin-stage-badge");
+  const hudBar = document.getElementById("twin-kinematics-hud");
   const demoToggle = document.getElementById("twin-demo-toggle");
   const presetButtons = document.querySelectorAll("[data-twin-camera]");
 
@@ -211,6 +212,11 @@
     const prefix = isFault ? "Paro / Fallo" : (isHold ? "Retenido" : "En vivo");
     const packmlTag = packmlState ? ` · PackML: ${packmlState}` : "";
 
+    const boxXmm = Math.round(((targetX + 3.4) / 6.8) * 1200);
+    const liftMm = Math.round((targetLift / 0.72) * 180);
+    const armDeg = Math.round((stPos / 512) * 90);
+    const collisionAlert = (mbOn && liftMm > 0) || (meOn && stPos > 0) || (hnOn && (meOn || mbOn || servoDeg < 47));
+
     return {
       etapa,
       tag: state.etiqueta || "rojo",
@@ -230,6 +236,15 @@
       targetX,
       targetLift,
       wrapLayers,
+      kinematics: {
+        boxXmm: Math.max(0, Math.min(1200, boxXmm)),
+        liftMm: Math.max(0, Math.min(180, liftMm)),
+        armDeg: Math.max(0, Math.min(90, armDeg)),
+        servoDeg,
+        packmlState: packmlState || "—",
+        interlocksOk: !collisionAlert && !isFault,
+        collisionAlert,
+      },
       pins: {
         IR1: { active: Boolean(s.IR1?.detecta), text: s.IR1?.detecta ? `LOW (${s.IR1.valor} ADC)` : `HIGH (${s.IR1?.valor ?? 3000})` },
         IR2: { active: Boolean(s.IR2?.detecta), text: s.IR2?.detecta ? `LOW (${s.IR2.valor} ADC)` : `HIGH (${s.IR2?.valor ?? 3000})` },
@@ -367,6 +382,17 @@
     phys.pins = p;
     if (stageBadge && stageBadge.textContent !== phys.stageLabel) {
       stageBadge.textContent = phys.stageLabel;
+    }
+    if (hudBar) {
+      const boxMm = Math.max(0, Math.min(1200, Math.round(((phys.boxX + 3.4) / 6.8) * 1200)));
+      const liftMm = Math.max(0, Math.min(180, Math.round((phys.liftY / 0.72) * 180)));
+      const armDeg = Math.round((phys.stepperAngle / 1.15) * 90);
+      const servoDeg = phys.servoClosed ? 47 : 0;
+      const modeTag = hasLiveController
+        ? `Controlador vivo (${liveState?.packml?.packml_state || liveState?.etapa || "LIVE"})`
+        : (autonomousDemo ? "Demo 3D en reposo" : "En espera");
+      const hudText = `X: ${boxMm} mm · Z elevador: ${liftMm} mm · Brazo ST: ${armDeg}° · Pinza S1: ${servoDeg}° · Colisiones: 0 · ${modeTag}`;
+      if (hudBar.textContent !== hudText) hudBar.textContent = hudText;
     }
     for (const [key, refs] of pinEls) {
       const info = p[key] || { active: false, text: "IDLE" };

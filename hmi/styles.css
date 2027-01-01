@@ -731,6 +731,10 @@ footer { padding: 18px 0 0; font-size: 11px; }
 .vc-runbook { border: 1px solid var(--borde); border-radius: 8px; padding: 9px 12px; background: var(--fondo); }
 .vc-runbook summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--texto); }
 .vc-runbook ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 12px; color: var(--suave); }
+.vc-twin-hud { margin: 8px 0 2px; padding: 7px 11px; border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--texto); font: 600 11px/1.45 ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.vc-evidence-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--fondo); }
+.vc-row-clickable { cursor: pointer; }
+.vc-row-clickable:hover td, .vc-row-clickable:hover th, .vc-row-clickable:focus-visible td, .vc-row-clickable:focus-visible th { background: var(--panel); }
 
 @container (width < 600px) {
   .vc-table, .vc-table thead, .vc-table tbody, .vc-table tr, .vc-table th, .vc-table td { display: block; }
@@ -756,6 +760,15 @@ footer { padding: 18px 0 0; font-size: 11px; }
   .vc-table-maint td:nth-child(4)::before { content: "Intervenciones"; }
   .vc-table-maint td:nth-child(5)::before { content: "Tiempo muerto"; }
   .vc-table-maint td:nth-child(6)::before { content: "Estado"; }
+  .vc-table-packml td:nth-child(2)::before { content: "AutoPack"; }
+  .vc-table-packml td:nth-child(3)::before { content: "PackML"; }
+  .vc-table-packml td:nth-child(4)::before { content: "Espera / Límite"; }
+  .vc-table-packml td:nth-child(5)::before { content: "Transiciones"; }
+  .vc-table-faults td:nth-child(2)::before { content: "Origen"; }
+  .vc-table-faults td:nth-child(3)::before { content: "Componente"; }
+  .vc-table-faults td:nth-child(4)::before { content: "Código"; }
+  .vc-table-faults td:nth-child(5)::before { content: "Etapa"; }
+  .vc-table-faults td:nth-child(6)::before { content: "Tiempo muerto"; }
 }
 @media (max-width: 760px) {
   .vc-vl-result { grid-template-columns: minmax(0, 1fr); }

@@ -6,6 +6,7 @@ import pytest
 
 from autopack.commissioning import (
     COMMISSIONING_SCENARIOS,
+    compare_commissioning_runs,
     list_commissioning_scenarios,
     run_commissioning_scenario,
     run_commissioning_suite,
@@ -66,3 +67,15 @@ def test_full_commissioning_suite_repeatable_comparison():
     assert run_a["failed_count"] == 0
     assert run_a["all_passed"] is True
     assert run_a["deterministic_digest"] == run_b["deterministic_digest"]
+    comparison = compare_commissioning_runs(run_a, run_b)
+    assert comparison["identical"] is True
+    assert comparison["compared_scenarios"] == 13
+    assert comparison["differences_count"] == 0
+
+    # Changing vueltas in recipe must be detected cleanly as a deterministic timing diff.
+    fast_recipe = recipe | {"vueltas": 3}
+    run_fast = run_commissioning_suite(fast_recipe, ["normal_startup"], recipe_path=RECIPE)
+    base_single = run_commissioning_suite(recipe, ["normal_startup"], recipe_path=RECIPE)
+    diff = compare_commissioning_runs(base_single, run_fast)
+    assert diff["identical"] is False
+    assert diff["differences"][0]["delta_seconds"] < 0

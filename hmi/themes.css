@@ -337,7 +337,9 @@ html[data-theme="light"] .vc-controls select { color: #26394d; border-color: #cb
 html[data-theme="light"] .vc-kv-grid > div,
 html[data-theme="light"] .vc-table tbody th,
 html[data-theme="light"] .vc-table tbody td,
-html[data-theme="light"] .vc-runbook { background: #f7f9fc; }
+html[data-theme="light"] .vc-runbook,
+html[data-theme="light"] .vc-twin-hud,
+html[data-theme="light"] .vc-evidence-card { background: #f7f9fc; }
 html[data-theme="light"] .vc-table thead th { background: #edf2f7; color: #3c4f63; }
 
 @media (max-width: 1179px) {

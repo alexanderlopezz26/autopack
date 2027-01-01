@@ -240,6 +240,20 @@ async function cambiarCiclo(ruta, datos) {
 $("#inicio").addEventListener("click", () => cambiarCiclo("/api/iniciar", {cliente, ia: $("#usar-ia").checked}));
 $("#simular").addEventListener("click", () => cambiarCiclo("/api/simular", {cliente, ia: $("#usar-ia").checked}));
 $("#reset").addEventListener("click", () => { liberar(false); cambiarCiclo("/api/restablecer", {}); });
+const remoteLogoutEl = $("#remote-logout-btn");
+if (remoteLogoutEl) {
+  remoteLogoutEl.addEventListener("click", async () => {
+    remoteLogoutEl.disabled = true;
+    try {
+      await fetch("/api/remote/logout", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: "{}",
+      });
+    } catch (_) {}
+    window.location.replace("/remote-login");
+  });
+}
 function parar() {
   if (!conectado) return;
   liberar(false);
@@ -282,6 +296,8 @@ function mostrar(datos) {
   const ajeno = datos.propietario && datos.propietario !== cliente;
   const soloLecturaRemota = Boolean(datos.remote_read_only);
   const enMantenimiento = Boolean(datos.maintenance_mode);
+  const remoteLogoutBtn = $("#remote-logout-btn");
+  if (remoteLogoutBtn) remoteLogoutBtn.hidden = !soloLecturaRemota;
   $("#conexion").textContent = soloLecturaRemota ? "Remoto (solo monitoreo)" : ajeno ? "Otra pestaña controla" : "Controlador conectado";
   $("#led-conexion").className = "led verde";
   $("#inicio").disabled = cambiando || soloLecturaRemota || enMantenimiento || datos.etapa !== "APAGADO";

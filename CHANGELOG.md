@@ -2,6 +2,15 @@
 
 All notable changes to **AutoPack** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/autopack/releases).
 
+## Unreleased (Goal 05 Deep Virtual Commissioning Evolution)
+
+### Added
+- **Digital Twin Envelope, Collision & Pause/Reset Verification (`autopack/twin_fidelity.py`, `hmi/digital-twin-3d.js`)**: added physical cell bounds (`X`, `Z lift`, `ST`, `S1`, `ADC`), 4 mechanical collision invariants, mid-cycle pause/reset zero-ghost-motion verification across `CENTRADO`/`PRESION`/`GIRO`/`CORTE`, and a live engineering telemetry HUD (`#twin-kinematics-hud`) beneath the 3D viewport.
+- **Commissioning Evidence Inspector, Regression Diff & JSON Export (`autopack/commissioning.py`, `hmi/commissioning.js`)**: added `compare_commissioning_runs()`, clickable row evidence inspector (preconditions, expected vs observed sequence, acceptance criteria, collision/envelope summary), and downloadable JSON commissioning report.
+- **PackML Command Matrix, Interactive PLC/OPC UA Verification & Physical Safety Gate (`autopack/io_interface.py`, `servidor_hmi.py`, `hmi/commissioning.js`)**: added live PackML command evaluation matrix + 16-state reference table, `POST /api/io/simulate-plc`, loopback-only `GET /api/io/opcua-probe` (verified against a real `OpcUaMirror` + `asyncua.Client`), and read-only `GET /api/io/physical-check` pre-flight gate diagnostics.
+- **VisionLineEdge Fail-Safe Hold (`autopack/visionline_bridge.py`)**: defaulted HTTP timeout/unreachable errors to safe `REVISION` (PackML `HELD`) instead of silent pass, added `timeout_fault` fixture, live loopback HTTP contract tests (`PASS`/`FAIL`/`500`), and explicit kraft-box visual scope notice.
+- **OEE Formulas, CSV Export, Maintenance History/Trends & Remote Session Expiration (`autopack/production_oee.py`, `servidor_hmi.py`, `hmi/app.js`, `hmi/commissioning.js`)**: exposed ISO 22400 formulas/units + formula-safe `GET /api/oee/export`, added Maintenance fault history table and daily trend view, added configurable `remote_session_ttl_s` with `session_expired` audit logging, and added an explicit `Cerrar sesión remota` button in remote read-only mode.
+
 ## v1.2.0 — 2026-12-27
 
 ### Added
