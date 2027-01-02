@@ -172,29 +172,35 @@ def test_remote_tunnel_pin_authentication_csrf_and_shutdown_isolation(tmp_path):
         assert conn.getresponse().status == 200
         conn.close()
 
-        # 3. Unauthenticated remote GET / redirects to /remote-login; /api/estado returns 401
+        # 3. Remote requests without X-Forwarded-Proto: https are rejected with 426
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
         conn.request("GET", "/", headers={"Host": remote_host})
+        assert conn.getresponse().status == 426
+        conn.close()
+
+        # Unauthenticated HTTPS remote GET / redirects to /remote-login; /api/estado returns 401
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        conn.request("GET", "/", headers={"Host": remote_host, "X-Forwarded-Proto": "https"})
         resp = conn.getresponse()
         assert resp.status == 302
         assert resp.getheader("Location") == "/remote-login"
         conn.close()
 
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
-        conn.request("GET", "/api/estado", headers={"Host": remote_host})
+        conn.request("GET", "/api/estado", headers={"Host": remote_host, "X-Forwarded-Proto": "https"})
         assert conn.getresponse().status == 401
         conn.close()
 
         # 4. Wrong PIN returns 401; valid PIN returns 200 + HttpOnly Secure session cookie
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
         conn.request("POST", "/api/remote/login", body=json.dumps({"pin": "000000"}).encode(),
-                     headers={"Host": remote_host, "Origin": f"https://{remote_host}", "Content-Type": "application/json"})
+                     headers={"Host": remote_host, "X-Forwarded-Proto": "https", "Origin": f"https://{remote_host}", "Content-Type": "application/json"})
         assert conn.getresponse().status == 401
         conn.close()
 
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
         conn.request("POST", "/api/remote/login", body=json.dumps({"pin": pin}).encode(),
-                     headers={"Host": remote_host, "Origin": f"https://{remote_host}", "Content-Type": "application/json"})
+                     headers={"Host": remote_host, "X-Forwarded-Proto": "https", "Origin": f"https://{remote_host}", "Content-Type": "application/json"})
         resp = conn.getresponse()
         assert resp.status == 200
         set_cookie = resp.getheader("Set-Cookie") or ""
@@ -205,14 +211,14 @@ def test_remote_tunnel_pin_authentication_csrf_and_shutdown_isolation(tmp_path):
 
         # 5. Authenticated remote GET succeeds
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
-        conn.request("GET", "/api/estado", headers={"Host": remote_host, "Cookie": cookie_pair})
+        conn.request("GET", "/api/estado", headers={"Host": remote_host, "X-Forwarded-Proto": "https", "Cookie": cookie_pair})
         assert conn.getresponse().status == 200
         conn.close()
 
         # 6. Remote POST to /api/shutdown is ALWAYS blocked (403)
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
         conn.request("POST", "/api/shutdown", body=json.dumps({"token": admin_token}).encode(),
-                     headers={"Host": remote_host, "Origin": f"https://{remote_host}",
+                     headers={"Host": remote_host, "X-Forwarded-Proto": "https", "Origin": f"https://{remote_host}",
                               "Cookie": cookie_pair, "Content-Type": "application/json"})
         assert conn.getresponse().status == 403
         conn.close()
@@ -226,7 +232,7 @@ def test_remote_tunnel_pin_authentication_csrf_and_shutdown_isolation(tmp_path):
         conn.close()
 
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
-        conn.request("GET", "/api/estado", headers={"Host": remote_host, "Cookie": cookie_pair})
+        conn.request("GET", "/api/estado", headers={"Host": remote_host, "X-Forwarded-Proto": "https", "Cookie": cookie_pair})
         assert conn.getresponse().status == 403
         conn.close()
     finally:
@@ -320,12 +326,12 @@ def test_settings_api_updates_simulation_vision_and_hides_remote_pin_externally(
         # Login remotely and check /api/settings does NOT leak PIN
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
         conn.request("POST", "/api/remote/login", body=json.dumps({"pin": pin}).encode(),
-                     headers={"Host": remote_host, "Origin": f"https://{remote_host}", "Content-Type": "application/json"})
+                     headers={"Host": remote_host, "X-Forwarded-Proto": "https", "Origin": f"https://{remote_host}", "Content-Type": "application/json"})
         cookie_pair = (conn.getresponse().getheader("Set-Cookie") or "").split(";", 1)[0]
         conn.close()
 
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
-        conn.request("GET", "/api/settings", headers={"Host": remote_host, "Cookie": cookie_pair})
+        conn.request("GET", "/api/settings", headers={"Host": remote_host, "X-Forwarded-Proto": "https", "Cookie": cookie_pair})
         remote_settings = json.loads(conn.getresponse().read())
         assert remote_settings["remote"]["pin"] is None
         assert remote_settings["remote"]["can_manage"] is False
