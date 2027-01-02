@@ -31,3 +31,23 @@ def get_local_data_root() -> Path:
     checkout it remains under .autopack-local, where DPAPI credentials already live.
     """
     return _configured_root() or (APP_ROOT / ".autopack-local")
+
+
+def ensure_portable_keras_home(data_root: Path | None = None) -> Path:
+    """Ensure KERAS_HOME points to a writable folder inside AutoPack's data directory.
+
+    Prevents TensorFlow/Keras from failing with PermissionError when the OS user
+    profile's ~/.keras directory is locked or non-portable.
+    """
+    existing = os.environ.get("KERAS_HOME", "").strip()
+    if existing:
+        target = Path(existing).expanduser()
+    else:
+        base = Path(data_root) if data_root is not None else get_local_data_root()
+        target = base / "cache" / "keras"
+        os.environ["KERAS_HOME"] = str(target)
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    return target

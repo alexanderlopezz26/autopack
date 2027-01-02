@@ -2,7 +2,17 @@
 
 All notable changes to **AutoPack** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/autopack/releases).
 
-## Unreleased (Goal 05 Deep Virtual Commissioning Evolution)
+## v1.2.1 — 2027-01-01
+
+### Fixed
+- **Remote Tunnel HTTPS & Sensitive Operation Isolation (`servidor_hmi.py`, `launcher/Program.cs`, `tests/test_remote_tunnel_and_apis.py`)**: enforced `X-Forwarded-Proto: https` (HTTP 426 otherwise) on remote tunnel requests, expanded remote read-only POST restrictions to block `/api/maintenance/interventions`, `/api/visionline/cycle`, `/api/diagnostics/{start,recovery,experiments}`, `/api/contacto`, and `/api/settings/ui` (protecting local workstation settings and preventing remote side effects), and enforced Cloudflare Authenticode signature verification before launching any discovered `cloudflared.exe`.
+- **Portable `KERAS_HOME` Isolation (`autopack/paths.py`, `autopack/vision.py`, `servidor_hmi.py`, `launcher/Program.cs`)**: routed Keras cache to `<data_root>/cache/keras` (and a temp cache during `--self-test`) so TensorFlow/Keras model loading never fails with `PermissionError` on locked or non-portable `%USERPROFILE%\.keras` directories.
+- **HMI & Launcher ES/EN Internationalization (`hmi/i18n.js`, `launcher/Program.cs`)**: added 61 missing English translations for the 3D Digital Twin, ESP32 bench, Commissioning, PackML, VisionLineEdge, OEE, Maintenance, and Quick Guide views, and localized remaining hardcoded Spanish launcher dialogs.
+
+### Added
+- **Supply Chain & Release Integrity (`.github/workflows/release.yml`, `crear_portable_windows.ps1`)**: added CycloneDX 1.5 SBOM (`AutoPack-sbom.cdx.json`) and GitHub Actions build provenance attestation (`actions/attest-build-provenance`), plus Windows SmartScreen and SHA-256 verification notes in `LEEME-PORTABLE.txt`.
+
+## v1.2.0 — 2027-01-02 (Goal 05 Deep Virtual Commissioning Evolution)
 
 ### Added
 - **Digital Twin Envelope, Collision & Pause/Reset Verification (`autopack/twin_fidelity.py`, `hmi/digital-twin-3d.js`)**: added physical cell bounds (`X`, `Z lift`, `ST`, `S1`, `ADC`), 4 mechanical collision invariants, mid-cycle pause/reset zero-ghost-motion verification across `CENTRADO`/`PRESION`/`GIRO`/`CORTE`, and a live engineering telemetry HUD (`#twin-kinematics-hud`) beneath the 3D viewport.
