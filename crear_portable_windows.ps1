@@ -343,6 +343,8 @@ El equipo destino no necesita Python, Git, Node, .NET ni NSIS. PostgreSQL sigue 
 The target PC does not need Python, Git, Node, .NET, or NSIS. PostgreSQL remains optional and external.
 La carpeta de datos está fuera del portable y se conserva al sustituir o actualizar esta carpeta.
 The data folder lives outside the portable directory and is preserved across updates.
+SmartScreen e integridad: AutoPack.exe se compila en GitHub Actions sin certificado EV comercial, por lo que Windows SmartScreen puede mostrar advertencia en el primer arranque; verifica el archivo .sha256 y la atestación de procedencia en GitHub Releases.
+SmartScreen & integrity: AutoPack.exe is built in GitHub Actions without a commercial EV certificate, so Windows SmartScreen may prompt on first run; verify the .sha256 checksum and GitHub Actions build provenance attestation in GitHub Releases.
 "@
     [IO.File]::WriteAllText((Join-Path $packageRoot "LEEME-PRIMERO.txt"), $quickStart, (New-Object System.Text.UTF8Encoding($true)))
 

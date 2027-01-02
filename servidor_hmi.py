@@ -37,7 +37,7 @@ from autopack.maintenance import MaintenanceStore
 from autopack.nonconformance import DispositionConflict, MAX_REINSPECTION_REQUEST
 from autopack.packml import full_state_model_catalog
 from autopack.runtime import runtime_snapshot
-from autopack.paths import get_data_root
+from autopack.paths import ensure_portable_keras_home, get_data_root
 from autopack.simulacion import leer_configuracion
 from autopack.visionline_bridge import VisionLineBridge
 from autopack.settings import (
@@ -94,6 +94,7 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
                    remote_session_ttl_s=43200):
     session_ttl = max(0.05, float(remote_session_ttl_s))
     data_root = Path(calibration_base) if calibration_base is not None else get_data_root()
+    ensure_portable_keras_home(data_root)
     bind_host = (host if host is not None else os.getenv("AUTOPACK_HOST", "127.0.0.1")).strip() or "127.0.0.1"
     enforce_https = (
         bool(https_only) if https_only is not None else os.getenv("AUTOPACK_HTTPS_ONLY") == "1"
@@ -166,14 +167,21 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
         "/api/iniciar",
         "/api/simular",
         "/api/entradas",
+        "/api/contacto",
         "/api/parar",
         "/api/restablecer",
         "/api/vision",
         "/api/settings/simulation",
         "/api/settings/vision",
+        "/api/settings/ui",
         "/api/maintenance/mode",
+        "/api/maintenance/interventions",
         "/api/io/physical-check",
         "/api/oee/context",
+        "/api/visionline/cycle",
+        "/api/diagnostics/start",
+        "/api/diagnostics/recovery",
+        "/api/diagnostics/experiments",
     }
     REMOTE_RESTRICTED_POST_PREFIXES = ("/api/calibracion/",)
     pg_recovery_lock = threading.Lock()
@@ -337,6 +345,9 @@ def crear_servidor(puerto=8765, carpeta_registros=None, *, operations=None, orde
             if self.is_web_request():
                 return "web"
             if self.is_remote_request():
+                if not self.is_https_forwarded():
+                    self.responder(426, {"error": "Se requiere HTTPS para el acceso remoto."})
+                    return None
                 if allow_public_remote or self.has_remote_session():
                     return "remote"
                 log_remote_event(

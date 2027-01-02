@@ -60,7 +60,9 @@ internal static class Program
         if (!createdNew)
         {
             MessageBox.Show(
-                "AutoPack ya está ejecutándose. Usa su icono junto al reloj para abrir la HMI o cerrar el servicio.",
+                UiText.Pick(
+                    "AutoPack ya está ejecutándose. Usa su icono junto al reloj para abrir la HMI o cerrar el servicio.",
+                    "AutoPack is already running. Use its tray icon near the clock to open the HMI or stop the service."),
                 "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }
@@ -1055,8 +1057,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     _remoteToggleItem.Enabled = true;
                     StopRemoteAccess(quiet: true);
                     if (!_closing && _server is { HasExited: false })
-                        SetTrayStatus("AutoPack - en ejecución");
-                    MessageBox.Show("No se pudo iniciar el acceso remoto.\n\n" + ex.Message, "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        SetTrayStatus(UiText.Pick("AutoPack - en ejecución", "AutoPack - running"));
+                    MessageBox.Show(
+                        UiText.Pick("No se pudo iniciar el acceso remoto.\n\n", "Could not start remote access.\n\n") + ex.Message,
+                        "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }, null);
             }
         });
@@ -1124,7 +1128,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (string.IsNullOrWhiteSpace(_url))
         {
-            MessageBox.Show("El servicio de AutoPack no está iniciado. Selecciona Reiniciar servicio en el menú del icono.", "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(
+                UiText.Pick(
+                    "El servicio de AutoPack no está iniciado. Selecciona Reiniciar servicio en el menú del icono.",
+                    "The AutoPack service is not running. Select Restart service from the tray icon menu."),
+                "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -1144,7 +1152,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         catch (Exception ex)
         {
-            MessageBox.Show("No se pudo abrir la ventana de AutoPack.\n\n" + ex.Message, "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(
+                UiText.Pick("No se pudo abrir la ventana de AutoPack.\n\n", "Could not open the AutoPack window.\n\n") + ex.Message,
+                "AutoPack", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -1212,7 +1222,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         try
         {
             if (!Directory.Exists(path))
-                throw new DirectoryNotFoundException("La carpeta seleccionada no está disponible. No se creará una carpeta vacía.");
+                throw new DirectoryNotFoundException(UiText.Pick(
+                    "La carpeta seleccionada no está disponible. No se creará una carpeta vacía.",
+                    "The selected folder is unavailable. An empty folder will not be created."));
 
             var explorer = new ProcessStartInfo(
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
@@ -1242,10 +1254,13 @@ internal static class PortableRuntime
             !File.Exists(Path.Combine(app, "requirements-core.txt")))
             return new CommandResult(false, 2, "Faltan archivos del runtime o de la aplicación. Extrae de nuevo el ZIP completo.");
 
+        var kerasCache = Path.Combine(Path.GetTempPath(), "AutoPack-keras-cache");
+        try { Directory.CreateDirectory(kerasCache); } catch { }
+        var verifyEnv = new Dictionary<string, string> { ["KERAS_HOME"] = kerasCache };
         var script = "import sys, pip, tensorflow, cv2, numpy, PIL, psycopg; " +
                      "assert sys.version_info[:3] == (3, 14, 11), sys.version; " +
                      "print('CPython', sys.version.split()[0], '| TensorFlow', tensorflow.__version__)";
-        var result = ProcessRunner.Run(python, new[] { "-c", script }, app, TimeSpan.FromMinutes(3));
+        var result = ProcessRunner.Run(python, new[] { "-c", script }, app, TimeSpan.FromMinutes(3), verifyEnv);
         if (!result.Success)
             return result;
         return ProcessRunner.Run(python, new[] { "-m", "pip", "check" }, app, TimeSpan.FromMinutes(2));
@@ -1380,6 +1395,9 @@ internal static class ServerHost
             start.Environment.Remove(name);
         start.Environment["AUTOPACK_DATA_DIR"] = dataRoot;
         start.Environment["AUTOPACK_SHUTDOWN_TOKEN"] = token;
+        var kerasHome = Path.Combine(dataRoot, "cache", "keras");
+        try { Directory.CreateDirectory(kerasHome); } catch { }
+        start.Environment["KERAS_HOME"] = kerasHome;
 
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         var logLock = new object();
@@ -1682,8 +1700,28 @@ internal sealed class RemoteTunnelHost : IDisposable
         }
     }
 
+    public static bool VerifyAuthenticodeSignature(string exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+            return false;
+        var dir = Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory;
+        var sigEnv = new Dictionary<string, string> { ["CF_PATH"] = exePath, ["PSModulePath"] = "" };
+        var sigCheck = ProcessRunner.Run(
+            "powershell.exe",
+            new[] { "-NoProfile", "-NonInteractive", "-Command",
+                    "$s = Get-AuthenticodeSignature -LiteralPath $env:CF_PATH; if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Cloudflare') { exit 1 }" },
+            dir, TimeSpan.FromSeconds(30),
+            sigEnv);
+        return sigCheck.Success;
+    }
+
     public static RemoteTunnelHost Start(string cloudflaredPath, int port, string localUrl, string adminToken, string? logPath = null)
     {
+        if (!VerifyAuthenticodeSignature(cloudflaredPath))
+            throw new InvalidOperationException(UiText.Pick(
+                "Se rechazó iniciar cloudflared.exe porque no pasó la verificación de firma Authenticode de Cloudflare.",
+                "Refused to launch cloudflared.exe because its Cloudflare Authenticode signature could not be verified."));
+
         void Log(string message)
         {
             if (string.IsNullOrWhiteSpace(logPath))

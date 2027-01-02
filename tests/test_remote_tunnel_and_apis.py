@@ -183,6 +183,12 @@ def test_cloudflare_remote_tunnel_sessions_restrictions_revocation_and_audit(tmp
             "CF-Connecting-IP": "198.51.100.42",
         }
 
+        # 1b. Non-HTTPS request on remote tunnel host must be rejected with 426.
+        conn.request("GET", "/", headers={"Host": tunnel_host})
+        r = conn.getresponse()
+        r.read()
+        assert r.status == 426
+
         # 2. Unauthenticated remote GET / redirects to /remote-login; /api/estado returns 401.
         conn.request("GET", "/", headers=remote_base)
         r = conn.getresponse()
@@ -232,10 +238,16 @@ def test_cloudflare_remote_tunnel_sessions_restrictions_revocation_and_audit(tmp
             ("/api/iniciar", {"cliente": "remote-phone"}),
             ("/api/simular", {"cliente": "remote-phone"}),
             ("/api/entradas", {"version": 1}),
+            ("/api/contacto", {"cliente": "remote-phone", "version": 1}),
             ("/api/parar", {}),
             ("/api/restablecer", {}),
             ("/api/settings/simulation", {"vueltas": 3}),
+            ("/api/settings/ui", {"language": "en"}),
             ("/api/maintenance/mode", {"active": True}),
+            ("/api/maintenance/interventions", {"technician": "x", "component": "IR2", "notes": "remote"}),
+            ("/api/visionline/cycle", {"fixture": "correct"}),
+            ("/api/diagnostics/start", {"scenario": "normal"}),
+            ("/api/diagnostics/recovery", {"action": "reset"}),
             ("/api/operations/connect", {}),
             ("/api/shutdown", {"token": "tok-123456"}),
         ]:

@@ -10,6 +10,9 @@ CATEGORIAS = {"rojo": "medicamentos en caja", "azul": "ampolletas",
 
 def load_keras_model(path):
     """Load Keras H5 models exported from Keras 2 / Teachable Machine under Keras 3."""
+    from autopack.paths import ensure_portable_keras_home
+
+    ensure_portable_keras_home()
     import tensorflow as tf
 
     class _CompatDepthwiseConv2D(tf.keras.layers.DepthwiseConv2D):
